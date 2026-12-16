@@ -71,19 +71,29 @@ func keeper() string {
 		testkit.SmallImage)
 }
 
+// running waits for a service: on a slow machine, the daemon answers to a start
+// before its end.
+func (s *shop) running(name string) api.Service {
+	s.t.Helper()
+	var service api.Service
+	testkit.WaitFor(s.t, name+" to run", func() bool {
+		service = s.service(name)
+		return service.State == api.StateRunning
+	})
+	return service
+}
+
 // runs returns how many times a database started with its present data.
 func (s *shop) runs(name string) int {
 	s.t.Helper()
-	container := s.service(name).Container
-	if container == "" {
-		s.t.Fatalf("%s does not run", name)
-	}
-	return strings.Count(testkit.RunDocker(s.t, "exec", container, "cat", "/data/runs"), "run")
+	return strings.Count(testkit.RunDocker(s.t, "exec", s.running(name).Container, "cat", "/data/runs"), "run")
 }
 
 func TestEmptyADatabase(t *testing.T) {
 	shop := newShopIn(t, testkit.Docker(t), "  cache: "+keeper()+"\n  orders-db: "+keeper()+"\n")
 	shop.up()
+	shop.running("cache")
+	shop.running("orders-db")
 	if _, err := shop.client.Restart(t.Context(), shop.workspace().ID); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +109,7 @@ func TestEmptyADatabase(t *testing.T) {
 	screen.ExpectLine("Confirm: <enter>", "Close/Cancel: <esc>")
 	screen.Press("esc")
 	screen.ExpectNo("This destroys")
-	before := shop.service("orders-db")
+	before := shop.running("orders-db")
 	if runs := shop.runs("orders-db"); runs != 2 {
 		t.Fatalf("orders-db ran %d times with its data, want 2", runs)
 	}
@@ -108,7 +118,7 @@ func TestEmptyADatabase(t *testing.T) {
 	screen.ExpectLine("Emptying orders-db...")
 	screen.ExpectNo("Emptying orders-db...")
 	screen.ExpectLine("● orders-db")
-	if after := shop.service("orders-db"); after.State != api.StateRunning || !after.StartedAt.After(*before.StartedAt) {
+	if after := shop.running("orders-db"); !after.StartedAt.After(*before.StartedAt) {
 		t.Errorf("orders-db did not start again: %+v", after)
 	}
 	if empty, other := shop.runs("orders-db"), shop.runs("cache"); empty != 1 || other != 2 {
@@ -121,6 +131,7 @@ func TestEmptyADatabase(t *testing.T) {
 func TestEmptyTheDatabaseOfTheQuestion(t *testing.T) {
 	shop := newShopIn(t, testkit.Docker(t), "  first: "+keeper()+"\n  second: "+keeper()+"\n")
 	shop.up("second")
+	shop.running("second")
 	screen := shop.open(120, 35)
 	screen.Press("3", "D")
 	screen.Expect("all the data of first in shop")

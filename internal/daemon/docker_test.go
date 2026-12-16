@@ -48,10 +48,11 @@ func down(t *testing.T, c *client.Client, ws api.Workspace, services ...string) 
 // in runs a line of shell in the container of a service.
 func in(t *testing.T, c *client.Client, ws api.Workspace, name, line string) string {
 	t.Helper()
-	container := service(t, current(t, c, ws), name).Container
-	if container == "" {
-		t.Fatalf("%s has no container", name)
-	}
+	container := ""
+	testkit.WaitFor(t, "the container of "+name, func() bool {
+		container = service(t, current(t, c, ws), name).Container
+		return container != ""
+	})
 	return testkit.RunDocker(t, "exec", container, "sh", "-c", line)
 }
 
@@ -175,13 +176,12 @@ func TestPortOfAContainer(t *testing.T) {
 	// Another service with the same port learns who has it.
 	other := open(t, c, fmt.Sprintf("services:\n  command: { command: sleep 1000, port: %d }\n  image: %s\n",
 		port, image(idle, fmt.Sprintf(", port: %d", port))))
-	result, err := c.Up(t.Context(), other.ID)
-	if err != nil || len(result.Failures) != 2 {
-		t.Fatalf("%+v, %v", result, err)
+	if _, err := c.Up(t.Context(), other.ID); err != nil {
+		t.Fatal(err)
 	}
-	for _, failure := range result.Failures {
-		if !strings.Contains(failure.Message, fmt.Sprintf("port %d is already used by", port)) || !strings.Contains(failure.Message, "service shop/db") {
-			t.Errorf("%s: %s", failure.Service, failure.Message)
+	for _, service := range waitStates(t, c, other, "command=failed image=failed").Services {
+		if !strings.Contains(service.Error, fmt.Sprintf("port %d is already used by", port)) || !strings.Contains(service.Error, "service shop/db") {
+			t.Errorf("%s: %s", service.Name, service.Error)
 		}
 	}
 }
@@ -292,27 +292,28 @@ func TestForeignContainersAndVolumesAreLeftAlone(t *testing.T) {
 	volume := volumes(t, h)[0]
 	testkit.RunDocker(t, "volume", "rm", volume)
 
-	refused := func(what, name string, result api.ActionResult, err error) {
+	refused := func(what, name string) {
 		t.Helper()
 		want := fmt.Sprintf("the %s %s exists and LazyDev did not create it", what, name)
+		if _, err := c.Up(t.Context(), ws.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := service(t, waitStates(t, c, ws, "db=failed"), "db").Error; !strings.Contains(got, want) {
+			t.Errorf("up: want %q, got %q", want, got)
+		}
+		result, err := c.Reset(t.Context(), ws.ID, "db")
 		if err != nil || len(result.Failures) != 1 || !strings.Contains(result.Failures[0].Message, want) {
-			t.Errorf("want %q, got %+v, %v", want, result.Failures, err)
+			t.Errorf("reset: want %q, got %+v, %v", want, result.Failures, err)
 		}
 	}
 	// The labels of another service are no better than none.
 	testkit.RunDocker(t, "volume", "create", "--label", testkit.HomeLabel(t, dir), "--label", "lazydev.service=other", volume)
-	result, err := c.Up(t.Context(), ws.ID)
-	refused("volume", volume, result, err)
-	result, err = c.Reset(t.Context(), ws.ID, "db")
-	refused("volume", volume, result, err)
+	refused("volume", volume)
 	testkit.RunDocker(t, "volume", "rm", volume)
 
 	testkit.RunDocker(t, "create", "--name", container, testkit.SmallImage)
 	defer testkit.RunDocker(t, "rm", container)
-	result, err = c.Up(t.Context(), ws.ID)
-	refused("container", container, result, err)
-	result, err = c.Reset(t.Context(), ws.ID, "db")
-	refused("container", container, result, err)
+	refused("container", container)
 }
 
 // Nothing is emptied when one of the volumes cannot be.

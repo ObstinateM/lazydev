@@ -114,7 +114,8 @@ func TestCrashWhileDockerIsAway(t *testing.T) {
 	path := testkit.FakeDocker(t, fmt.Sprintf(`[ ! -e '%s' ] || { echo "cannot connect" >&2; exit 1; }; exec '%s' "$@"`, away, testkit.RealDocker(t)))
 	term.env = append(term.env, "PATH="+path)
 	term.must("up")
-	container := term.status()["db"].Container
+	// On a slow machine, up answers before the container is there.
+	container := term.waitFor("db", api.StateRunning).Container
 	id := func() string { return testkit.RunDocker(t, "ps", "--quiet", "--filter", "name="+container) }
 	first := id()
 
@@ -129,6 +130,7 @@ func TestCrashWhileDockerIsAway(t *testing.T) {
 	}
 	os.Remove(away)
 	term.must("up", "db")
+	term.waitFor("db", api.StateRunning)
 	if now := id(); now == "" || now == first {
 		t.Errorf("up must replace container %s of the dead daemon, got %q", first, now)
 	}
