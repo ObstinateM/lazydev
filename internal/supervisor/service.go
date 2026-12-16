@@ -100,9 +100,10 @@ func (s *Supervisor) launch(spec Spec) (*run, error) {
 	}
 	mark := rand.Text()
 	started, err := process.Start(process.Spec{
+		Shell:     spec.Shell,
 		Command:   spec.Command,
 		Dir:       spec.Dir,
-		Env:       spec.Env,
+		Env:       spec.environment(),
 		Output:    out,
 		Mark:      mark,
 		StopGrace: s.options.StopGrace,
@@ -145,6 +146,8 @@ func (s *Supervisor) follow(service *service, run *run, spec Spec) {
 			status.State = api.StateStopped
 		case exit.Code == 0:
 			status.State = api.StateExited
+		case exit.Code == notFoundCode:
+			status.State, status.Error = api.StateFailed, notFound(spec)
 		default:
 			status.State = api.StateFailed
 		}

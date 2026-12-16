@@ -2,9 +2,6 @@ package engine
 
 import (
 	"errors"
-	"maps"
-	"os"
-	"slices"
 	"sync"
 
 	"github.com/ObstinateM/lazydev/internal/api"
@@ -13,25 +10,25 @@ import (
 )
 
 // Up starts the services that do not run yet.
-func (e *Engine) Up(id string, names []string) (api.ActionResult, error) {
-	return e.act(id, names, true, func(ws *workspace.Workspace, s *workspace.Service) error {
-		return e.supervisor.Start(spec(ws, s))
+func (e *Engine) Up(id string, request api.ActionRequest) (api.ActionResult, error) {
+	return e.act(id, request.Services, true, func(ws *workspace.Workspace, s *workspace.Service) error {
+		return e.supervisor.Start(e.spec(ws, s, request.Env))
 	})
 }
 
 // Down stops the services and all their processes. It also works when the
 // file became invalid.
-func (e *Engine) Down(id string, names []string) (api.ActionResult, error) {
-	return e.act(id, names, false, func(_ *workspace.Workspace, s *workspace.Service) error {
+func (e *Engine) Down(id string, request api.ActionRequest) (api.ActionResult, error) {
+	return e.act(id, request.Services, false, func(_ *workspace.Workspace, s *workspace.Service) error {
 		return e.supervisor.Stop(s.ID)
 	})
 }
 
 // Restart stops the services that run, then starts all the selected ones with
 // the current content of the file.
-func (e *Engine) Restart(id string, names []string) (api.ActionResult, error) {
-	return e.act(id, names, true, func(ws *workspace.Workspace, s *workspace.Service) error {
-		return e.supervisor.Restart(spec(ws, s))
+func (e *Engine) Restart(id string, request api.ActionRequest) (api.ActionResult, error) {
+	return e.act(id, request.Services, true, func(ws *workspace.Workspace, s *workspace.Service) error {
+		return e.supervisor.Restart(e.spec(ws, s, request.Env))
 	})
 }
 
@@ -68,19 +65,17 @@ func (e *Engine) act(
 	return result, nil
 }
 
-// spec is what the supervisor needs to run a service. The variables of the
-// workspace win over those of the daemon.
-func spec(ws *workspace.Workspace, s *workspace.Service) supervisor.Spec {
-	environment := os.Environ()
-	for _, name := range slices.Sorted(maps.Keys(s.Env)) {
-		environment = append(environment, name+"="+s.Env[name].Value)
-	}
+// spec is what the supervisor needs to run a service. given is the environment
+// of the client, or nil when no client asked for this start.
+func (e *Engine) spec(ws *workspace.Workspace, s *workspace.Service, given api.Environment) supervisor.Spec {
 	return supervisor.Spec{
-		ID:      s.ID,
-		Label:   ws.Name + "/" + s.Name,
-		Command: s.Command.Value,
-		Dir:     s.Dir,
-		Env:     environment,
-		Port:    s.Port.Value,
+		ID:        s.ID,
+		Label:     ws.Name + "/" + s.Name,
+		Shell:     s.Shell.Value,
+		Command:   s.Command.Value,
+		Dir:       s.Dir,
+		Inherited: e.inherited(s, given),
+		Env:       variables(s),
+		Port:      s.Port.Value,
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 
 	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/home"
@@ -52,24 +53,25 @@ func (c *Client) Workspace(ctx context.Context, id string, services ...string) (
 	return call[api.Workspace](ctx, c, http.MethodGet, path, nil)
 }
 
-// Up starts the named services, or all of them.
+// Up starts the named services, or all of them, with the environment of this
+// process.
 func (c *Client) Up(ctx context.Context, id string, services ...string) (api.ActionResult, error) {
-	return c.act(ctx, id, "up", services)
+	return c.act(ctx, id, "up", api.ActionRequest{Services: services, Env: os.Environ()})
 }
 
 // Down stops the named services, or all of them.
 func (c *Client) Down(ctx context.Context, id string, services ...string) (api.ActionResult, error) {
-	return c.act(ctx, id, "down", services)
+	return c.act(ctx, id, "down", api.ActionRequest{Services: services})
 }
 
-// Restart stops then starts the named services, or all of them.
+// Restart stops then starts the named services, or all of them, with the
+// environment of this process.
 func (c *Client) Restart(ctx context.Context, id string, services ...string) (api.ActionResult, error) {
-	return c.act(ctx, id, "restart", services)
+	return c.act(ctx, id, "restart", api.ActionRequest{Services: services, Env: os.Environ()})
 }
 
-func (c *Client) act(ctx context.Context, id, action string, services []string) (api.ActionResult, error) {
-	return call[api.ActionResult](ctx, c, http.MethodPost,
-		"/v1/workspaces/"+url.PathEscape(id)+"/"+action, api.ActionRequest{Services: services})
+func (c *Client) act(ctx context.Context, id, action string, request api.ActionRequest) (api.ActionResult, error) {
+	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/"+action, request)
 }
 
 // send returns the response of a successful request, or the *api.Error that

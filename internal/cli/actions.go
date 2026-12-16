@@ -15,7 +15,10 @@ func (a *app) upCommand() *cobra.Command {
 		Use:   "up [service...]",
 		Short: "Start services, all of them by default",
 		Long: `Start the named services, or the whole workspace. The services keep running
-after this command and the terminal end. Those that run already are left alone.`,
+after this command and the terminal end. Those that run already are left alone.
+
+A service gets the variables of this terminal, then those of the workspace
+file, which win.`,
 	}, (*client.Client).Up)
 }
 
@@ -33,7 +36,8 @@ func (a *app) restartCommand() *cobra.Command {
 		Use:   "restart [service...]",
 		Short: "Stop then start services, all of them by default",
 		Long: `Stop then start the named services, or the whole workspace, with the current
-content of the workspace file. Services that do not run are started.`,
+content of the workspace file and the current variables of this terminal.
+Services that do not run are started.`,
 	}, (*client.Client).Restart)
 }
 

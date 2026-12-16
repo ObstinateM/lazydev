@@ -9,8 +9,9 @@ import (
 	"github.com/ObstinateM/lazydev/internal/api"
 )
 
-// maxBody is far above any request of a client.
-const maxBody = 1 << 20
+// maxBody is far above any request of a client. The largest part is an
+// environment, which systems limit to a few megabytes.
+const maxBody = 32 << 20
 
 // routes joins the groups of endpoints. Each group lives in its own file.
 func (s *server) routes() http.Handler {

@@ -5,6 +5,7 @@ package supervisor
 import (
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -20,14 +21,22 @@ type Spec struct {
 	// ID is stable between two daemons, and safe as a file name.
 	ID string
 	// Label is the name shown to a person, such as shop/orders.
-	Label   string
+	Label string
+	// Shell is the prefix that the command runs through, or "".
+	Shell   string
 	Command string
 	Dir     string
-	// Env is the whole environment of the command.
-	Env []string
+	// Inherited comes from the client that asked for the start.
+	Inherited api.Environment
+	// Env comes from the workspace, and wins over Inherited.
+	Env api.Environment
 	// Port is the port that must be free before the start, or 0.
 	Port int
 }
+
+// environment is all that the command receives. The last value of a variable
+// is the one that counts.
+func (s Spec) environment() api.Environment { return slices.Concat(s.Inherited, s.Env) }
 
 // Options configure a Supervisor.
 type Options struct {

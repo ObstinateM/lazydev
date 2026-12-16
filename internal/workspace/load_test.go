@@ -112,6 +112,24 @@ func TestLoadAcceptsAnchorsAndMergeKeys(t *testing.T) {
 	}
 }
 
+func TestLoadGivesTheShellOfTheWorkspaceToItsServices(t *testing.T) {
+	file := write(t, filepath.Join(realDir(t), "lazydev.yaml"), `services:
+  orders: { command: run }
+  web: { command: run, shell: " direnv exec . " }
+  db: { command: run, shell: "" }
+shell: mise exec --
+`)
+	ws, err := workspace.Load(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"orders": "mise exec --", "web": "direnv exec .", "db": ""} {
+		if got := ws.Service(name).Shell.Value; got != want {
+			t.Errorf("shell of %s = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestLoadExpandsHomeInPath(t *testing.T) {
 	home := realDir(t)
 	t.Setenv("HOME", home)
@@ -190,6 +208,10 @@ func TestLoadRefusesMistakes(t *testing.T) {
 		{"env without a value", "services:\n  orders:\n    command: run\n    env:\n      A:\n", 5, "has no value"},
 		{"env with a nested value", "services:\n  orders:\n    command: run\n    env:\n      A: { b: 1 }\n", 5, "must be a single value"},
 		{"env with a bad name", "services:\n  orders:\n    command: run\n    env:\n      A=B: 1\n", 5, "A=B"},
+		{"shell without a value", "services:\n  orders:\n    command: run\n    shell:\n", 4, `shell of service "orders" must be text, not empty`},
+		{"shell of the workspace as list", "shell: [mise, exec]\nservices: { a: { command: run } }\n", 1, "shell of the workspace must be text, not a list"},
+		{"shell on several lines", "shell: |\n  one\n  two\nservices: { a: { command: run } }\n", 1, "one line"},
+		{"shell that takes a script", "services:\n  orders:\n    command: run\n    shell: /bin/zsh -l -c\n", 4, `write: /bin/zsh -l -c '"$@"' sh`},
 		{"services as list", "services:\n  - orders\n", 2, "must be a map"},
 		{"no services", "name: shop\n", 1, "no services"},
 		{"duplicate key", "services:\n  a: { command: one }\n  a: { command: two }\n", 3, `"a" appears twice`},

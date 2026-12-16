@@ -16,11 +16,17 @@ var (
 
 var workspaceKeys = []key[Workspace]{
 	{"name", decodeName},
+	{"shell", func(d *decoder, ws *Workspace, v *yaml.Node) { ws.Shell = d.shell(v, "shell of the workspace") }},
 	{"services", decodeServices},
 }
 
 func (d *decoder) workspace(ws *Workspace, root *yaml.Node) {
 	decodeKeys(d, ws, root, "the workspace", workspaceKeys)
+	for _, service := range ws.Services {
+		if !service.Shell.IsSet() {
+			service.Shell = ws.Shell
+		}
+	}
 	if len(ws.Services) == 0 && len(d.problems) == 0 {
 		d.fail(root, "the workspace has no services")
 	}

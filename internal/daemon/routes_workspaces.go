@@ -21,7 +21,7 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 		return s.engine.Workspace(r.PathValue("id"), r.URL.Query()["service"])
 	}))
 
-	for name, action := range map[string]func(id string, names []string) (api.ActionResult, error){
+	for name, action := range map[string]func(id string, request api.ActionRequest) (api.ActionResult, error){
 		"up":      s.engine.Up,
 		"down":    s.engine.Down,
 		"restart": s.engine.Restart,
@@ -31,7 +31,7 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 			if err != nil {
 				return nil, err
 			}
-			return action(r.PathValue("id"), request.Services)
+			return action(r.PathValue("id"), request)
 		}))
 	}
 }

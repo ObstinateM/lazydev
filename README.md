@@ -36,11 +36,34 @@ lazydev daemon stop        # stop the services of every workspace, and the daemo
 
 `lazydev -f any-name.yaml` uses another file, and `lazydev -w shop` uses `~/.config/lazydev/shop.yaml`.
 
+## Variables and tool versions
+
+A service gets the environment of the terminal that starts it. After a change of `PATH` or of a variable, `lazydev restart` in that terminal is enough. What `env` sets in the file wins. Only `COLUMNS`, `LINES` and the names that begin with `LAZYDEV_` are left out, because they describe the terminal and LazyDev itself.
+
+When the version of a tool depends on the folder, as with mise or direnv, say how to get it with `shell`. It is a prefix for the commands:
+
+```yaml
+name: shop
+shell: mise exec --        # for every service
+services:
+  orders:
+    path: apps/orders      # its mise.toml asks for Node 24
+    command: pnpm install && pnpm start:dev
+  legacy:
+    path: apps/legacy      # its mise.toml asks for Node 18
+    command: node server.js
+  mailer:
+    command: ./mailer
+    shell: ""              # wins over the workspace, here with no prefix
+```
+
+The whole command runs inside the prefix, in the folder of the service. The prefix comes last, so a variable that `mise.toml` or `.envrc` sets replaces the one of `env`. For a tool that only the startup files of your shell provide, write `shell: zsh -lc '"$@"' sh`.
+
 ## How it works
 
 The first command starts a daemon, one per user, which owns the services. They keep running when the terminal closes. Stopping a service stops every process that it started: first with SIGTERM, then by force after 10 seconds. If the daemon crashes, the next command starts a new one, which stops the processes left behind.
 
-The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. Until `lazydev logs` exists, the output of the last run of each service is in the `logs` folder there.
+The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. Until `lazydev logs` exists, the output of the last run of each service is in the `logs` folder there.
 
 ## Status for scripts
 
