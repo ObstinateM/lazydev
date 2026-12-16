@@ -55,14 +55,14 @@ func TestServicesWithoutAnImageDoNotNeedDocker(t *testing.T) {
 func TestFrozenDockerBlocksNothing(t *testing.T) {
 	asked := filepath.Join(testkit.Dir(t), "asked")
 	t.Setenv("PATH", testkit.FakeDocker(t, "sleep 1000 & echo $$ $! >> "+asked+"; wait"))
-	c, _ := testkit.Daemon(t, "", func(options *daemon.Options) { options.DockerLimit = 500 * time.Millisecond })
+	c, _ := testkit.Daemon(t, "", func(options *daemon.Options) { options.DockerLimit = 2 * time.Second })
 	ws := open(t, c, "services:\n  db: { image: postgres:18 }\n  web: { command: sleep 1000 }\n")
 	began := time.Now()
 	if _, err := c.Up(t.Context(), ws.ID); err != nil {
 		t.Fatal(err)
 	}
 	now := waitStates(t, c, ws, "db=failed web=running")
-	if got := service(t, now, "db").Error; got != `Docker does not answer to "docker context show" within 500ms` {
+	if got := service(t, now, "db").Error; got != `Docker does not answer to "docker context show" within 2s` {
 		t.Errorf("error = %q", got)
 	}
 	if elapsed := time.Since(began); elapsed > testkit.Patience/2 {
