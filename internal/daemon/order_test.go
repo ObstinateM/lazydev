@@ -565,3 +565,23 @@ func TestCrashOfADependencyWhileAnotherOneStarts(t *testing.T) {
 		t.Errorf("error = %q", got)
 	}
 }
+
+// On Linux, a child that is about to run its command still holds what the
+// daemon had open. This must not make a free port look taken.
+func TestFreePortsAreFreeWhileOthersStart(t *testing.T) {
+	c, _ := testkit.Daemon(t, "")
+	const count = 12
+	var services strings.Builder
+	want := make([]string, count)
+	for i := range count {
+		port := testkit.FreePort(t)
+		fmt.Fprintf(&services, "  s%d: { command: %q, port: %d }\n", i, testkit.Helper(t, "listen", port), port)
+		want[i] = fmt.Sprintf("s%d=running", i)
+	}
+	ws := open(t, c, "services:\n"+services.String())
+	result, err := c.Up(t.Context(), ws.ID)
+	if err != nil || len(result.Failures) > 0 {
+		t.Fatal(err, result.Failures)
+	}
+	waitStates(t, c, ws, strings.Join(want, " "))
+}
