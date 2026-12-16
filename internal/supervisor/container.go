@@ -105,12 +105,9 @@ func (s *Supervisor) owner(spec Spec) docker.Owner {
 // context ends it stops between two steps, never in the middle of one that
 // changes something.
 func (s *Supervisor) launchContainer(ctx context.Context, spec Spec) (*launched, error) {
-	output, err := s.options.Output.Open(spec.ID)
-	if err != nil {
-		return nil, err
-	}
+	printed := s.options.Output.Open(spec.ID, "")
 	fail := func(err error) (*launched, error) {
-		output.Close()
+		printed.End(notStarted(err))
 		return nil, err
 	}
 	steady := context.WithoutCancel(ctx)
@@ -132,7 +129,7 @@ func (s *Supervisor) launchContainer(ctx context.Context, spec Spec) (*launched,
 	if here, err := d.HasImage(ctx, spec.Image.Name); err != nil {
 		return fail(err)
 	} else if !here {
-		if err := s.download(ctx, d, spec, output); err != nil {
+		if err := s.download(ctx, d, spec, printed.Output()); err != nil {
 			return fail(err)
 		}
 	}
@@ -171,8 +168,9 @@ func (s *Supervisor) launchContainer(ctx context.Context, spec Spec) (*launched,
 		return abandon(fmt.Errorf("the container did not start: %w", err))
 	}
 	check := s.check(spec, process.Spec{Command: d.Exec(id, spec.Ready.Command), Dir: "/", Env: d.Env()})
+	out, errs := outputs(printed, check)
 	follower, err := s.startProcess(spec.ID, spec.Label, process.Spec{
-		Command: d.Follow(id), Dir: "/", Env: d.Env(), Output: withCheck(output, check), StopGrace: s.options.StopGrace,
+		Command: d.Follow(id), Dir: "/", Env: d.Env(), Output: out, Errors: errs, StopGrace: s.options.StopGrace,
 	})
 	if err != nil {
 		return abandon(err)
@@ -180,12 +178,13 @@ func (s *Supervisor) launchContainer(ctx context.Context, spec Spec) (*launched,
 	s.options.Log.Info("service started", "service", spec.Label, "container", owner.Container())
 	return &launched{
 		runner: &container{follower: follower, docker: d, owner: owner, id: id, grace: s.options.StopGrace, supervisor: s},
-		check:  check, output: output,
+		check:  check, printed: printed,
 	}, nil
 }
 
 // download gets the image of a service. The state follows the progress, and
-// the output only gets the two ends of it.
+// the output only gets the two ends of it. After an error, the end of the run
+// says why.
 func (s *Supervisor) download(ctx context.Context, d *docker.Docker, spec Spec, output io.Writer) error {
 	fmt.Fprintf(output, "lazydev: downloading %s\n", spec.Image.Name)
 	began := time.Now()
@@ -210,7 +209,6 @@ func (s *Supervisor) download(ctx context.Context, d *docker.Docker, spec Spec, 
 		err = errors.New(docker.Reason(said.text))
 	}
 	if err != nil {
-		fmt.Fprintf(output, "lazydev: cannot download %s: %v\n", spec.Image.Name, err)
 		return fmt.Errorf("cannot download %s: %w", spec.Image.Name, err)
 	}
 	fmt.Fprintf(output, "lazydev: downloaded in %s\n", time.Since(began).Round(time.Second))

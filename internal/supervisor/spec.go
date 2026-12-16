@@ -54,4 +54,7 @@ type Ready struct {
 
 // environment is all that the command receives. The last value of a variable
 // is the one that counts.
-func (s Spec) environment() api.Environment { return slices.Concat(s.Inherited, s.Env) }
+func (s Spec) environment() api.Environment {
+	given := slices.Concat(s.Inherited, s.Env)
+	return slices.Concat(defaults(given), given)
+}

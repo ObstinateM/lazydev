@@ -26,12 +26,7 @@ func TestUpAndDown(t *testing.T) {
 	if a.State != api.StateRunning || a.PID == nil || !testkit.Exists(*a.PID) || a.StartedAt == nil || a.ExitCode != nil {
 		t.Fatalf("unexpected service after up: %+v", a)
 	}
-	// The place of the output belongs to the output package. This only checks
-	// that what a service prints is kept.
-	testkit.WaitFor(t, "the output of the service", func() bool {
-		files, _ := filepath.Glob(filepath.Join(h.Logs(), "*"))
-		return len(files) == 1 && testkit.Read(files[0]) == "hello from "+filepath.Dir(ws.File)
-	})
+	expectLogs(t, c, ws, "a", "[start]\nhello from "+filepath.Dir(ws.File))
 
 	result, err = c.Down(t.Context(), ws.ID)
 	if err != nil || len(result.Failures) != 0 {

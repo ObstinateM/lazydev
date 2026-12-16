@@ -24,7 +24,7 @@ var ErrStopping = errors.New("the daemon is stopping")
 type Options struct {
 	// Records is the folder of the records of running services.
 	Records string
-	Output  output.Store
+	Output  *output.Store
 	// StopGrace is how long a service has to end before force is used.
 	StopGrace time.Duration
 	// RestartDelay is the first delay before an automatic restart. The other

@@ -148,9 +148,7 @@ func TestDownloadOfAnImage(t *testing.T) {
 		t.Errorf("error = %q", got)
 	}
 	// The output has the two ends of the download, not its steps.
-	if got := outputOf(t, h, "db"); got != "lazydev: downloading postgres:18\nlazydev: "+want {
-		t.Errorf("output:\n%s", got)
-	}
+	expectLogs(t, c, ws, "db", "[start]\nlazydev: downloading postgres:18\n[end not started: "+want+"]")
 }
 
 func TestDownInterruptsADownload(t *testing.T) {
@@ -164,6 +162,7 @@ func TestDownInterruptsADownload(t *testing.T) {
 	testkit.WaitFor(t, "the download to start", func() bool { return testkit.Read(started) != "" })
 	down(t, c, ws)
 	waitStates(t, c, ws, "db=stopped")
+	expectLogs(t, c, ws, "db", "[start]\nlazydev: downloading postgres:18\n[end stopped before it started]")
 	var pid int
 	_, _ = fmt.Sscan(testkit.Read(started), &pid)
 	if testkit.Exists(pid) {

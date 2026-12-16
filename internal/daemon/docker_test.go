@@ -62,16 +62,6 @@ func volumes(t *testing.T, h home.Home) []string {
 	return strings.Fields(testkit.RunDocker(t, "volume", "ls", "--quiet", "--filter", "label="+testkit.HomeLabel(t, h.Dir)))
 }
 
-// outputOf returns what a service printed.
-func outputOf(t *testing.T, h home.Home, name string) string {
-	t.Helper()
-	files, _ := filepath.Glob(filepath.Join(h.Logs(), "*."+name+".log"))
-	if len(files) != 1 {
-		t.Fatalf("output files of %s: %v", name, files)
-	}
-	return testkit.Read(files[0])
-}
-
 func TestImageRunsAsAService(t *testing.T) {
 	t.Setenv("FROM_THE_TERMINAL", "secret")
 	c, h := testkit.Daemon(t, testkit.Docker(t))
@@ -88,10 +78,23 @@ services:
 	if db.PID != nil || db.Container == "" || db.Image != testkit.SmallImage || db.Path != "" || db.StartedAt == nil || !db.Ready {
 		t.Errorf("unexpected service: %+v", db)
 	}
-	said := outputOf(t, h, "db")
-	for _, want := range []string{"args one two three\n", "oops", "PLAIN=a \"b\" $HOME \n", "EMPTY=\n", "LINES_OF_TEXT=first\nsecond\n", "PATH_LIKE=a:b\n"} {
-		if !strings.Contains(said+"\n", want) {
+	// The two outputs come apart, so the last line of one may come after the
+	// other.
+	var page api.LogPage
+	var said string
+	testkit.WaitFor(t, "the whole output", func() bool {
+		page = logs(t, c, ws, api.LogQuery{})
+		said = texts(page.Lines) + "\n"
+		return strings.Contains(said, "args one two three\n") && strings.Contains(said, "oops\n")
+	})
+	for _, want := range []string{"PLAIN=a \"b\" $HOME \n", "EMPTY=\n", "LINES_OF_TEXT=first\nsecond\n", "PATH_LIKE=a:b\n"} {
+		if !strings.Contains(said, want) {
 			t.Errorf("the output misses %q:\n%s", want, said)
+		}
+	}
+	for _, line := range page.Lines {
+		if line.Type == api.LogOutput && (line.Stream == "stderr") != (line.Text == "oops") {
+			t.Errorf("%q came from %s", line.Text, line.Stream)
 		}
 	}
 	if strings.Contains(said, "FROM_THE_TERMINAL") {
@@ -102,8 +105,8 @@ services:
 	if got := service(t, current(t, c, ws), "db"); got.State != api.StateStopped || *got.ExitCode != 4 || got.Container != "" {
 		t.Errorf("after down: %+v", got)
 	}
-	if !strings.HasSuffix(outputOf(t, h, "db"), "bye") {
-		t.Error("the end of the output is lost")
+	if said := texts(logs(t, c, ws, api.LogQuery{}).Lines); !strings.HasSuffix(said, "\nbye\n[end stopped]") {
+		t.Errorf("the end of the output is lost:\n%s", said)
 	}
 	if len(volumes(t, h)) != 0 {
 		t.Error("a service without data has a volume")
@@ -358,6 +361,9 @@ func TestContainerWithoutItsFollower(t *testing.T) {
 	got := service(t, waitStates(t, c, ws, "db=failed"), "db")
 	if got.Error != "the docker command that followed the container ended" {
 		t.Errorf("error = %q", got.Error)
+	}
+	if said := texts(logs(t, c, ws, api.LogQuery{}).Lines); !strings.HasSuffix(said, "\n[end ended, "+got.Error+"]") {
+		t.Errorf("logs:\n%s", said)
 	}
 	if names := testkit.RunDocker(t, "ps", "--all", "--format", "{{.Names}}"); strings.Contains(names, container) {
 		t.Errorf("the container still runs, and nobody follows it:\n%s", names)

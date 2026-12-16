@@ -31,6 +31,7 @@ type Options struct {
 // Engine holds the workspaces that clients opened.
 type Engine struct {
 	supervisor *supervisor.Supervisor
+	output     *output.Store
 	changes    *changes
 
 	mu     sync.Mutex
@@ -55,10 +56,14 @@ func New(options Options) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{opened: map[string]*opened{}, changes: newChanges()}
+	printed, err := output.New(options.Home.Logs(), options.Log)
+	if err != nil {
+		return nil, err
+	}
+	e := &Engine{opened: map[string]*opened{}, output: printed, changes: newChanges()}
 	e.supervisor = supervisor.New(supervisor.Options{
 		Records:      options.Home.Runs(),
-		Output:       output.Files{Dir: options.Home.Logs()},
+		Output:       printed,
 		StopGrace:    options.StopGrace,
 		RestartDelay: options.RestartDelay,
 		Home:         dir,

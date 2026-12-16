@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -109,4 +110,41 @@ func TestVeryLargeEnvironment(t *testing.T) {
 	testkit.WaitFor(t, "the size", func() bool {
 		return testkit.Read(filepath.Join(filepath.Dir(ws.File), "size")) == "100000"
 	})
+}
+
+// Programs keep their colours without a terminal, unless the user has another
+// wish, in the terminal or in the workspace.
+func TestColoursOfTheServices(t *testing.T) {
+	variables := []string{"NO_COLOR", "FORCE_COLOR", "CLICOLOR_FORCE", "CLICOLOR", "PYTHONUNBUFFERED"}
+	for name, test := range map[string]struct {
+		terminal map[string]string
+		env      string
+		want     string
+	}{
+		"by default":             {nil, "", "- 1 1 1"},
+		"colours for ls only":    {map[string]string{"CLICOLOR": "1"}, "", "- 1 1 1"},
+		"none in the terminal":   {map[string]string{"NO_COLOR": "1"}, "", "1 - - 1"},
+		"none for ls either":     {map[string]string{"CLICOLOR": "0"}, "", "- - - 1"},
+		"none in the workspace":  {nil, "NO_COLOR: 1", "1 - - 1"},
+		"another choice":         {map[string]string{"FORCE_COLOR": "3"}, "", "- 3 - 1"},
+		"the workspace wins":     {map[string]string{"FORCE_COLOR": "3"}, "FORCE_COLOR: 0", "- 0 - 1"},
+		"an empty value counts":  {nil, "FORCE_COLOR: ''", "-  - 1"},
+		"the buffer of Python":   {nil, "PYTHONUNBUFFERED: ''", "- 1 1 "},
+		"a name that looks like": {map[string]string{"MY_NO_COLOR": "1"}, "", "- 1 1 1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, variable := range variables {
+				t.Setenv(variable, "") // restored at the end
+				os.Unsetenv(variable)
+			}
+			for variable, value := range test.terminal {
+				t.Setenv(variable, value)
+			}
+			c, _ := testkit.Daemon(t, "")
+			ws := open(t, c, "services: { a: { env: { "+test.env+" }, command: "+
+				"'echo \"${NO_COLOR--} ${FORCE_COLOR--} ${CLICOLOR_FORCE--} ${PYTHONUNBUFFERED--}\"' } }\n")
+			launch(t, c, ws)
+			expectLogs(t, c, ws, "a", "[start]\n"+test.want+"\n[end ended with exit code 0]")
+		})
+	}
 }

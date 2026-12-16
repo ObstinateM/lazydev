@@ -27,9 +27,9 @@ type Spec struct {
 	Shell string
 	Dir   string
 	Env   []string
-	// Output receives what the command prints, on both outputs. It is not
-	// closed.
-	Output io.Writer
+	// Output and Errors receive what the command prints on its two outputs, from
+	// two goroutines. They are not closed. Without Errors, Output gets both.
+	Output, Errors io.Writer
 	// Mark is unique to this run.
 	Mark string
 	// StopGrace is the delay between the request to end and the use of force.
@@ -65,22 +65,22 @@ func Start(spec Spec, record func(Identity) error) (*Process, error) {
 		return nil, err
 	}
 	defer input.Close()
-	output, outputWriter, err := os.Pipe()
+	outputs, err := openOutputs(spec)
 	if err != nil {
 		inputWriter.Close()
 		return nil, err
 	}
-	defer outputWriter.Close()
+	defer outputs.closeWriters()
 	fail := func(err error) (*Process, error) {
 		inputWriter.Close()
-		output.Close()
+		outputs.closeReaders()
 		return nil, err
 	}
 
 	cmd := exec.Command("/bin/sh", "-c", gate, "sh", spec.script())
 	cmd.Dir = spec.Dir
 	cmd.Env = append(spec.Env[:len(spec.Env):len(spec.Env)], "PWD="+spec.Dir, markVariable+"="+spec.Mark)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, outputWriter, outputWriter
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, outputs.stdout, outputs.stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := Launch(cmd); err != nil {
 		return fail(err)
@@ -107,11 +107,7 @@ func Start(spec Spec, record func(Identity) error) (*Process, error) {
 		ended:    make(chan struct{}),
 		done:     make(chan struct{}),
 	}
-	copied := make(chan struct{})
-	go func() {
-		defer close(copied)
-		_, _ = io.Copy(spec.Output, output)
-	}()
+	copied := outputs.copy()
 	go func() {
 		defer close(p.done)
 		p.follow(cmd, spec)
@@ -122,7 +118,7 @@ func Start(spec Spec, record func(Identity) error) (*Process, error) {
 		case <-copied:
 		case <-time.After(outputDelay):
 		}
-		output.Close()
+		outputs.closeReaders()
 		<-copied
 	}()
 	return p, nil
