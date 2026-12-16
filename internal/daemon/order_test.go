@@ -148,7 +148,11 @@ func TestServicesWaitForWhatTheyNeed(t *testing.T) {
 			t.Errorf("%s started before the database answered", s.Name)
 		}
 	}
-	waitFile(t, ws, "started", "db\norders\nweb")
+	// Orders has no check, so web starts at once after it, and their shells may
+	// write to the file in any order. The dates of the daemon tell the order.
+	if first, second := service(t, now, "orders").StartedAt, service(t, now, "web").StartedAt; !first.Before(*second) {
+		t.Errorf("orders started at %s, and web at %s", first, second)
+	}
 }
 
 func TestIndependentServicesStartTogether(t *testing.T) {
@@ -381,7 +385,12 @@ func TestRestartOfADependencyDuringAStart(t *testing.T) {
 	})
 	touch(t, ws, "go")
 	waitStates(t, c, ws, "web=running orders=running db=running other=running")
-	waitFile(t, ws, "started", "db\ndb\norders\nweb")
+	// Each one started once more. Orders and web may write in any order.
+	testkit.WaitFor(t, "the four starts", func() bool {
+		lines := strings.Fields(testkit.Read(beside(ws, "started")))
+		slices.Sort(lines)
+		return slices.Equal(lines, []string{"db", "db", "orders", "web"})
+	})
 }
 
 func TestDaemonStopInterruptsAStart(t *testing.T) {
