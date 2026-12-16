@@ -28,6 +28,9 @@ func Daemon(t testing.TB, dir string, change ...func(*daemon.Options)) (*client.
 	for _, change := range change {
 		change(&options)
 	}
+	// Cleanups run from the last to the first. This registers the one of the
+	// temporary folders now, so that they go away once no service writes there.
+	t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
 	go func() { ended <- daemon.Run(ctx, options) }()
