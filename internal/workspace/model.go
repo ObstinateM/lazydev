@@ -1,0 +1,50 @@
+// Package workspace finds and reads workspace files. The model it returns
+// keeps the position of what it read, so that a later check can point at the
+// right line.
+package workspace
+
+// Workspace is the content of one workspace file.
+type Workspace struct {
+	// ID depends only on the path of the file, so it survives a change of
+	// name and separates two workspaces that share one.
+	ID   string
+	Name string
+	// File is the absolute path of the file, with symbolic links resolved.
+	File string
+	// Services are in the order of the file.
+	Services []*Service
+}
+
+// Service is one entry of `services`.
+type Service struct {
+	// ID is made of the file that defines the service and of its name.
+	ID   string
+	Name string
+	Pos  Pos
+
+	// Dir is the absolute folder that the command runs in.
+	Dir     string
+	Path    Field[string]
+	Command Field[string]
+	Port    Field[int]
+	Env     map[string]Field[string]
+}
+
+// Field is a value read from a file, with its position.
+type Field[T any] struct {
+	Value T
+	Pos   Pos
+}
+
+// IsSet tells whether the file gave this value.
+func (f Field[T]) IsSet() bool { return f.Pos.Line > 0 }
+
+// Service returns the service with this name, or nil.
+func (w *Workspace) Service(name string) *Service {
+	for _, service := range w.Services {
+		if service.Name == name {
+			return service
+		}
+	}
+	return nil
+}
