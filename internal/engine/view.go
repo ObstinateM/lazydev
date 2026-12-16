@@ -16,7 +16,7 @@ func (e *Engine) view(target selection) api.Workspace {
 		Name:     target.plan.Name,
 		File:     target.plan.File,
 		Missing:  target.listed.missing,
-		Personal: target.listed.personal,
+		Personal: target.listed.personal != "",
 		OpenedAt: optional(target.listed.openedAt),
 		Warnings: e.warnings(target),
 		Services: make([]api.Service, len(target.services)),

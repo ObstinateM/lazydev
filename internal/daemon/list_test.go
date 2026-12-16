@@ -360,6 +360,14 @@ func TestOpenByName(t *testing.T) {
 			t.Errorf("%s opens %+v, %v", name, ws, err)
 		}
 	}
+	// A link counts by its own name.
+	elsewhere := p.write("dotfiles/0001.yaml", "elsewhere")
+	if err := os.Symlink(elsewhere, filepath.Join(p.perso, "link.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if ws, err := byName("link"); err != nil || ws.File != elsewhere {
+		t.Errorf("link opens %+v, %v", ws, err)
+	}
 	if _, err := byName("broken"); errorCode(err) != api.CodeInvalidWorkspace {
 		t.Errorf("broken: got %v", err)
 	}

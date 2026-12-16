@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -59,18 +58,22 @@ func (m *model) away() string {
 type connection struct {
 	client *client.Client
 	events *client.Events
-	opened []api.Workspace
-	// refused is why the daemon did not open one of the workspaces.
-	refused error
+	daemon api.Daemon
+	list   []api.Workspace
+	// opened is the id of the workspace that this UI is for, or "".
+	opened string
+	// refused is why the daemon did not open it.
+	refused *api.Error
 }
 
-// connect reaches a daemon, follows its events and opens the workspaces again.
-// Without start, it only finds a daemon that somebody else started.
+// connect reaches a daemon, follows its events and takes its list. The first
+// time, it also opens the workspace that the user asked for. Without start, it
+// only finds a daemon that somebody else started.
 func (m *model) connect(start bool) tea.Cmd {
 	m.link.attempt++
-	ctx, options, attempt, requests := m.ctx, m.options, m.link.attempt, m.requests()
+	ctx, options, attempt, ask := m.ctx, m.options, m.link.attempt, !m.asked
 	return func() tea.Msg {
-		found, err := reach(ctx, options, start, requests)
+		found, err := reach(ctx, options, start, ask)
 		return update(func(m *model) tea.Cmd {
 			switch {
 			case err != nil && attempt == m.link.attempt:
@@ -86,63 +89,59 @@ func (m *model) connect(start bool) tea.Cmd {
 	}
 }
 
-// requests are the workspaces to open: those on the screen, or at first the one
-// that the user asked for.
-func (m *model) requests() []api.OpenRequest {
-	if len(m.workspaces) == 0 {
-		return []api.OpenRequest{m.options.Workspace}
-	}
-	requests := make([]api.OpenRequest, len(m.workspaces))
-	for i, ws := range m.workspaces {
-		requests[i] = fileRequest(ws.File)
-	}
-	return requests
-}
-
 func fileRequest(file string) api.OpenRequest {
 	return api.OpenRequest{Dir: filepath.Dir(file), File: file}
 }
 
-func reach(ctx context.Context, options Options, start bool, requests []api.OpenRequest) (connection, error) {
-	found := connection{client: client.New(options.Home)}
-	var err error
+func reach(ctx context.Context, options Options, start, ask bool) (found connection, err error) {
+	found.client = client.New(options.Home)
 	if start {
-		found.client, err = client.Connect(ctx, options.Home, options.Program)
-	} else {
-		_, err = found.client.Daemon(ctx)
-	}
-	if err != nil {
-		return connection{}, err
-	}
-	if found.events, err = found.client.Events(ctx); err != nil {
-		return connection{}, err
-	}
-	for _, request := range requests {
-		ws, err := open(ctx, found.client, request)
-		var refused *api.Error
-		switch {
-		case err == nil:
-			found.opened = append(found.opened, ws)
-		case errors.As(err, &refused):
-			found.refused = cmp.Or(found.refused, err)
-		default:
-			found.events.Close()
-			return connection{}, err
+		if found.client, err = client.Connect(ctx, options.Home, options.Program); err != nil {
+			return found, err
 		}
 	}
-	return found, nil
+	if found.daemon, err = found.client.Daemon(ctx); err != nil {
+		return found, err
+	}
+	// Before the events, so that the first list has the workspace.
+	if ask {
+		ws, err := found.client.Open(ctx, options.Workspace)
+		found.opened = ws.ID
+		if errors.As(err, &found.refused) {
+			// A file with mistakes is in the list with them.
+			found.opened = found.refused.Workspace
+		} else if err != nil {
+			return found, err
+		}
+	}
+	if found.events, err = found.client.Events(ctx); err != nil {
+		return found, err
+	}
+	if found.list, err = first(found.events); err != nil {
+		found.events.Close()
+	}
+	return found, err
 }
 
-// open returns a workspace even when its file is invalid, without services, so
-// that the user can see what is wrong and edit it.
-func open(ctx context.Context, c *client.Client, request api.OpenRequest) (api.Workspace, error) {
-	ws, err := c.Open(ctx, request)
-	var refused *api.Error
-	if errors.As(err, &refused) && refused.Code == api.CodeInvalidWorkspace && len(refused.Problems) > 0 {
-		file := refused.Problems[0].File
-		return api.Workspace{ID: file, Name: filepath.Base(filepath.Dir(file)), File: file, Error: refused.Message}, nil
+// first reads the list that begins the events. Everything that comes later is
+// newer, which a request aside could not tell.
+func first(events *client.Events) ([]api.Workspace, error) {
+	known := map[string]api.Workspace{}
+	for {
+		event, err := events.Next()
+		switch {
+		case err != nil:
+			return nil, err
+		case event.Type == api.EventWorkspace && event.Workspace != nil:
+			known[event.Workspace.ID] = *event.Workspace
+		case event.Type == api.EventOrder:
+			list := make([]api.Workspace, 0, len(event.Order))
+			for _, id := range event.Order {
+				list = append(list, known[id])
+			}
+			return list, nil
+		}
 	}
-	return ws, err
 }
 
 func (m *model) connected(found connection) tea.Cmd {
@@ -153,21 +152,31 @@ func (m *model) connected(found connection) tea.Cmd {
 			"It stopped the services that the first one left running.\n\nThe log is in "+short(m.options.Home.DaemonLog()))
 	}
 	m.link = link{state: online, client: found.client, events: found.events, attempt: m.link.attempt}
-	// A folder without a workspace is a normal place to start from. Any other
-	// refusal must be said, because the rest of the screen may look fine.
-	asked := m.options.Workspace.File != "" || m.options.Workspace.Name != ""
-	if found.refused != nil && (asked || len(m.workspaces) > 0) {
-		m.alert("Cannot open the workspace", found.refused.Error())
+	m.configDir = found.daemon.ConfigDir
+	m.revision++
+	m.workspaces, m.order = found.list, nil
+	for _, ws := range found.list {
+		m.order = append(m.order, ws.ID)
 	}
-	first := m.workspacesPanel.list.selected == ""
-	m.workspaces, m.openError = nil, found.refused
-	for _, ws := range found.opened {
-		m.show(ws)
+	if m.asked {
+		return listen(found.events)
 	}
-	if first && len(found.opened) > 0 {
-		m.workspacesPanel.list.selected = found.opened[0].ID
+
+	m.asked = true
+	m.workspacesPanel.list.selected = found.opened
+	if found.opened != "" {
+		return listen(found.events)
 	}
-	return listen(found.events)
+	// Nothing here is a normal place to start from: the list is then what the
+	// user needs. Any other refusal must be said, because the rest of the screen
+	// may look fine.
+	m.focus = focus{side: slices.Index(m.panels, m.workspacesPanel)}
+	named := m.options.Workspace.File != "" || m.options.Workspace.Name != ""
+	m.awaiting = !named && found.refused.Code == api.CodeWorkspaceNotFound
+	if !m.awaiting {
+		m.alert("Cannot open the workspace", found.refused.Message)
+	}
+	return tea.Batch(listen(found.events), m.await())
 }
 
 // listen waits for the next event.
@@ -182,26 +191,15 @@ func listen(events *client.Events) tea.Cmd {
 				events.Close()
 				return m.disconnected(err)
 			}
-			if event.Type == api.EventWorkspace && event.Workspace != nil {
+			switch {
+			case event.Type == api.EventWorkspace && event.Workspace != nil:
 				m.show(*event.Workspace)
+			case event.Type == api.EventOrder:
+				m.reorder(event.Order)
 			}
 			return listen(events)
 		})
 	}
-}
-
-// show replaces what is known about a workspace.
-func (m *model) show(ws api.Workspace) {
-	m.revision++
-	// A file that was invalid until now had no real id.
-	if selected, found := m.workspace(); found && selected.File == ws.File {
-		m.workspacesPanel.list.selected = ws.ID
-	}
-	m.workspaces = slices.DeleteFunc(m.workspaces, func(old api.Workspace) bool { return old.File == ws.File })
-	m.workspaces = append(m.workspaces, ws)
-	slices.SortFunc(m.workspaces, func(a, b api.Workspace) int {
-		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.File, b.File))
-	})
 }
 
 // disconnected tells a daemon that ended its streams, because it was asked to
@@ -252,26 +250,31 @@ func (m *model) closeQuestion() {
 }
 
 // trouble is what the main panel shows when it has nothing better: the daemon
-// cannot be reached, or there is no valid workspace.
-func (m *model) trouble() (title, text, advice string) {
+// cannot be reached, or there is no workspace that can be used.
+func (m *model) trouble() (title string, text func(width int) []string) {
+	say := func(text, advice string) func(width int) []string {
+		return func(width int) []string { return m.theme.nothing(width, text, "", advice) }
+	}
 	ws, found := m.workspace()
 	switch {
 	case m.link.err != nil:
-		return "Cannot reach the daemon", m.link.err.Error(), "LazyDev keeps trying."
+		return "Cannot reach the daemon", say(m.link.err.Error(), "LazyDev keeps trying.")
 	case !found && m.link.state != online:
-		return "LazyDev", string(m.link.state), ""
-	case !found && m.openError != nil:
-		return "No workspace", m.openError.Error(), "Describe your services in a lazydev.yaml at the root of your project, " +
-			"or open another file with: lazydev -f <file>"
+		return "LazyDev", say(string(m.link.state), "")
+	case !found:
+		return "Getting started", m.firstUse
+	case ws.Missing && len(ws.Services) == 0:
+		return "Missing file", say("There is no file any more at "+short(ws.File), "It was moved or deleted. "+
+			"Press d to remove it from the list, or open LazyDev where the file is now.")
 	case ws.Error != "" && len(ws.Services) == 0:
-		return "Invalid file", ws.Error, "Press e to edit the file."
+		return "Invalid file", say(strings.ReplaceAll(ws.Error, ws.File, short(ws.File)), "Press e to edit the file.")
 	}
-	return "", "", ""
+	return "", nil
 }
 
 func problemPage() page {
 	return page{text: func(m *model, width int) []string {
-		_, text, advice := m.trouble()
-		return m.theme.nothing(width, text, "", advice)
+		_, text := m.trouble()
+		return text(width)
 	}}
 }

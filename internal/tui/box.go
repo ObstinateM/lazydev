@@ -19,6 +19,8 @@ type box struct {
 	// titles has one title, or the names of the tabs. open is the current one.
 	titles []string
 	open   int
+	// hint is at the other end of the top border.
+	hint   string
 	footer string
 	// note takes the place of the footer, with a style of its own.
 	note span
@@ -29,12 +31,25 @@ type box struct {
 	offset, total int
 	focused       bool
 	alert         bool
+	// input is a text that the user types, on a line of its own below the others.
+	// room keeps the place of that line when there is none yet.
+	input *string
+	room  bool
 }
+
+// inputHeight is the line of the input and the border above it.
+const inputHeight = 2
 
 const tabSeparator = " - "
 
+// hintMargin is what LazyGit leaves between a hint and the corner.
+const hintMargin = 5
+
 func (b box) draw(t theme, area rect) string {
 	width, height := max(0, area.w-2), max(0, area.h-2)
+	if b.input != nil {
+		height = max(0, height-inputHeight)
+	}
 	border := t.plain
 	switch {
 	case b.alert:
@@ -47,7 +62,11 @@ func (b box) draw(t theme, area rect) string {
 	titles := ansi.Truncate(b.drawTitles(t, border), max(0, width-lipgloss.Width(b.prefix())), "")
 	out.WriteString(border.Render("╭" + b.prefix()))
 	out.WriteString(titles)
-	out.WriteString(border.Render(line(width-lipgloss.Width(b.prefix())-lipgloss.Width(titles)) + "╮"))
+	rest := line(width - lipgloss.Width(b.prefix()) - lipgloss.Width(titles))
+	if end := b.hint + line(hintMargin); b.hint != "" && lipgloss.Width(end) < lipgloss.Width(rest) {
+		rest = line(lipgloss.Width(rest)-lipgloss.Width(end)) + end
+	}
+	out.WriteString(border.Render(rest + "╮"))
 
 	first, last := thumb(b.offset, b.total, height)
 	for i := range height {
@@ -61,6 +80,19 @@ func (b box) draw(t theme, area rect) string {
 		}
 		out.WriteString("\n" + border.Render("│") + content)
 		out.WriteString(strings.Repeat(" ", width-lipgloss.Width(content)) + border.Render(right))
+	}
+
+	if b.input != nil {
+		const label = "Filter: "
+		// The end of a long text is what the user is typing.
+		text := []rune(*b.input)
+		for len(text) > 0 && lipgloss.Width(label+string(text)) >= width {
+			text = text[1:]
+		}
+		typed := label + string(text)
+		out.WriteString("\n" + border.Render("├"+line(width)+"┤") + "\n" + border.Render("│"))
+		out.WriteString(typed + t.plain.Reverse(true).Render(" "))
+		out.WriteString(strings.Repeat(" ", max(0, width-lipgloss.Width(typed)-1)) + border.Render("│"))
 	}
 
 	footer := b.note

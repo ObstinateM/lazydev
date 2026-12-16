@@ -159,7 +159,7 @@ func TestDownOfAMissingFile(t *testing.T) {
 	}
 	line(t, term.must("ls"), "shop", "running, missing file", "1/1")
 	stdout, stderr, _ := term.run("status", "-w", "shop")
-	if !strings.Contains(stderr, "The file is gone") || !regexp.MustCompile(`a +running`).MatchString(stdout) {
+	if !strings.Contains(stderr, "The file is gone") || !regexp.MustCompile(`a +local +running`).MatchString(stdout) {
 		t.Errorf("status prints:\n%s%s", stderr, stdout)
 	}
 	term.must("down", "-w", "shop")

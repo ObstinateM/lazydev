@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -79,6 +80,20 @@ func (m *model) act(label string, do request, services ...string) tea.Cmd {
 }
 
 func (m *model) actOn(ws api.Workspace, label string, do request, services ...string) tea.Cmd {
+	return m.send(label, func(c *client.Client) (problems []string) {
+		result, err := do(c, m.ctx, ws.ID, services...)
+		if err != nil {
+			problems = append(problems, err.Error())
+		}
+		for _, failure := range result.Failures {
+			problems = append(problems, failure.Service+": "+failure.Message)
+		}
+		return problems
+	})
+}
+
+// send makes a request, which returns what went wrong.
+func (m *model) send(label string, do func(c *client.Client) (problems []string)) tea.Cmd {
 	if m.link.state == stopped {
 		m.askStart()
 		return nil
@@ -88,24 +103,19 @@ func (m *model) actOn(ws api.Workspace, label string, do request, services ...st
 		m.notice = "Disabled: " + reason
 		return nil
 	}
-	ctx, c := m.ctx, m.link.client
-	return m.background(label, func() update {
-		result, err := do(c, ctx, ws.ID, services...)
-		var problems []string
-		if err != nil {
-			problems = append(problems, err.Error())
-		}
-		for _, failure := range result.Failures {
-			problems = append(problems, failure.Service+": "+failure.Message)
-		}
-		if len(problems) == 0 {
-			return nil
-		}
-		return func(m *model) tea.Cmd {
-			m.alert("Error", label+" failed.\n\n"+strings.Join(problems, "\n"))
-			return nil
-		}
-	})
+	c := m.link.client
+	return m.background(label, func() update { return failed(label, do(c)) })
+}
+
+// failed says what went wrong with a job, or nothing when nothing did.
+func failed(label string, problems []string) update {
+	if len(problems) == 0 {
+		return nil
+	}
+	return func(m *model) tea.Cmd {
+		m.alert("Error", label+" failed.\n\n"+strings.Join(problems, "\n"))
+		return nil
+	}
 }
 
 // edit opens the file of the workspace in the editor of the user, then reads it
@@ -132,14 +142,15 @@ func (m *model) read(file string) tea.Cmd {
 	}
 	ctx, c := m.ctx, m.link.client
 	return m.background("Reading "+filepath.Base(file), func() update {
-		ws, err := open(ctx, c, fileRequest(file))
+		ws, err := c.Open(ctx, fileRequest(file))
+		var refused *api.Error
 		return func(m *model) tea.Cmd {
-			if err != nil {
+			switch {
+			case errors.As(err, &refused) && refused.Code == api.CodeInvalidWorkspace:
+				m.alert("Invalid file", refused.Message)
+			case err != nil:
 				m.alert("Error", err.Error())
-				return nil
-			}
-			m.show(ws)
-			if ws.Error != "" {
+			case ws.Error != "":
 				m.alert("Invalid file", ws.Error)
 			}
 			return nil

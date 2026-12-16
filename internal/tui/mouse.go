@@ -8,11 +8,11 @@ const wheelStep = 2
 func (m *model) click(x, y int) tea.Cmd {
 	m.notice = ""
 	if p := m.popup(); p != nil {
-		_, area := m.place(p)
+		b, area := m.place(p)
 		switch {
 		case !area.contains(x, y):
 			m.close(p)
-		case y > area.y && y < area.y+area.h-1:
+		case y > area.y && y <= area.y+len(b.lines):
 			return p.click(m, y-area.y-1)
 		}
 		return nil

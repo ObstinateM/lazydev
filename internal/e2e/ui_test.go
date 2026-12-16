@@ -15,14 +15,15 @@ import (
 // ui opens the UI in this process, with a daemon that is the real program.
 func (term *terminal) ui() *testkit.Screen {
 	term.t.Helper()
-	return term.uiWith(binary)
+	return term.uiWith(binary, term.dir)
 }
 
-// uiWith chooses the program that the UI starts as its daemon.
-func (term *terminal) uiWith(program string) *testkit.Screen {
+// uiWith chooses the program that the UI starts as its daemon, and the folder
+// where the UI is opened.
+func (term *terminal) uiWith(program, dir string) *testkit.Screen {
 	term.t.Helper()
 	return testkit.NewScreen(term.t, tui.New(term.t.Context(), tui.Options{
-		Home: home.Home{Dir: term.home}, Program: program, Workspace: api.OpenRequest{Dir: term.dir},
+		Home: home.Home{Dir: term.home}, Program: program, Workspace: api.OpenRequest{Dir: dir},
 	}), 120, 35)
 }
 
@@ -36,6 +37,28 @@ func TestUIStartsTheDaemon(t *testing.T) {
 	if state := term.status()["web"].State; state != api.StateRunning {
 		t.Errorf("web is %s", state)
 	}
+}
+
+// What was left running is found again from any folder, and can be stopped.
+func TestUIStopsWhatWasLeftRunning(t *testing.T) {
+	t.Parallel()
+	term := newTerminal(t, twoServices)
+	first := term.ui()
+	first.ExpectLine("○ web")
+	first.Press("R")
+	first.ExpectLine("shop", "2/2")
+	first.Press("q")
+	first.WaitEnd()
+	pid := term.status()["web"].PID
+	if pid == nil || !testkit.Exists(*pid) {
+		t.Fatal("web stopped with the UI")
+	}
+
+	again := term.uiWith(binary, testkit.Dir(t))
+	again.ExpectLine("● shop", "2/2")
+	again.Press("space")
+	again.ExpectLine("○ shop", "0/2")
+	testkit.WaitFor(t, "the end of web", func() bool { return !testkit.Exists(*pid) })
 }
 
 func TestUISurvivesACrashOfTheDaemon(t *testing.T) {
@@ -62,7 +85,7 @@ func TestUIAnswersAQuestionWithoutADaemon(t *testing.T) {
 	t.Parallel()
 	term := newTerminal(t, "services: { db: { image: postgres:18, data: /data } }\n")
 	term.must("status")
-	screen := term.uiWith("/nowhere/lazydev")
+	screen := term.uiWith("/nowhere/lazydev", term.dir)
 	screen.ExpectLine("○ db")
 	screen.Press("3", "D")
 	screen.Expect("This destroys all the data of db")

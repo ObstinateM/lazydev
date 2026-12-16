@@ -26,14 +26,20 @@ type model struct {
 	theme         theme
 
 	link link
-	// workspaces are those the daemon has open, by name.
+	// workspaces is the list of the daemon. order has their ids as the daemon
+	// puts them, see arrange.
 	workspaces []api.Workspace
+	order      []string
 	// revision counts what the daemon said about them.
 	revision int
+	// configDir is the folder of the personal workspaces.
+	configDir string
+	// asked tells that the daemon has answered for the workspace of this UI.
+	asked bool
+	// awaiting is true while the folder of this UI has no workspace.
+	awaiting bool
 	// problem takes the main panel when there is one, see trouble.
 	problem page
-	// openError is why the workspace of this UI could not be opened.
-	openError error
 
 	panels          []*panel
 	workspacesPanel *panel
@@ -93,7 +99,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case update:
 		cmd = msg(m)
 	case tea.KeyPressMsg:
-		cmd = m.press(msg.String())
+		if p, ok := m.popup().(typist); !ok || !p.typed(m, msg) {
+			cmd = m.press(msg.String())
+		}
+	case tea.PasteMsg:
+		if p, ok := m.popup().(typist); ok {
+			p.paste(m, msg.Content)
+		}
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
 			cmd = m.click(msg.X, msg.Y)
@@ -111,6 +123,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// The rows may have changed. The workspaces come first, because the others
 	// depend on the selected one.
+	m.arrange()
 	for _, p := range m.panels {
 		p.list.follow(p.rows(m))
 	}

@@ -23,6 +23,7 @@ type theme struct {
 	active lipgloss.Style
 	tab    lipgloss.Style
 	key    lipgloss.Style
+	path   lipgloss.Style
 	hint   lipgloss.Style
 
 	good lipgloss.Style
@@ -70,6 +71,7 @@ func newTheme(dark bool, profile colorprofile.Profile) theme {
 		active:   plain.Foreground(lipgloss.Green).Bold(true),
 		tab:      plain.Foreground(lipgloss.Green),
 		key:      plain.Foreground(lipgloss.Cyan),
+		path:     plain.Foreground(lipgloss.Magenta),
 		hint:     plain.Foreground(lipgloss.Blue),
 		good:     plain.Foreground(lipgloss.Green),
 		busy:     plain.Foreground(lipgloss.Yellow),

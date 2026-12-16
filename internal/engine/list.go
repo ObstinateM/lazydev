@@ -95,14 +95,14 @@ func (e *Engine) arrange() {
 		id, _ := workspace.ID(path)
 		return id
 	}
-	openedAt, personal := map[string]time.Time{}, map[string]bool{}
+	openedAt, personal := map[string]time.Time{}, map[string]string{}
 	for _, recent := range e.list.recents.All() {
 		if id := idOf(recent.File); openedAt[id].IsZero() {
 			openedAt[id] = recent.OpenedAt
 		}
 	}
 	for _, path := range e.personalFiles() {
-		personal[idOf(path)] = true
+		personal[idOf(path)] = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	}
 
 	e.mu.Lock()
@@ -165,28 +165,26 @@ func (e *Engine) read(path, lastName string) (id string, problem error) {
 // then the rest by name.
 func (e *Engine) order() []string {
 	type place struct {
-		id         string
-		active     bool
-		openedAt   time.Time
-		name, file string
+		id string
+		// rank is 0 for what runs.
+		rank int
+		*opened
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	var all []place
 	for id, o := range e.opened {
-		p := place{id, e.active(o), o.openedAt, o.definition.Name, o.definition.File}
-		if p.active || o.personal || !p.openedAt.IsZero() {
-			all = append(all, p)
+		active := e.active(o)
+		switch {
+		case active:
+			all = append(all, place{id, 0, o})
+		case o.personal != "" || !o.openedAt.IsZero():
+			all = append(all, place{id, 1, o})
 		}
 	}
 	slices.SortFunc(all, func(a, b place) int {
-		if a.active != b.active {
-			if a.active {
-				return -1
-			}
-			return 1
-		}
-		return cmp.Or(b.openedAt.Compare(a.openedAt), strings.Compare(a.name, b.name), strings.Compare(a.file, b.file))
+		return cmp.Or(a.rank-b.rank, b.openedAt.Compare(a.openedAt),
+			strings.Compare(a.definition.Name, b.definition.Name), strings.Compare(a.definition.File, b.definition.File))
 	})
 	ids := make([]string, len(all))
 	for i, p := range all {
@@ -229,7 +227,9 @@ func (e *Engine) Open(request api.OpenRequest) (api.Workspace, error) {
 	ws, err := e.Workspace(id, nil)
 	if err == nil && problem != nil && len(ws.Services) == 0 {
 		public := translate(problem)
-		public.Workspace = id
+		if public.Code == api.CodeInvalidWorkspace {
+			public.Workspace = id
+		}
 		return api.Workspace{}, public
 	}
 	return ws, err
@@ -277,14 +277,18 @@ func (e *Engine) named(name string) (string, error) {
 	}
 	e.Refresh()
 	var files, gone, known []string
-	for _, ws := range e.Workspaces() {
-		base := strings.TrimSuffix(filepath.Base(ws.File), filepath.Ext(ws.File))
+	for _, id := range e.order() {
+		target, err := e.selection(id, nil, true)
+		if err != nil {
+			continue
+		}
+		ws := target.plan
 		switch {
-		case ws.Name != name && !(ws.Personal && base == name):
+		case ws.Name != name && target.listed.personal != name:
 			if !slices.Contains(known, ws.Name) {
 				known = append(known, ws.Name)
 			}
-		case ws.Missing && !ws.Active():
+		case target.listed.missing && len(target.services) == 0:
 			gone = append(gone, ws.File)
 		default:
 			files = append(files, ws.File)

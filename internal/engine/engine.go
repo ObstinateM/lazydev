@@ -131,8 +131,9 @@ type selection struct {
 type listed struct {
 	// missing tells that there is no file any more.
 	missing bool
-	// personal tells that the file is in the folder of the personal ones.
-	personal bool
+	// personal is the name of the file in the folder of the personal ones, which
+	// may be a link to another name. It is "" for a file that is elsewhere.
+	personal string
 	// openedAt is zero for one that is not among the recent ones.
 	openedAt time.Time
 }
