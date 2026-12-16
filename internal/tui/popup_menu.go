@@ -1,0 +1,121 @@
+package tui
+
+import (
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+)
+
+// menu is the popup to choose one thing in a list.
+type menu struct {
+	title string
+	items []menuItem
+	list  list
+}
+
+type menuItem struct {
+	// section is a headline. It is shown when it differs from the one of the
+	// item before.
+	section string
+	// key is shown before the label, or "".
+	key   string
+	label string
+	// off says why the item cannot be chosen, "" when it can.
+	off string
+	run func(m *model) tea.Cmd
+}
+
+// openMenu shows a menu with its first item selected.
+func (m *model) openMenu(title string, items []menuItem) tea.Cmd {
+	p := &menu{title: title, items: items}
+	p.list.follow(p.rows(m.theme))
+	m.open(p)
+	return nil
+}
+
+func (p *menu) keys(*model) []binding {
+	move := func(delta int) func(*model) tea.Cmd {
+		return func(m *model) tea.Cmd {
+			p.list.move(p.rows(m.theme), delta)
+			return nil
+		}
+	}
+	const page = 10
+	return []binding{
+		{keys: []string{"enter"}, label: "Execute", hint: true, run: p.choose},
+		{keys: []string{"esc"}, label: "Close/Cancel", hint: true, run: func(m *model) tea.Cmd { m.close(p); return nil }},
+		{keys: []string{"j", "down"}, run: move(1)},
+		{keys: []string{"k", "up"}, run: move(-1)},
+		{keys: []string{".", "pgdown"}, run: move(page)},
+		{keys: []string{",", "pgup"}, run: move(-page)},
+		{keys: []string{">", "end"}, run: move(far)},
+		{keys: []string{"<", "home"}, run: move(-far)},
+	}
+}
+
+func (p *menu) choose(m *model) tea.Cmd {
+	index, err := strconv.Atoi(p.list.selected)
+	if err != nil {
+		return nil
+	}
+	item := p.items[index]
+	if item.off != "" {
+		m.notice = "Disabled: " + item.off
+		return nil
+	}
+	m.close(p)
+	return item.run(m)
+}
+
+func (p *menu) rows(t theme) []row {
+	width := 0
+	for _, item := range p.items {
+		width = max(width, lipgloss.Width(item.key))
+	}
+	var rows []row
+	current := ""
+	for i, item := range p.items {
+		if item.section != current {
+			current = item.section
+			if i > 0 {
+				rows = append(rows, row{})
+			}
+			rows = append(rows, row{left: []span{{strings.Repeat(" ", width+1) + "─── " + current, t.active}}})
+		}
+		label := span{item.label, t.plain}
+		if item.off != "" {
+			label.style = label.style.Strikethrough(true)
+		}
+		left := []span{label}
+		if width > 0 {
+			left = []span{{strings.Repeat(" ", width-lipgloss.Width(item.key)) + item.key + " ", t.key}, label}
+		}
+		rows = append(rows, row{id: strconv.Itoa(i), left: left})
+	}
+	return rows
+}
+
+func (p *menu) draw(m *model, width, height int) box {
+	rows := p.rows(m.theme)
+	b := box{titles: []string{p.title}, focused: true, footer: p.list.footer(rows), total: len(rows)}
+	b.lines = p.list.draw(m.theme, rows, width, height, m.theme.selected)
+	b.offset = p.list.offset
+	return b
+}
+
+// click selects an item, and a click on the selected one chooses it.
+func (p *menu) click(m *model, line int) tea.Cmd {
+	rows, index := p.rows(m.theme), p.list.at(line)
+	if index >= len(rows) || rows[index].id == "" {
+		return nil
+	}
+	if rows[index].id == p.list.selected {
+		return p.choose(m)
+	}
+	p.list.choose(rows, index, 1)
+	return nil
+}
+
+func (p *menu) scroll(delta int) { p.list.scroll(delta) }

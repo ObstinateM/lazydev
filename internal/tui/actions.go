@@ -1,0 +1,138 @@
+package tui
+
+import (
+	"cmp"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/client"
+)
+
+// job is work in progress, shown in the bottom line.
+type job struct{ label string }
+
+// background runs something slow without blocking the UI. What it returns
+// changes the model once it ends, and may be nil.
+func (m *model) background(label string, run func() update) tea.Cmd {
+	j := &job{label}
+	m.jobs = append(m.jobs, j)
+	return func() tea.Msg {
+		done := run()
+		return update(func(m *model) tea.Cmd {
+			m.jobs = slices.DeleteFunc(m.jobs, func(other *job) bool { return other == j })
+			if done == nil {
+				return nil
+			}
+			return done(m)
+		})
+	}
+}
+
+func (m *model) toggle() tea.Cmd {
+	service, _ := m.service()
+	if service.State.Active() {
+		return m.act("Stopping "+service.Name, (*client.Client).Down, service.Name)
+	}
+	return m.act("Starting "+service.Name, fresh((*client.Client).Up), service.Name)
+}
+
+func (m *model) restart() tea.Cmd {
+	service, _ := m.service()
+	return m.act("Restarting "+service.Name, fresh((*client.Client).Restart), service.Name)
+}
+
+func (m *model) restartAll() tea.Cmd {
+	ws, _ := m.workspace()
+	return m.act("Restarting "+ws.Name, fresh((*client.Client).Restart))
+}
+
+// request asks the daemon to act on services, or on the whole workspace when
+// there are none.
+type request func(c *client.Client, ctx context.Context, id string, services ...string) (api.ActionResult, error)
+
+// fresh makes the daemon read the file before it starts something, as the
+// command line does.
+func fresh(do request) request {
+	return func(c *client.Client, ctx context.Context, id string, services ...string) (api.ActionResult, error) {
+		ws, err := c.Workspace(ctx, id)
+		if err == nil {
+			_, err = c.Open(ctx, fileRequest(ws.File))
+		}
+		if err != nil {
+			return api.ActionResult{}, err
+		}
+		return do(c, ctx, id, services...)
+	}
+}
+
+// act sends a request for the selected workspace, and shows what went wrong.
+func (m *model) act(label string, do request, services ...string) tea.Cmd {
+	if m.link.state == stopped {
+		m.askStart()
+		return nil
+	}
+	ws, _ := m.workspace()
+	ctx, c := m.ctx, m.link.client
+	return m.background(label, func() update {
+		result, err := do(c, ctx, ws.ID, services...)
+		var problems []string
+		if err != nil {
+			problems = append(problems, err.Error())
+		}
+		for _, failure := range result.Failures {
+			problems = append(problems, failure.Service+": "+failure.Message)
+		}
+		if len(problems) == 0 {
+			return nil
+		}
+		return func(m *model) tea.Cmd {
+			m.alert("Error", label+" failed.\n\n"+strings.Join(problems, "\n"))
+			return nil
+		}
+	})
+}
+
+// edit opens the file of the workspace in the editor of the user, then reads it
+// again. The value of EDITOR may have arguments, so a shell runs it.
+func (m *model) edit() tea.Cmd {
+	ws, _ := m.workspace()
+	editor := cmp.Or(os.Getenv("EDITOR"), os.Getenv("VISUAL"), "vi")
+	command := exec.Command("sh", "-c", editor+` "$1"`, "sh", ws.File)
+	return tea.ExecProcess(command, func(err error) tea.Msg {
+		return update(func(m *model) tea.Cmd {
+			if err != nil {
+				m.alert("Error", "The editor "+editor+" failed: "+err.Error())
+			}
+			return m.read(ws.File)
+		})
+	})
+}
+
+// read makes the daemon read a file again.
+func (m *model) read(file string) tea.Cmd {
+	if m.link.state != online {
+		return nil
+	}
+	ctx, c := m.ctx, m.link.client
+	return m.background("Reading "+filepath.Base(file), func() update {
+		ws, err := open(ctx, c, fileRequest(file))
+		return func(m *model) tea.Cmd {
+			if err != nil {
+				m.alert("Error", err.Error())
+				return nil
+			}
+			m.show(ws)
+			if ws.Error != "" {
+				m.alert("Invalid file", ws.Error)
+			}
+			return nil
+		}
+	})
+}

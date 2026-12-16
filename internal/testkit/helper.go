@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/ObstinateM/lazydev/internal/home"
 )
 
 const helperVariable = "LAZYDEV_TESTKIT_HELPER"
@@ -24,6 +26,9 @@ func Main(m *testing.M) {
 		helpers[name](os.Args[1:])
 		os.Exit(0)
 	}
+	// A test that forgets to choose a home fails here, instead of using the one
+	// of the user.
+	os.Setenv(home.Variable, "/dev/null/lazydev")
 	os.Exit(m.Run())
 }
 

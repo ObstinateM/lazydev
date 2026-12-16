@@ -46,9 +46,13 @@ func Run(args []string, stdout, stderr io.Writer, version string) int {
 func newRoot(version string) *cobra.Command {
 	a := &app{version: version}
 	root := &cobra.Command{
-		Use:     "lazydev",
-		Short:   "Run your microservices on your dev machine",
+		Use:   "lazydev",
+		Short: "Run your microservices on your dev machine",
+		Long: `Run your microservices on your dev machine.
+
+Without a command, lazydev opens its terminal UI. Press "?" there to see the keys.`,
 		Version: version,
+		RunE:    a.openUI,
 		// Errors are printed by Run, without the usage text that would hide them.
 		SilenceErrors: true,
 		SilenceUsage:  true,
