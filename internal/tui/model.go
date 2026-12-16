@@ -112,7 +112,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	for _, p := range m.panels {
 		p.list.follow(p.rows(m))
 	}
-	return m, cmd
+	return m, tea.Batch(cmd, m.watch())
 }
 
 func (m *model) View() tea.View {

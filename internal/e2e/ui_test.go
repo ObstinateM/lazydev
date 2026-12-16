@@ -53,6 +53,8 @@ func TestUISurvivesACrashOfTheDaemon(t *testing.T) {
 	screen.Press("space")
 	screen.ExpectLine("● orders")
 	screen.ExpectLine("shop", "1/2")
+	// The logs go on after those that the first daemon wrote.
+	testkit.WaitFor(t, "both runs of orders", func() bool { return strings.Count(screen.Text(), "── started, ") == 2 })
 }
 
 // The daemon dies between the question and the answer, and cannot come back.
