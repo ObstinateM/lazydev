@@ -491,7 +491,7 @@ func TestFastServiceAndSlowClient(t *testing.T) {
 func TestPaceOfFollowedLogs(t *testing.T) {
 	c, _ := testkit.Daemon(t, "")
 	ws := open(t, c, "services: { a: { command: yes } }\n")
-	up(t, c, ws)
+	launch(t, c, ws)
 	stream, err := c.FollowLogs(t.Context(), ws.ID, api.LogQuery{})
 	if err != nil {
 		t.Fatal(err)
