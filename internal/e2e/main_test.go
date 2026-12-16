@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ObstinateM/lazydev/internal/api"
@@ -36,6 +38,15 @@ func TestMain(m *testing.M) {
 	testkit.Main(m)
 }
 
+// readSources makes go test run these tests again when lazydev changes. It
+// reuses a past success until a file that the tests read is different, and does
+// not see what `go build` reads. Reads made before the first test do not count.
+var readSources = sync.OnceFunc(func() {
+	for _, folder := range []string{"../../cmd", "../../internal"} {
+		_ = filepath.WalkDir(folder, func(string, fs.DirEntry, error) error { return nil })
+	}
+})
+
 // terminal is a folder to run commands from, with its own LazyDev home.
 type terminal struct {
 	t    *testing.T
@@ -46,6 +57,7 @@ type terminal struct {
 }
 
 func newTerminal(t *testing.T, yaml string) *terminal {
+	readSources()
 	term := &terminal{t: t, home: testkit.Home(t), user: testkit.Dir(t), dir: testkit.Dir(t)}
 	if yaml != "" {
 		testkit.Write(t, filepath.Join(term.dir, "lazydev.yaml"), yaml)
