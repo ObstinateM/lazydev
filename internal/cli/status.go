@@ -42,8 +42,11 @@ or "" means that there is no value.
     not_ready       why it is not ready yet
     depends_on      names, as in the file
     missing         those it needs and that are not ready now
-    pid             the process that leads the service
+    pid             the process that leads the service, null for an image
     port, command, path
+    image           the Docker image, or "" for a command of this machine
+    container       the name of the container while it runs
+    data            the folders of the container that are kept
     started_at      RFC 3339 dates
     stopped_at
     exit_code       of the last run that ended, 128+n after signal n
@@ -136,7 +139,7 @@ func number(value *int) string {
 }
 
 func uptime(service api.Service) string {
-	if service.PID == nil || service.StartedAt == nil {
+	if (service.PID == nil && service.Container == "") || service.StartedAt == nil {
 		return "-"
 	}
 	return time.Since(*service.StartedAt).Round(time.Second).String()

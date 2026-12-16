@@ -70,6 +70,11 @@ func (c *Client) Restart(ctx context.Context, id string, services ...string) (ap
 	return c.act(ctx, id, "restart", api.ActionRequest{Services: services, Env: os.Environ()})
 }
 
+// Reset destroys the data of one database, and starts it again if it ran.
+func (c *Client) Reset(ctx context.Context, id, service string) (api.ActionResult, error) {
+	return c.act(ctx, id, "reset", api.ActionRequest{Services: []string{service}, Env: os.Environ()})
+}
+
 func (c *Client) act(ctx context.Context, id, action string, request api.ActionRequest) (api.ActionResult, error) {
 	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/"+action, request)
 }

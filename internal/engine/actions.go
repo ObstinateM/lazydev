@@ -75,28 +75,35 @@ func (e *Engine) launch(
 			neededSpecs = append(neededSpecs, spec)
 		}
 	}
-	stopping := &api.Error{Code: api.CodeStopping, Message: supervisor.ErrStopping.Error()}
 	if err := start(askedSpecs, neededSpecs); err != nil {
-		return api.ActionResult{}, stopping
+		return api.ActionResult{}, stopping()
 	}
+	return e.answer(ctx, target, ids, request.WaitMS)
+}
 
+// answer gives the started services a moment, then tells where they are.
+func (e *Engine) answer(ctx context.Context, target selection, started []string, waitMS *int) (api.ActionResult, error) {
 	wait := defaultWait
-	if request.WaitMS != nil {
-		wait = time.Duration(*request.WaitMS) * time.Millisecond
+	if waitMS != nil {
+		wait = time.Duration(*waitMS) * time.Millisecond
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	e.supervisor.Settle(ctx, ids)
+	e.supervisor.Settle(ctx, started)
 	if e.supervisor.Stopping() {
-		return api.ActionResult{}, stopping
+		return api.ActionResult{}, stopping()
 	}
 	result := api.ActionResult{Workspace: e.view(target), Failures: []api.Failure{}}
-	for _, service := range result.Workspace.Services {
-		if message := failure(service); message != "" {
+	for i, service := range result.Workspace.Services {
+		if message := failure(service); message != "" && slices.Contains(started, target.services[i].ID) {
 			result.Failures = append(result.Failures, api.Failure{Service: service.Name, Message: message})
 		}
 	}
 	return result, nil
+}
+
+func stopping() error {
+	return &api.Error{Code: api.CodeStopping, Message: supervisor.ErrStopping.Error()}
 }
 
 // failure says why a service that was started is down, or "".
@@ -113,10 +120,21 @@ func failure(service api.Service) string {
 	}
 }
 
+// image is nil for a service that runs a command of this machine.
+func image(s *workspace.Service) *supervisor.Image {
+	if !s.IsImage() {
+		return nil
+	}
+	return &supervisor.Image{
+		Name: s.Image.Value, Arguments: s.Arguments, Port: s.ContainerPort.Value, Data: s.DataPaths(),
+	}
+}
+
 // spec is what the supervisor needs to run a service. given is the environment
 // of the client, or nil when no client asked for this start.
 func (e *Engine) spec(ws *workspace.Workspace, s *workspace.Service, given api.Environment) supervisor.Spec {
 	return supervisor.Spec{
+		Image:            image(s),
 		ID:               s.ID,
 		Label:            ws.Name + "/" + s.Name,
 		Shell:            s.Shell.Value,

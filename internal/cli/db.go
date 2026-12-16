@@ -1,0 +1,66 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+)
+
+func (a *app) dbCommand() *cobra.Command {
+	command := &cobra.Command{
+		Use:   "db",
+		Short: "Act on the data of databases",
+		Long: `Act on the data of databases: the services that have an image and data in the
+workspace file.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+	}
+	command.AddCommand(a.dbResetCommand())
+	return command
+}
+
+func (a *app) dbResetCommand() *cobra.Command {
+	var yes bool
+	command := &cobra.Command{
+		Use:   "reset <name>",
+		Short: "Destroy the data of one database",
+		Long: `Destroy the data of one database for good. Nothing else in LazyDev does that:
+the data survives "lazydev down", a crash, a reboot and a change of image.
+
+A database that runs is stopped first and started again after, with the tasks
+that need it, such as migrations. One that does not run stays stopped, and these
+tasks run again at its next start. The other services keep running.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, ws, err := a.open(cmd.Context())
+			if err != nil {
+				return err
+			}
+			name := args[0]
+			if !yes {
+				// The daemon knows whether the name makes sense.
+				ws, err := c.Workspace(cmd.Context(), ws.ID, name)
+				if err != nil {
+					return err
+				}
+				what := ""
+				if data := ws.Services[0].Data; len(data) > 0 {
+					what = " (" + strings.Join(data, ", ") + ")"
+				}
+				return fmt.Errorf("This destroys all the data of %s in %s%s, for good. Nothing was done: add --yes to do it.",
+					name, ws.Name, what)
+			}
+			result, err := c.Reset(cmd.Context(), ws.ID, name)
+			if err != nil {
+				return err
+			}
+			if len(result.Failures) == 0 {
+				fmt.Fprintf(cmd.OutOrStdout(), "The data of %s is gone.\n\n", name)
+			}
+			return printResult(cmd, result)
+		},
+	}
+	command.Flags().BoolVar(&yes, "yes", false, "destroy the data, without this flag nothing happens")
+	return command
+}

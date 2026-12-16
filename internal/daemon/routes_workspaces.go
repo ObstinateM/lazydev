@@ -27,6 +27,7 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 		"up":      s.engine.Up,
 		"down":    s.engine.Down,
 		"restart": s.engine.Restart,
+		"reset":   s.engine.Reset,
 	} {
 		mux.HandleFunc("POST /v1/workspaces/{id}/"+name, s.answer(func(r *http.Request) (any, error) {
 			request, err := read[api.ActionRequest](r)
