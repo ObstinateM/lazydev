@@ -1,0 +1,16 @@
+# Build output
+/lazydev
+/dist/
+
+# Personal workspace overrides
+*.local.yaml
+
+# Agent and scratch files
+CLAUDE.md
+AGENTS.md
+.claude/
+.scratch/
+.worktrees/
+docs/agents/
+
+.DS_Store
