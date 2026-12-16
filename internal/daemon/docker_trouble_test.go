@@ -54,7 +54,7 @@ func TestServicesWithoutAnImageDoNotNeedDocker(t *testing.T) {
 
 func TestFrozenDockerBlocksNothing(t *testing.T) {
 	asked := filepath.Join(testkit.Dir(t), "asked")
-	t.Setenv("PATH", testkit.FakeDocker(t, "echo $$ >> "+asked+"; sleep 1000 & wait"))
+	t.Setenv("PATH", testkit.FakeDocker(t, "sleep 1000 & echo $$ $! >> "+asked+"; wait"))
 	c, _ := testkit.Daemon(t, "", func(options *daemon.Options) { options.DockerLimit = 500 * time.Millisecond })
 	ws := open(t, c, "services:\n  db: { image: postgres:18 }\n  web: { command: sleep 1000 }\n")
 	began := time.Now()
@@ -68,7 +68,11 @@ func TestFrozenDockerBlocksNothing(t *testing.T) {
 	if elapsed := time.Since(began); elapsed > testkit.Patience/2 {
 		t.Errorf("it took %s", elapsed)
 	}
-	for _, pid := range strings.Fields(testkit.Read(asked)) {
+	pids := strings.Fields(testkit.Read(asked))
+	if len(pids) < 2 {
+		t.Fatalf("nothing asked Docker: %v", pids)
+	}
+	for _, pid := range pids {
 		var id int
 		_, _ = fmt.Sscan(pid, &id)
 		testkit.WaitFor(t, "the frozen command to be gone", func() bool { return !testkit.Exists(id) })

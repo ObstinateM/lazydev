@@ -115,22 +115,25 @@ func TestCrashWhileDockerIsAway(t *testing.T) {
 	term.env = append(term.env, "PATH="+path)
 	term.must("up")
 	container := term.status()["db"].Container
-	runs := func() bool {
-		return strings.Contains(testkit.RunDocker(t, "ps", "--format", "{{.Names}}"), container)
-	}
+	id := func() string { return testkit.RunDocker(t, "ps", "--quiet", "--filter", "name="+container) }
+	first := id()
 
 	testkit.Write(t, away, "")
 	kill(t, term.daemonPID())
 	term.must("up", "web")
-	if !runs() {
+	if first == "" || id() != first {
 		t.Fatal("the container is gone, so this test proves nothing")
 	}
 	if _, stderr, code := term.run("up", "db"); code != 1 || !strings.Contains(stderr, "db: Docker is not running") {
 		t.Errorf("up: code %d, %s", code, stderr)
 	}
 	os.Remove(away)
+	term.must("up", "db")
+	if now := id(); now == "" || now == first {
+		t.Errorf("up must replace container %s of the dead daemon, got %q", first, now)
+	}
 	term.must("down")
-	if runs() {
-		t.Error("down left the container of the dead daemon")
+	if left := id(); left != "" {
+		t.Errorf("down left a container: %s", left)
 	}
 }

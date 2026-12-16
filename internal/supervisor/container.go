@@ -55,9 +55,11 @@ func (c *container) show(status *Status)    { status.Container = c.owner.Contain
 func (c *container) Stop() error {
 	c.requested = true
 	c.stopError = c.docker.Stop(context.Background(), c.id, c.grace)
-	select {
-	case <-c.follower.Done():
-	case <-time.After(followGrace):
+	if c.stopError == nil {
+		select {
+		case <-c.follower.Done():
+		case <-time.After(followGrace):
+		}
 	}
 	_ = c.follower.Stop()
 	return c.stopError
