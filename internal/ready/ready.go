@@ -14,8 +14,8 @@ const (
 	tryLimit = 10 * time.Second
 )
 
-// Check is one way to know that one run of a service is ready. A Check that is
-// also an io.Writer receives the output of the run.
+// Check is one way to know that one run of a service is ready. One that is also
+// a Listener needs the output of the run.
 type Check interface {
 	// Try looks once. It returns nil when the service is ready, and otherwise
 	// why it is not, such as "port 3001 does not answer".

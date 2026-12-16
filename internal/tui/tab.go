@@ -21,10 +21,19 @@ type tab interface {
 	scroll(m *model, delta int)
 }
 
+// watcher is a tab that has work of its own, such as loading what becomes
+// visible. watch is called after each message, also for the tabs that are not
+// open, so that they can stop.
+type watcher interface {
+	watch(m *model, open bool) tea.Cmd
+}
+
 // content is the visible part of a longer text.
 type content struct {
 	lines         []string
 	offset, total int
+	// note stands out in the bottom border.
+	note span
 }
 
 // page is a tab for a text that is made again at each drawing. A long or
@@ -48,7 +57,7 @@ func (p *page) draw(m *model, width, height int) content {
 	}
 	lines := p.text(m, width)
 	p.offset = max(0, min(p.offset, len(lines)-height))
-	return content{lines[p.offset:min(len(lines), p.offset+height)], p.offset, len(lines)}
+	return content{lines: lines[p.offset:min(len(lines), p.offset+height)], offset: p.offset, total: len(lines)}
 }
 
 // wrap cuts a text into lines that fit, between words when it can. Ansi also
@@ -118,6 +127,19 @@ func (m *model) openTab(index int) {
 	}
 }
 
+// watch lets the tabs do their work.
+func (m *model) watch() tea.Cmd {
+	var work []tea.Cmd
+	for _, p := range m.panels {
+		for _, t := range p.tabs {
+			if w, ok := t.(watcher); ok {
+				work = append(work, w.watch(m, t == m.tab()))
+			}
+		}
+	}
+	return tea.Batch(work...)
+}
+
 func (m *model) scrollMain(delta int) tea.Cmd {
 	m.tab().scroll(m, delta)
 	return nil
@@ -125,7 +147,7 @@ func (m *model) scrollMain(delta int) tea.Cmd {
 
 func (m *model) drawMain(area rect) string {
 	b, c := m.mainBox(), m.tab().draw(m, area.w-2, area.h-2)
-	b.lines, b.offset, b.total = c.lines, c.offset, c.total
+	b.lines, b.offset, b.total, b.note = c.lines, c.offset, c.total, c.note
 	return b.draw(m.theme, area)
 }
 

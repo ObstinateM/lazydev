@@ -49,8 +49,9 @@ func TestSelectionStopsAtTheEnds(t *testing.T) {
 
 func TestTabsGoRound(t *testing.T) {
 	screen := newShop(t, twoServices).open(120, 35)
+	screen.Expect("No logs yet") // once the daemon answered
 	for _, step := range []struct{ key, want string }{
-		{"]", "No configuration to show yet"}, {"]", "Process id"}, {"]", "No logs to show yet"},
+		{"]", "No configuration to show yet"}, {"]", "Process id"}, {"]", "No logs yet"},
 		{"[", "Process id"}, {"[", "No configuration to show yet"},
 	} {
 		screen.Press(step.key)

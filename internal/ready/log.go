@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 	"sync"
@@ -22,24 +23,42 @@ func Plain(text string) string { return escapes.ReplaceAllString(text, "") }
 type logCheck struct {
 	pattern *regexp.Regexp
 
-	mu    sync.Mutex
-	line  []byte
-	found bool
+	mu      sync.Mutex
+	outputs []*logOutput
+	found   bool
 }
 
-// Log succeeds once a line of the output matches the pattern. The result is an
-// io.Writer that must receive this output.
+// logOutput is one output of the program, with its current line.
+type logOutput struct {
+	check *logCheck
+	line  []byte
+}
+
+// Log succeeds once a line of the output matches the pattern. The result is a
+// Listener.
 func Log(pattern *regexp.Regexp) Check { return &logCheck{pattern: pattern} }
 
-func (l *logCheck) Write(output []byte) (int, error) {
+// Listener is a Check that needs the output of the program. Listen returns
+// where one of the outputs must be written.
+type Listener interface{ Listen() io.Writer }
+
+func (l *logCheck) Listen() io.Writer {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for rest := output; len(rest) > 0 && !l.found; {
+	output := &logOutput{check: l}
+	l.outputs = append(l.outputs, output)
+	return output
+}
+
+func (o *logOutput) Write(output []byte) (int, error) {
+	o.check.mu.Lock()
+	defer o.check.mu.Unlock()
+	for rest := output; len(rest) > 0 && !o.check.found; {
 		part, after, ended := bytes.Cut(rest, []byte("\n"))
-		l.line = append(l.line, part[:min(len(part), maxLine-len(l.line))]...)
+		o.line = append(o.line, part[:min(len(part), maxLine-len(o.line))]...)
 		if rest = after; ended {
-			l.look()
-			l.line = l.line[:0]
+			o.look()
+			o.line = o.line[:0]
 		}
 	}
 	return len(output), nil
@@ -50,12 +69,16 @@ func (l *logCheck) Write(output []byte) (int, error) {
 func (l *logCheck) Try(context.Context) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.look(); !l.found {
+	for _, output := range l.outputs {
+		output.look()
+	}
+	if !l.found {
 		return fmt.Errorf(`no line of the output matches "%s"`, l.pattern)
 	}
 	return nil
 }
 
-func (l *logCheck) look() {
-	l.found = l.found || l.pattern.MatchString(Plain(strings.TrimSuffix(string(l.line), "\r")))
+func (o *logOutput) look() {
+	text := Plain(strings.TrimSuffix(string(o.line), "\r"))
+	o.check.found = o.check.found || o.check.pattern.MatchString(text)
 }

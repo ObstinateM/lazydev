@@ -112,7 +112,7 @@ func TestFirstScreen(t *testing.T) {
 	screen.ExpectLine("○ orders")
 	screen.ExpectLine("○ web")
 	// What has nothing to show yet says so.
-	screen.Expect("No databases", "No logs to show yet")
+	screen.Expect("No databases", "No logs yet")
 	screen.ExpectLine("Start/stop: <space>", "Keybindings: ?", "v1.2.3")
 }
 

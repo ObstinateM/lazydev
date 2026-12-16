@@ -2,7 +2,7 @@
 
 Run your microservices on your dev machine, and choose service by service whether each one runs locally or points at a deployed environment.
 
-LazyDev is under construction. Today it starts and stops the services of your workspace files in the background and in the right order, from a terminal UI in the style of LazyGit or from the command line. The logs, the databases and the switch to a deployed environment come next.
+LazyDev is under construction. Today it starts and stops the services of your workspace files in the background and in the right order, from a terminal UI in the style of LazyGit or from the command line, and keeps their logs in one place. It also runs databases in Docker. The switch to a deployed environment comes next.
 
 ## Try it
 
@@ -30,6 +30,7 @@ Then, from that folder or any folder below it:
 lazydev                    # open the terminal UI
 lazydev up                 # start everything and give the terminal back
 lazydev status             # see what runs
+lazydev logs orders        # read what it prints, also after a crash
 lazydev restart orders     # act on some services only
 lazydev down               # stop everything
 lazydev daemon stop        # stop the services of every workspace, and the daemon
@@ -82,6 +83,25 @@ When something fails:
 
 A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for the whole workspace, or with its name. When it is only needed by the service that you start, it runs if it has not succeeded since the last `lazydev down` or the start of the daemon. So `lazydev restart orders` does not run the migrations again.
 
+## Logs
+
+The Logs tab of the terminal UI shows the selected service live, and `lazydev logs` prints the same lines:
+
+```sh
+lazydev logs orders                       # the last 200 lines
+lazydev logs orders billing --follow      # two services together, in the order of arrival
+lazydev logs orders --tail 50             # or --tail all
+lazydev logs orders --since 10m           # or a date such as 2026-12-31T08:00:00Z
+```
+
+Without a name, it prints the logs of every service. A service does not have to run: the logs of its earlier runs stay, also after the daemon restarts. A line marks the start of each run, and another one its end with the exit code.
+
+LazyDev keeps 20 MB for each service, on disk and not in memory. When they are full, the oldest 2 MB go. A line of more than 64 KB is cut into several.
+
+**Colours.** Services write to a pipe, not to a terminal, and most tools then turn their colours off. So LazyDev sets `FORCE_COLOR=1` and `CLICOLOR_FORCE=1`, which most tools of Node.js and many others follow. It sets neither as soon as your terminal or `env` has `NO_COLOR`, `FORCE_COLOR`, `CLICOLOR_FORCE` or `CLICOLOR=0`. To turn the colours of one service off, write `env: { NO_COLOR: 1 }`. Some tools have a variable of their own, such as `CARGO_TERM_COLOR: always` or `SPRING_OUTPUT_ANSI_ENABLED: always`. LazyDev also sets `PYTHONUNBUFFERED=1`, unless you did, because Python otherwise keeps its lines for a while. A Docker image gets none of these variables.
+
+**Control sequences.** Colours and styles stay. Everything else that acts on a terminal is taken out: cursor moves, screen clears, window titles, links. A progress bar that rewrites its line leaves its last state only. `lazydev logs` prints colours on a terminal, and plain text to a file or a pipe.
+
 ## Terminal UI
 
 `lazydev` opens it. `?` lists the keys of the focused panel, and the bottom line shows the main ones. The keys that LazyGit also has do the same thing here.
@@ -113,6 +133,8 @@ The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns 
 | `○` | stopped |
 | `✓` | ended with code 0 |
 | `✗` | failed, with its exit code when it has one |
+
+The logs follow new lines. When you scroll up, they stay still and the bottom border says `Paused`. They follow again once you are back at the end, and `>` goes there at once. Older lines load as you go up, and `<` goes to the first one. Long lines wrap.
 
 Quitting leaves the services running, and the next `lazydev` shows them again. When the daemon was stopped with `lazydev daemon stop`, the UI asks before it starts another one. After a crash it starts one by itself and says so.
 
@@ -190,7 +212,7 @@ The whole command runs inside the prefix, in the folder of the service. The pref
 
 The first command starts a daemon, one per user, which owns the services. They keep running when the terminal closes. Stopping a service stops every process that it started: first with SIGTERM, then by force after 10 seconds. If the daemon crashes, the next command starts a new one, which stops the processes and the containers left behind.
 
-The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. Until `lazydev logs` exists, the output of the last run of each service is in the `logs` folder there.
+The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. What the services print is written there, in the `logs` folder. The daemon has a log of its own, `daemon.log`, limited to 1 MB plus the 1 MB before it in `daemon.log.1`.
 
 ## Status for scripts
 
@@ -231,6 +253,29 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `done` | The task succeeded. |
 | `exited` | It ended by itself with code 0, and is not a task. |
 | `failed` | It ended with another code or before it was ready, or it could not start. |
+
+## Logs for scripts
+
+`lazydev logs --json` prints one object per line, with the same promise: fields may be added, these keep their name and meaning, and every field is always present.
+
+```json
+{"seq":42,"time":"2026-12-16T22:15:11.277161+01:00","service":"mailer","run":40,"source":"service","type":"output","stream":"stderr","text":"no SMTP server","cut":false,"unfinished":false}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `seq` | A number that grows with each line, whatever the service. It gives the order of arrival, also after a restart of the daemon. |
+| `time` | When the line arrived, an RFC 3339 date. |
+| `service` | The name of the service. |
+| `run` | The same number for all the lines of one run: the `seq` of the line that marks its start. |
+| `source` | What printed the line. `service` is the service itself or its container, and more may come. |
+| `type` | `output` for a line of the service, `start` and `end` for the marks around a run. |
+| `stream` | `stdout` or `stderr`, and `""` for the marks. |
+| `text` | The line without its colours. For `end`, how the run ended. |
+| `cut` | `true` when a very long line goes on in the next object of the same run and stream. |
+| `unfinished` | `true` for a last line that has no end yet, such as a question that waits for an answer. Its `seq` is 0. With `--follow`, the line comes once it has an end. |
+
+## Exit codes
 
 Commands end with code 0 when everything that was asked is done, and 1 otherwise. `up` and `restart` also end with code 0 when services are still starting, so look at `ready` to know more. Errors go to the standard error.
 

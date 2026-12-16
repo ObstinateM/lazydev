@@ -20,6 +20,8 @@ type box struct {
 	titles []string
 	open   int
 	footer string
+	// note takes the place of the footer, with a style of its own.
+	note span
 	// lines are the visible ones. Those that are too long are cut.
 	lines []string
 	// offset and total place the visible lines in the whole content, for the
@@ -61,11 +63,16 @@ func (b box) draw(t theme, area rect) string {
 		out.WriteString(strings.Repeat(" ", width-lipgloss.Width(content)) + border.Render(right))
 	}
 
-	footer := ""
-	if b.footer != "" && lipgloss.Width(b.footer)+1 <= width {
-		footer = b.footer + "─"
+	footer := b.note
+	if footer.text == "" {
+		footer = span{b.footer, border}
 	}
-	out.WriteString("\n" + border.Render("╰"+line(width-lipgloss.Width(footer))+footer+"╯"))
+	corner := "─╯"
+	if size := lipgloss.Width(footer.text); size == 0 || size+1 > width {
+		footer.text, corner = "", "╯"
+	}
+	start := "╰" + line(width+1-lipgloss.Width(footer.text)-lipgloss.Width(corner))
+	out.WriteString("\n" + border.Render(start) + footer.style.Render(footer.text) + border.Render(corner))
 	return out.String()
 }
 

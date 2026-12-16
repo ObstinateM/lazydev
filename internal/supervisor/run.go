@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/output"
 	"github.com/ObstinateM/lazydev/internal/process"
 	"github.com/ObstinateM/lazydev/internal/ready"
 )
@@ -72,7 +73,6 @@ func (s *Supervisor) run(ctx context.Context, spec Spec, restarts int) *result {
 		}
 		return failed
 	}
-	defer started.output.Close()
 	check := started.check
 	s.update(spec.ID, func(status *Status) {
 		started.show(status)
@@ -101,6 +101,7 @@ func (s *Supervisor) run(ctx context.Context, spec Spec, restarts int) *result {
 		_ = started.Stop()
 	}
 	exit, reason, err := started.Result()
+	started.printed.End(ending(exit, reason, late))
 	if err == nil {
 		// With an error, something may still run: the record stays, so that the
 		// next daemon tries again.
@@ -131,6 +132,21 @@ func (s *Supervisor) run(ctx context.Context, spec Spec, restarts int) *result {
 		return &result{state: api.StateExited, ready: check == nil}
 	}
 	return failed
+}
+
+// ending is what the logs say at the end of a run. reason comes from
+// runner.Result.
+func ending(exit process.Exit, reason string, late error) string {
+	switch {
+	case late != nil:
+		return "stopped, " + late.Error()
+	case exit.Requested:
+		return "stopped"
+	case reason != "":
+		return "ended, " + reason
+	default:
+		return fmt.Sprintf("ended with exit code %d", exit.Code)
+	}
 }
 
 var errLate = errors.New("too late")
@@ -196,11 +212,11 @@ type runner interface {
 	show(*Status)
 }
 
-// launched is a run that just started. The caller closes the output.
+// launched is a run that just started. The caller ends what it printed.
 type launched struct {
 	runner
-	check  ready.Check
-	output io.Closer
+	check   ready.Check
+	printed *output.Run
 }
 
 // stuckError is the failure of a start that also left something behind.
@@ -224,31 +240,38 @@ func (s *Supervisor) launch(_ context.Context, spec Spec) (*launched, error) {
 	if spec.Port != 0 && process.PortTaken(spec.Port) {
 		return nil, s.portError(spec.Port)
 	}
-	output, err := s.options.Output.Open(spec.ID)
-	if err != nil {
-		return nil, err
-	}
+	printed := s.options.Output.Open(spec.ID, "")
 	// ready.command runs like the service: same folder, variables and shell.
 	run := process.Spec{Shell: spec.Shell, Dir: spec.Dir, Env: spec.environment(), StopGrace: s.options.StopGrace}
 	probe := run
 	run.Command, probe.Command = spec.Command, spec.Ready.Command
 	check := s.check(spec, probe)
-	run.Output = withCheck(output, check)
+	run.Output, run.Errors = outputs(printed, check)
 	started, err := s.startProcess(spec.ID, spec.Label, run)
 	if err != nil {
-		output.Close()
+		printed.End(notStarted(err))
 		return nil, err
 	}
 	s.options.Log.Info("service started", "service", spec.Label, "pid", started.Identity().PID)
-	return &launched{runner: command{started}, check: check, output: output}, nil
+	return &launched{runner: command{started}, check: check, printed: printed}, nil
 }
 
-// withCheck gives the output to the check as well, if it reads it.
-func withCheck(output io.Writer, check ready.Check) io.Writer {
-	if reader, ok := check.(io.Writer); ok {
-		return io.MultiWriter(output, reader)
+// outputs returns where the two outputs of a run go: to the logs, and to the
+// check if it reads them.
+func outputs(printed *output.Run, check ready.Check) (out, errs io.Writer) {
+	out, errs = printed.Output(), printed.Errors()
+	if listener, ok := check.(ready.Listener); ok {
+		out, errs = io.MultiWriter(out, listener.Listen()), io.MultiWriter(errs, listener.Listen())
 	}
-	return output
+	return out, errs
+}
+
+// notStarted says in the logs why a run has nothing else to show.
+func notStarted(err error) string {
+	if errors.Is(err, context.Canceled) {
+		return "stopped before it started"
+	}
+	return "not started: " + err.Error()
 }
 
 // startProcess runs a command with a record, which allows the next daemon to
