@@ -49,9 +49,19 @@ type Service struct {
 	DependsOn []string `json:"depends_on"`
 	// Missing has the services that this one needs and that are not ready now:
 	// what it waits for while it is waiting, what it lost while it runs.
-	Missing   []string   `json:"missing"`
-	PID       *int       `json:"pid"`
-	Port      *int       `json:"port"`
+	Missing []string `json:"missing"`
+	// PID is null for an image: its processes belong to Docker.
+	PID  *int `json:"pid"`
+	Port *int `json:"port"`
+	// Image is the Docker image that the service runs, or "" when it runs a
+	// command of this machine. Command is then what replaces the one of the
+	// image, and Path is "".
+	Image string `json:"image"`
+	// Container is the name of the container while it runs.
+	Container string `json:"container"`
+	// Data has the folders of the container that are kept. Only a reset empties
+	// them.
+	Data      []string   `json:"data"`
 	Command   string     `json:"command"`
 	Path      string     `json:"path"`
 	StartedAt *time.Time `json:"started_at"`
@@ -113,7 +123,7 @@ func (s State) Active() bool {
 }
 
 // ActionRequest selects the services that an action is for. Without any, the
-// action is for the whole workspace.
+// action is for the whole workspace, except a reset, which takes one name.
 type ActionRequest struct {
 	Services []string `json:"services,omitempty"`
 	// Env is the whole environment of the client, for an action that starts
@@ -125,7 +135,7 @@ type ActionRequest struct {
 	WaitMS *int `json:"wait_ms,omitempty"`
 }
 
-// ActionResult is the answer to up, down and restart. The workspace lists the
+// ActionResult is the answer to up, down, restart and reset. The workspace lists the
 // selected services, and those that a start needs.
 type ActionResult struct {
 	Workspace Workspace `json:"workspace"`

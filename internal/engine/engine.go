@@ -24,6 +24,7 @@ type Options struct {
 	Home         home.Home
 	StopGrace    time.Duration
 	RestartDelay time.Duration
+	DockerLimit  time.Duration
 	Log          *slog.Logger
 }
 
@@ -49,12 +50,19 @@ type opened struct {
 
 // New returns an Engine, after it cleaned up what a crashed daemon left.
 func New(options Options) (*Engine, error) {
+	// Two routes to the same folder must give the same containers and data.
+	dir, err := filepath.EvalSymlinks(options.Home.Dir)
+	if err != nil {
+		return nil, err
+	}
 	e := &Engine{opened: map[string]*opened{}, changes: newChanges()}
 	e.supervisor = supervisor.New(supervisor.Options{
 		Records:      options.Home.Runs(),
 		Output:       output.Files{Dir: options.Home.Logs()},
 		StopGrace:    options.StopGrace,
 		RestartDelay: options.RestartDelay,
+		Home:         dir,
+		DockerLimit:  options.DockerLimit,
 		Log:          options.Log,
 		Changed:      e.serviceChanged,
 	})

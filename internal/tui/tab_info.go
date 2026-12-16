@@ -40,13 +40,23 @@ func serviceInfo(t theme, service api.Service, width int) []string {
 	add("Ready", ready)
 	add("Depends on", t.optional(strings.Join(service.DependsOn, ", ")))
 	lines = append(lines, "")
-	add("Command", span{service.Command, t.plain})
-	add("Folder", span{short(service.Path), t.plain})
+	if service.Image != "" {
+		add("Image", span{service.Image, t.plain})
+		add("Command", t.optional(service.Command))
+		add("Data", t.optional(strings.Join(service.Data, ", ")))
+	} else {
+		add("Command", span{service.Command, t.plain})
+		add("Folder", span{short(service.Path), t.plain})
+	}
 	add("Port", t.number(service.Port))
 	lines = append(lines, "")
-	add("Process id", t.number(service.PID))
+	if service.Image != "" {
+		add("Container", t.optional(service.Container))
+	} else {
+		add("Process id", t.number(service.PID))
+	}
 	uptime := ""
-	if service.PID != nil && service.StartedAt != nil {
+	if (service.PID != nil || service.Container != "") && service.StartedAt != nil {
 		uptime = time.Since(*service.StartedAt).Round(time.Second).String()
 	}
 	add("Uptime", t.optional(uptime))

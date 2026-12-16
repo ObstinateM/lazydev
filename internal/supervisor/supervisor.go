@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/docker"
 	"github.com/ObstinateM/lazydev/internal/graph"
 	"github.com/ObstinateM/lazydev/internal/output"
 )
@@ -29,7 +30,12 @@ type Options struct {
 	// RestartDelay is the first delay before an automatic restart. The other
 	// durations of the restarts follow from it.
 	RestartDelay time.Duration
-	Log          *slog.Logger
+	// Home is the folder of the daemon. It separates the containers and the
+	// data of this daemon from those of another one.
+	Home string
+	// DockerLimit is how long Docker has for a short request.
+	DockerLimit time.Duration
+	Log         *slog.Logger
 	// Changed is called after each change of state, with the id of the service.
 	// It must not block.
 	Changed func(id string)
@@ -231,16 +237,23 @@ func (s *Supervisor) stop(held map[string]*service, ids []string, done func(id s
 				}
 			}
 			service := held[id]
+			var err error
 			if service.life != nil {
-				err := service.life.end()
+				err = service.life.end()
 				service.life = nil
-				if err != nil {
-					s.update(id, func(status *Status) { status.State, status.Error = api.StateFailed, err.Error() })
-					mu.Lock()
-					defer mu.Unlock()
-					failed[id] = err
-					return
+			}
+			if err == nil {
+				// Without Docker, the container does not run either.
+				if _, err = s.removeLeft(id); errors.Is(err, docker.ErrNotRunning) {
+					err = nil
 				}
+			}
+			if err != nil {
+				s.update(id, func(status *Status) { status.State, status.Error = api.StateFailed, err.Error() })
+				mu.Lock()
+				defer mu.Unlock()
+				failed[id] = err
+				return
 			}
 			done(id)
 		})

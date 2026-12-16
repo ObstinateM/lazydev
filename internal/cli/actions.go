@@ -62,20 +62,25 @@ func (a *app) action(command *cobra.Command, act action) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if err := printWorkspace(cmd.OutOrStdout(), result.Workspace); err != nil {
-			return err
-		}
-		printNotes(cmd.OutOrStdout(), result.Workspace, false)
-		if slices.ContainsFunc(result.Workspace.Services, func(s api.Service) bool { return s.State.Active() && !s.Ready }) {
-			fmt.Fprintln(cmd.OutOrStdout(), "\nThe start goes on in the background, and \"lazydev status\" follows it.")
-		}
-		for _, failure := range result.Failures {
-			fmt.Fprintf(cmd.ErrOrStderr(), "%s: %s\n", failure.Service, failure.Message)
-		}
-		if len(result.Failures) > 0 {
-			return errReported
-		}
-		return nil
+		return printResult(cmd, result)
 	}
 	return command
+}
+
+// printResult shows where the services are, and what did not work.
+func printResult(cmd *cobra.Command, result api.ActionResult) error {
+	if err := printWorkspace(cmd.OutOrStdout(), result.Workspace); err != nil {
+		return err
+	}
+	printNotes(cmd.OutOrStdout(), result.Workspace, false)
+	if slices.ContainsFunc(result.Workspace.Services, func(s api.Service) bool { return s.State.Active() && !s.Ready }) {
+		fmt.Fprintln(cmd.OutOrStdout(), "\nThe start goes on in the background, and \"lazydev status\" follows it.")
+	}
+	for _, failure := range result.Failures {
+		fmt.Fprintf(cmd.ErrOrStderr(), "%s: %s\n", failure.Service, failure.Message)
+	}
+	if len(result.Failures) > 0 {
+		return errReported
+	}
+	return nil
 }

@@ -58,9 +58,11 @@ type terminal struct {
 	env []string
 }
 
-func newTerminal(t *testing.T, yaml string) *terminal {
+func newTerminal(t *testing.T, yaml string) *terminal { return terminalWith(t, testkit.Home(t), yaml) }
+
+func terminalWith(t *testing.T, home, yaml string) *terminal {
 	readSources()
-	term := &terminal{t: t, home: testkit.Home(t), user: testkit.Dir(t), dir: testkit.Dir(t)}
+	term := &terminal{t: t, home: home, user: testkit.Dir(t), dir: testkit.Dir(t)}
 	if yaml != "" {
 		testkit.Write(t, filepath.Join(term.dir, "lazydev.yaml"), yaml)
 	}

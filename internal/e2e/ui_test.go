@@ -15,8 +15,14 @@ import (
 // ui opens the UI in this process, with a daemon that is the real program.
 func (term *terminal) ui() *testkit.Screen {
 	term.t.Helper()
+	return term.uiWith(binary)
+}
+
+// uiWith chooses the program that the UI starts as its daemon.
+func (term *terminal) uiWith(program string) *testkit.Screen {
+	term.t.Helper()
 	return testkit.NewScreen(term.t, tui.New(term.t.Context(), tui.Options{
-		Home: home.Home{Dir: term.home}, Program: binary, Workspace: api.OpenRequest{Dir: term.dir},
+		Home: home.Home{Dir: term.home}, Program: program, Workspace: api.OpenRequest{Dir: term.dir},
 	}), 120, 35)
 }
 
@@ -47,6 +53,21 @@ func TestUISurvivesACrashOfTheDaemon(t *testing.T) {
 	screen.Press("space")
 	screen.ExpectLine("● orders")
 	screen.ExpectLine("shop", "1/2")
+}
+
+// The daemon dies between the question and the answer, and cannot come back.
+func TestUIAnswersAQuestionWithoutADaemon(t *testing.T) {
+	t.Parallel()
+	term := newTerminal(t, "services: { db: { image: postgres:18, data: /data } }\n")
+	term.must("status")
+	screen := term.uiWith("/nowhere/lazydev")
+	screen.ExpectLine("○ db")
+	screen.Press("3", "D")
+	screen.Expect("This destroys all the data of db")
+	kill(t, term.daemonPID())
+	screen.Expect("Daemon lost")
+	screen.Press("enter")
+	screen.ExpectLine("Disabled: the daemon does not answer yet")
 }
 
 func TestUIStartsAStoppedDaemonWhenAsked(t *testing.T) {

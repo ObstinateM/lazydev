@@ -18,6 +18,9 @@ type Spec struct {
 	Shell   string
 	Command string
 	Dir     string
+	// Image replaces Shell, Command and Dir when it is set. The container then
+	// receives Env only, and the docker command Inherited only.
+	Image *Image
 	// Inherited comes from the client that asked for the start.
 	Inherited api.Environment
 	// Env comes from the workspace, and wins over Inherited.

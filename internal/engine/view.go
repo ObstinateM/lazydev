@@ -38,6 +38,9 @@ func (e *Engine) viewService(s *workspace.Service) api.Service {
 		DependsOn: declared(s),
 		Missing:   append([]string{}, status.Missing...),
 		PID:       optional(status.PID),
+		Image:     s.Image.Value,
+		Container: status.Container,
+		Data:      s.DataPaths(),
 		Port:      optional(s.Port.Value),
 		Command:   s.Command.Value,
 		Path:      s.Dir,
@@ -53,6 +56,10 @@ func (e *Engine) viewService(s *workspace.Service) api.Service {
 	}
 	if status.State.Active() {
 		view.Port, view.Command, view.Path = optional(status.Spec.Port), status.Spec.Command, status.Spec.Dir
+		view.Image, view.Data = "", []string{}
+		if image := status.Spec.Image; image != nil {
+			view.Image, view.Data = image.Name, image.Data
+		}
 	}
 	return view
 }

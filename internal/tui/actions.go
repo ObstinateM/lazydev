@@ -74,11 +74,20 @@ func fresh(do request) request {
 
 // act sends a request for the selected workspace, and shows what went wrong.
 func (m *model) act(label string, do request, services ...string) tea.Cmd {
+	ws, _ := m.workspace()
+	return m.actOn(ws, label, do, services...)
+}
+
+func (m *model) actOn(ws api.Workspace, label string, do request, services ...string) tea.Cmd {
 	if m.link.state == stopped {
 		m.askStart()
 		return nil
 	}
-	ws, _ := m.workspace()
+	// The daemon may have gone while a question was open.
+	if reason := m.away(); reason != "" {
+		m.notice = "Disabled: " + reason
+		return nil
+	}
 	ctx, c := m.ctx, m.link.client
 	return m.background(label, func() update {
 		result, err := do(c, ctx, ws.ID, services...)

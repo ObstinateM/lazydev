@@ -29,7 +29,13 @@ const twoServices = "  orders: { command: sleep 1000 }\n  web: { command: sleep 
 
 func newShop(t *testing.T, services string, change ...func(*daemon.Options)) *shop {
 	t.Helper()
-	c, h := testkit.Daemon(t, "", change...)
+	return newShopIn(t, "", services, change...)
+}
+
+// newShopIn gives the daemon a home that exists already.
+func newShopIn(t *testing.T, dir, services string, change ...func(*daemon.Options)) *shop {
+	t.Helper()
+	c, h := testkit.Daemon(t, dir, change...)
 	s := &shop{t: t, client: c, home: h, dir: testkit.Dir(t)}
 	s.file = filepath.Join(s.dir, "lazydev.yaml")
 	s.write(services)

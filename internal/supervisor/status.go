@@ -18,8 +18,10 @@ type Status struct {
 	NotReady string
 	// Missing has the names of what the service needs and is not ready now.
 	Missing []string
-	// PID is 0 when no process runs.
-	PID       int
+	// PID is 0 when no process runs, and for a container.
+	PID int
+	// Container is the name of the one that runs, or "".
+	Container string
 	StartedAt time.Time
 	StoppedAt time.Time
 	// ExitCode belongs to the last run that ended, nil when there is none.

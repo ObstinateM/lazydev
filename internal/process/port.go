@@ -3,6 +3,7 @@ package process
 import (
 	"errors"
 	"net"
+	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,6 +15,14 @@ import (
 // its exec, a child holds a copy of everything that is open here. A copy of a
 // listener of PortTaken would make the next address look taken on Linux.
 var forking sync.RWMutex
+
+// Launch starts a command. Whatever the daemon runs on Linux must start here, or
+// a free port can look taken.
+func Launch(cmd *exec.Cmd) error {
+	forking.RLock()
+	defer forking.RUnlock()
+	return cmd.Start() // returns after the exec
+}
 
 // PortTaken tells whether something listens on a port of this machine. It
 // tries each address that a dev server may use, because macOS lets two
