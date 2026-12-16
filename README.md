@@ -2,7 +2,7 @@
 
 Run your microservices on your dev machine, and choose service by service whether each one runs locally or points at a deployed environment.
 
-LazyDev is under construction. Today it starts and stops the services of your workspace files in the background and in the right order, from a terminal UI in the style of LazyGit or from the command line, and keeps their logs in one place. The databases and the switch to a deployed environment come next.
+LazyDev is under construction. Today it starts and stops the services of your workspace files in the background and in the right order, from a terminal UI in the style of LazyGit or from the command line, and keeps their logs in one place. It also runs databases in Docker. The switch to a deployed environment comes next.
 
 ## Try it
 
@@ -98,7 +98,7 @@ Without a name, it prints the logs of every service. A service does not have to 
 
 LazyDev keeps 20 MB for each service, on disk and not in memory. When they are full, the oldest 2 MB go. A line of more than 64 KB is cut into several.
 
-**Colours.** Services write to a pipe, not to a terminal, and most tools then turn their colours off. So LazyDev sets `FORCE_COLOR=1` and `CLICOLOR_FORCE=1`, which the tools of Node.js, Python, Go and Rust follow. It sets neither as soon as your terminal or `env` has `NO_COLOR`, `FORCE_COLOR`, `CLICOLOR_FORCE` or `CLICOLOR=0`. To turn the colours of one service off, write `env: { NO_COLOR: 1 }`. Some tools have a variable of their own, such as `CARGO_TERM_COLOR: always` or `SPRING_OUTPUT_ANSI_ENABLED: always`. LazyDev also sets `PYTHONUNBUFFERED=1`, unless you did, because Python otherwise keeps its lines for a while.
+**Colours.** Services write to a pipe, not to a terminal, and most tools then turn their colours off. So LazyDev sets `FORCE_COLOR=1` and `CLICOLOR_FORCE=1`, which most tools of Node.js and many others follow. It sets neither as soon as your terminal or `env` has `NO_COLOR`, `FORCE_COLOR`, `CLICOLOR_FORCE` or `CLICOLOR=0`. To turn the colours of one service off, write `env: { NO_COLOR: 1 }`. Some tools have a variable of their own, such as `CARGO_TERM_COLOR: always` or `SPRING_OUTPUT_ANSI_ENABLED: always`. LazyDev also sets `PYTHONUNBUFFERED=1`, unless you did, because Python otherwise keeps its lines for a while. A Docker image gets none of these variables.
 
 **Control sequences.** Colours and styles stay. Everything else that acts on a terminal is taken out: cursor moves, screen clears, window titles, links. A progress bar that rewrites its line leaves its last state only. `lazydev logs` prints colours on a terminal, and plain text to a file or a pipe.
 
@@ -212,7 +212,7 @@ The whole command runs inside the prefix, in the folder of the service. The pref
 
 The first command starts a daemon, one per user, which owns the services. They keep running when the terminal closes. Stopping a service stops every process that it started: first with SIGTERM, then by force after 10 seconds. If the daemon crashes, the next command starts a new one, which stops the processes and the containers left behind.
 
-The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. What the services print is, in the `logs` folder. The daemon has a log of its own, `daemon.log`, limited to 1 MB plus the 1 MB before it in `daemon.log.1`.
+The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. What the services print is written there, in the `logs` folder. The daemon has a log of its own, `daemon.log`, limited to 1 MB plus the 1 MB before it in `daemon.log.1`.
 
 ## Status for scripts
 
@@ -268,7 +268,7 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `time` | When the line arrived, an RFC 3339 date. |
 | `service` | The name of the service. |
 | `run` | The same number for all the lines of one run: the `seq` of the line that marks its start. |
-| `source` | What printed the line. `service` is the service itself, and more may come. |
+| `source` | What printed the line. `service` is the service itself or its container, and more may come. |
 | `type` | `output` for a line of the service, `start` and `end` for the marks around a run. |
 | `stream` | `stdout` or `stderr`, and `""` for the marks. |
 | `text` | The line without its colours. For `end`, how the run ended. |
