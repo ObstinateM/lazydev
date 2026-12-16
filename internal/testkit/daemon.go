@@ -3,6 +3,7 @@ package testkit
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"testing"
@@ -58,7 +59,17 @@ func Daemon(t testing.TB, dir string, change ...func(*daemon.Options)) (*client.
 	t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
-	go func() { ended <- daemon.Run(ctx, options) }()
+	go func() {
+		// The daemon that the test just stopped in this folder closes its socket
+		// before it releases its lock. A client waits for the end of the process,
+		// which here is the one of the test.
+		err := daemon.Run(ctx, options)
+		for deadline := time.Now().Add(Patience); errors.Is(err, daemon.ErrAlreadyRunning) && time.Now().Before(deadline); {
+			time.Sleep(time.Millisecond)
+			err = daemon.Run(ctx, options)
+		}
+		ended <- err
+	}()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-ended; err != nil {
