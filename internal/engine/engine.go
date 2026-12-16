@@ -21,9 +21,10 @@ import (
 
 // Options configure an Engine.
 type Options struct {
-	Home      home.Home
-	StopGrace time.Duration
-	Log       *slog.Logger
+	Home         home.Home
+	StopGrace    time.Duration
+	RestartDelay time.Duration
+	Log          *slog.Logger
 }
 
 // Engine holds the workspaces that clients opened.
@@ -50,11 +51,12 @@ type opened struct {
 func New(options Options) (*Engine, error) {
 	e := &Engine{opened: map[string]*opened{}, changes: newChanges()}
 	e.supervisor = supervisor.New(supervisor.Options{
-		Records:   options.Home.Runs(),
-		Output:    output.Files{Dir: options.Home.Logs()},
-		StopGrace: options.StopGrace,
-		Log:       options.Log,
-		Changed:   e.serviceChanged,
+		Records:      options.Home.Runs(),
+		Output:       output.Files{Dir: options.Home.Logs()},
+		StopGrace:    options.StopGrace,
+		RestartDelay: options.RestartDelay,
+		Log:          options.Log,
+		Changed:      e.serviceChanged,
 	})
 	return e, e.supervisor.Recover()
 }

@@ -32,7 +32,22 @@ type Service struct {
 	Shell Field[string]
 	Port  Field[int]
 	Env   map[string]Field[string]
+
+	// Type is "service", "task" or not set.
+	Type Field[string]
+	// DependsOn has the names of services of the same workspace.
+	DependsOn []Field[string]
+	Ready     Ready
+	// Restart is "no", "on-failure" or not set.
+	Restart Field[string]
 }
+
+// IsTask tells whether the command is meant to end.
+func (s *Service) IsTask() bool { return s.Type.Value == task }
+
+// RestartsOnFailure tells whether LazyDev starts the service again by itself
+// after a failure.
+func (s *Service) RestartsOnFailure() bool { return s.Restart.Value == onFailure }
 
 // Field is a value read from a file, with its position.
 type Field[T any] struct {

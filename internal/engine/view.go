@@ -31,7 +31,12 @@ func (e *Engine) viewService(s *workspace.Service) api.Service {
 	status := e.supervisor.Status(s.ID)
 	view := api.Service{
 		Name:      s.Name,
+		Type:      api.TypeService,
 		State:     status.State,
+		Ready:     status.Ready,
+		NotReady:  status.NotReady,
+		DependsOn: declared(s),
+		Missing:   append([]string{}, status.Missing...),
 		PID:       optional(status.PID),
 		Port:      optional(s.Port.Value),
 		Command:   s.Command.Value,
@@ -40,6 +45,11 @@ func (e *Engine) viewService(s *workspace.Service) api.Service {
 		StoppedAt: optional(status.StoppedAt),
 		ExitCode:  status.ExitCode,
 		Error:     status.Error,
+		Restarts:  status.Restarts,
+		RestartAt: optional(status.RestartAt),
+	}
+	if s.IsTask() {
+		view.Type = api.TypeTask
 	}
 	if status.State.Active() {
 		view.Port, view.Command, view.Path = optional(status.Spec.Port), status.Spec.Command, status.Spec.Dir

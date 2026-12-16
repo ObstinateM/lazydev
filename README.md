@@ -2,7 +2,7 @@
 
 Run your microservices on your dev machine, and choose service by service whether each one runs locally or points at a deployed environment.
 
-LazyDev is under construction. Today it starts and stops the services of one workspace file in the background. The terminal UI, the logs, the start order and the switch to a deployed environment come next.
+LazyDev is under construction. Today it starts and stops the services of one workspace file in the background, in the right order. The terminal UI, the logs and the switch to a deployed environment come next.
 
 ## Try it
 
@@ -35,6 +35,51 @@ lazydev daemon stop        # stop the services of every workspace, and the daemo
 ```
 
 `lazydev -f any-name.yaml` uses another file, and `lazydev -w shop` uses `~/.config/lazydev/shop.yaml`.
+
+## Start order
+
+A service says what it needs with `depends_on`. LazyDev starts that first, waits until it is ready, then starts the service. What does not depend on each other starts at the same time.
+
+```yaml
+name: shop
+services:
+  orders-db:
+    command: ./scripts/database.sh
+    port: 5433                 # ready when this port answers
+  migrate:
+    path: apps/orders
+    command: pnpm db:migrate
+    type: task                 # a command that ends, ready when it succeeds
+    depends_on: [orders-db]
+  orders:
+    path: apps/orders
+    command: pnpm start:dev
+    port: 3001
+    depends_on: [migrate]
+    ready: { http: /health, timeout: 60s }
+    restart: on-failure
+```
+
+A service with a port is ready when the port answers, and one without a port as soon as it is started. `ready` asks for one other thing instead:
+
+| `ready` | The service is ready when |
+| --- | --- |
+| `http: /health` | a GET on this path, on the port of the service, answers with a code from 200 to 399. A redirect counts and is not followed. A full URL works too. |
+| `log: "compiled in"` | a line of its output matches this [regular expression](https://pkg.go.dev/regexp/syntax). Colours are ignored. |
+| `command: pg_isready -p 5433` | this command ends with code 0. It runs again and again, in the folder and with the variables of the service. |
+| `timeout: 60s` | goes with one of the above, or with the port. After this time, 2 minutes by default, the service is stopped and counts as failed. |
+
+`lazydev up orders` starts `orders` and what it needs, and nothing else. `lazydev up` gives the services 2 seconds to be ready or to fail, then shows where they are and gives the terminal back. The start goes on in the background, and `lazydev status` says what each service waits for. A command that fails within these 2 seconds makes `up` end with code 1.
+
+When something fails:
+
+- What needs it does not start, and says why.
+- What already runs keeps running, since most servers connect again by themselves. The state becomes `running without orders-db`.
+- With `restart: on-failure`, the service starts again by itself after 1 second, then 2, 4, 8 and 16. After 5 restarts in a row it stays down, and what waits for it gives up too. A run that lasts a minute starts the count again. By default nothing restarts.
+
+`lazydev down` stops a service after those that need it. `lazydev down orders-db` stops only the database, and leaves what needs it running.
+
+A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for the whole workspace, or with its name. When it is only needed by the service that you start, it runs if it has not succeeded since the last `lazydev down` or the start of the daemon. So `lazydev restart orders` does not run the migrations again.
 
 ## Variables and tool versions
 
@@ -75,15 +120,34 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `error` | Why the edited file is invalid. The rest then describes its last valid version. |
 | `services` | A list, in the order of the file. |
 | `services[].name` | The name of the service. |
-| `services[].state` | `stopped`, `starting`, `running`, `stopping`, `exited` (ended by itself with code 0) or `failed` (ended with another code, or could not start). More states may come. |
+| `services[].type` | `service`, or `task` for a command that ends. |
+| `services[].state` | One of the states below. More may come. |
+| `services[].ready` | `true` when the services that need this one may start. |
+| `services[].not_ready` | Why a `starting` service is not ready yet. |
+| `services[].depends_on` | Names, as in the file. |
+| `services[].missing` | The services that it needs and that are not ready now: what a `waiting` service waits for, what a `running` one lost. |
 | `services[].pid` | The process that leads the service, or `null`. |
 | `services[].port` | The declared port, or `null`. |
 | `services[].command`, `services[].path` | What runs, and the absolute folder it runs in. |
 | `services[].started_at`, `services[].stopped_at` | RFC 3339 dates, or `null`. |
 | `services[].exit_code` | The code of the last run that ended, or `null`. It is 128+n after signal n. |
-| `services[].error` | Why the last start or stop failed. |
+| `services[].error` | Why the service failed, or could not be stopped. Empty when the exit code says it all. |
+| `services[].restarts` | How many times it started again by itself since you started it. |
+| `services[].restart_at` | When the next automatic restart comes, or `null`. |
 
-Commands end with code 0 when everything that was asked is done, and 1 otherwise. Errors go to the standard error.
+| State | Meaning |
+| --- | --- |
+| `stopped` | It never ran, or was stopped on request. |
+| `waiting` | It starts once what it needs is ready. |
+| `starting` | It was started, and is not ready yet. |
+| `running` | It runs and is ready. A task is `running` until it ends. |
+| `restarting` | It failed, and starts again at `restart_at`. |
+| `stopping` | Some of its processes are still ending. |
+| `done` | The task succeeded. |
+| `exited` | It ended by itself with code 0, and is not a task. |
+| `failed` | It ended with another code or before it was ready, or it could not start. |
+
+Commands end with code 0 when everything that was asked is done, and 1 otherwise. `up` and `restart` also end with code 0 when services are still starting, so look at `ready` to know more. Errors go to the standard error.
 
 ## License
 

@@ -13,19 +13,24 @@ import (
 // StopGrace is how long the daemon of a test waits before it uses force.
 const StopGrace = 300 * time.Millisecond
 
+// RestartDelay is the first delay of the automatic restarts in a test.
+const RestartDelay = 10 * time.Millisecond
+
 // Daemon runs a daemon inside the test and stops it at the end. With an empty
-// folder, the daemon gets a new home.
-func Daemon(t testing.TB, dir string) (*client.Client, home.Home) {
+// folder, the daemon gets a new home. change may adapt its options.
+func Daemon(t testing.TB, dir string, change ...func(*daemon.Options)) (*client.Client, home.Home) {
 	t.Helper()
 	if dir == "" {
 		dir = Home(t)
 	}
 	h := home.Home{Dir: dir}
+	options := daemon.Options{Home: h, Version: "test", StopGrace: StopGrace, RestartDelay: RestartDelay}
+	for _, change := range change {
+		change(&options)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
-	go func() {
-		ended <- daemon.Run(ctx, daemon.Options{Home: h, Version: "test", StopGrace: StopGrace})
-	}()
+	go func() { ended <- daemon.Run(ctx, options) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-ended; err != nil {

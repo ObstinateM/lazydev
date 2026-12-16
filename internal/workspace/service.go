@@ -15,7 +15,18 @@ var serviceKeys = []key[Service]{
 	{"shell", func(d *decoder, s *Service, v *yaml.Node) { s.Shell = d.shell(v, s.what("shell")) }},
 	{"port", func(d *decoder, s *Service, v *yaml.Node) { s.Port = d.integer(v, s.what("port"), 1, 65535) }},
 	{"env", decodeEnv},
+	{"type", func(d *decoder, s *Service, v *yaml.Node) { s.Type = d.choice(v, s.what("type"), "service", task) }},
+	{"depends_on", decodeDependsOn},
+	{"ready", decodeReady},
+	{"restart", func(d *decoder, s *Service, v *yaml.Node) {
+		s.Restart = d.choice(v, s.what("restart"), "no", onFailure)
+	}},
 }
+
+const (
+	task      = "task"
+	onFailure = "on-failure"
+)
 
 // what names a key of the service in messages.
 func (s *Service) what(key string) string { return fmt.Sprintf("%s of service %q", key, s.Name) }
@@ -31,6 +42,7 @@ func (d *decoder) service(file string, e entry) *Service {
 	if found != nil && !found["command"] {
 		d.fail(e.key, "service %q has no command", s.Name)
 	}
+	d.start(s, found)
 	if s.Path.IsSet() {
 		s.Dir = resolve(filepath.Dir(file), s.Path.Value)
 	}

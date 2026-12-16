@@ -11,7 +11,7 @@ import (
 const notFoundCode = 127
 
 // notFound explains that exit code. PATH is the only variable that LazyDev
-// ever shows.
+// ever shows, and it stays out of the log of the daemon.
 func notFound(spec Spec) string {
 	path := "PATH was not set"
 	for _, variable := range spec.environment() {

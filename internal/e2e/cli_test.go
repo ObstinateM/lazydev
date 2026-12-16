@@ -69,8 +69,10 @@ func TestUpStatusRestartDown(t *testing.T) {
 func TestStatusJSONFields(t *testing.T) {
 	t.Parallel()
 	term := newTerminal(t, "name: shop\nservices: { orders: { command: sleep 1000 }, web: { command: exit 2, port: "+
-		strconv.Itoa(testkit.FreePort(t))+" } }\n")
-	term.must("up")
+		strconv.Itoa(testkit.FreePort(t))+", depends_on: [orders] } }\n")
+	if _, stderr, code := term.run("up"); code != 1 || !strings.Contains(stderr, "web: ended with exit code 2 before it was ready") {
+		t.Errorf("up gives code %d, %s", code, stderr)
+	}
 
 	var ws map[string]any
 	testkit.WaitFor(t, "web to fail", func() bool {
@@ -84,16 +86,19 @@ func TestStatusJSONFields(t *testing.T) {
 		t.Errorf("workspace fields = %v, want %v", got, want)
 	}
 	orders, web := ws["services"].([]any)[0].(map[string]any), ws["services"].([]any)[1].(map[string]any)
-	want := []string{"command", "error", "exit_code", "name", "path", "pid", "port", "started_at", "state", "stopped_at"}
+	want := []string{"command", "depends_on", "error", "exit_code", "missing", "name", "not_ready", "path", "pid", "port",
+		"ready", "restart_at", "restarts", "started_at", "state", "stopped_at", "type"}
 	for _, service := range []map[string]any{orders, web} {
 		if got := slices.Sorted(maps.Keys(service)); !slices.Equal(got, want) {
 			t.Errorf("service fields = %v, want %v", got, want)
 		}
 	}
-	if orders["state"] != "running" || orders["port"] != nil || orders["exit_code"] != nil || orders["pid"] == nil {
+	if orders["state"] != "running" || orders["port"] != nil || orders["exit_code"] != nil || orders["pid"] == nil ||
+		orders["ready"] != true || orders["type"] != "service" || len(orders["depends_on"].([]any)) != 0 {
 		t.Errorf("unexpected running service: %v", orders)
 	}
-	if web["exit_code"] != 2.0 || web["pid"] != nil || web["stopped_at"] == nil {
+	if web["exit_code"] != 2.0 || web["pid"] != nil || web["stopped_at"] == nil || web["ready"] != false ||
+		fmt.Sprint(web["depends_on"], web["missing"]) != "[orders] []" {
 		t.Errorf("unexpected failed service: %v", web)
 	}
 

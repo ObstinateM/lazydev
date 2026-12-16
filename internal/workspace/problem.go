@@ -20,6 +20,11 @@ type Pos struct {
 
 func (p Pos) String() string { return fmt.Sprintf("%s:%d:%d", p.File, p.Line, p.Column) }
 
+// compare orders two places of the same file.
+func (p Pos) compare(other Pos) int {
+	return cmp.Or(cmp.Compare(p.Line, other.Line), cmp.Compare(p.Column, other.Column))
+}
+
 // Problem is one mistake in a workspace file.
 type Problem struct {
 	Pos     Pos
@@ -41,9 +46,7 @@ func (p Problems) Error() string {
 }
 
 func (p Problems) sort() {
-	slices.SortStableFunc(p, func(a, b Problem) int {
-		return cmp.Or(cmp.Compare(a.Pos.Line, b.Pos.Line), cmp.Compare(a.Pos.Column, b.Pos.Column))
-	})
+	slices.SortStableFunc(p, func(a, b Problem) int { return a.Pos.compare(b.Pos) })
 }
 
 // notFoundError keeps its own message and still matches ErrNotFound.

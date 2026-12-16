@@ -136,7 +136,7 @@ func TestCommandNotFound(t *testing.T) {
 	path := pathWith("/a/folder/of/the/client")
 	// The message cannot depend on the language of the shell.
 	term.env = []string{path, "LC_ALL=fr_FR.UTF-8", "LANG=fr_FR.UTF-8"}
-	term.must("up")
+	term.run("up") // which may already see some of the failures
 
 	var services map[string]api.Service
 	testkit.WaitFor(t, "every service to fail", func() bool {
@@ -172,6 +172,9 @@ func TestCommandNotFound(t *testing.T) {
 	}
 	if out := term.must("status", "plain"); !strings.Contains(out, services["plain"].Error) {
 		t.Errorf("status does not print the reason:\n%s", out)
+	}
+	if log := testkit.Read(filepath.Join(term.home, "daemon.log")); strings.Contains(log, "/a/folder/of/the/client") {
+		t.Errorf("the log of the daemon has the PATH of the client:\n%s", log)
 	}
 }
 
