@@ -79,6 +79,34 @@ func TestFrozenDockerBlocksNothing(t *testing.T) {
 	}
 }
 
+// The docker commands of some services start while others look at their port.
+// As for TestFreePortsAreFreeWhileOthersStart, this matters on Linux.
+func TestFreePortsAreFreeWhileDockerStarts(t *testing.T) {
+	t.Setenv("PATH", testkit.FakeDocker(t, `
+case "$1" in
+context) echo default ;;
+create) echo "enough for this test" >&2; exit 1 ;;
+esac
+`))
+	c, _ := testkit.Daemon(t, "")
+	const count = 12
+	var services strings.Builder
+	want := make([]string, count)
+	for i := range count {
+		fmt.Fprintf(&services, "  s%d: { image: postgres:18, port: %d }\n", i, testkit.FreePort(t))
+		want[i] = fmt.Sprintf("s%d=failed", i)
+	}
+	ws := open(t, c, "services:\n"+services.String())
+	if _, err := c.Up(t.Context(), ws.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, service := range waitStates(t, c, ws, strings.Join(want, " ")).Services {
+		if service.Error != "the container did not start: enough for this test" {
+			t.Errorf("%s: %s", service.Name, service.Error)
+		}
+	}
+}
+
 // pulling is a docker that has no image, and whose download waits for files.
 const pulling = `
 case "$1 $2" in

@@ -82,10 +82,7 @@ func Start(spec Spec, record func(Identity) error) (*Process, error) {
 	cmd.Env = append(spec.Env[:len(spec.Env):len(spec.Env)], "PWD="+spec.Dir, markVariable+"="+spec.Mark)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, outputWriter, outputWriter
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	forking.RLock()
-	err = cmd.Start() // returns after the exec
-	forking.RUnlock()
-	if err != nil {
+	if err := Launch(cmd); err != nil {
 		return fail(err)
 	}
 	abandon := func(err error) (*Process, error) {

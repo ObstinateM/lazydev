@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/ObstinateM/lazydev/internal/process"
 )
 
 const (
@@ -134,7 +136,10 @@ func (d *Docker) run(ctx context.Context, limit time.Duration, input string, arg
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = killDelay
-	err := cmd.Run()
+	err := process.Launch(cmd)
+	if err == nil {
+		err = cmd.Wait()
+	}
 	switch {
 	case err == nil:
 		return strings.Trim(out.String(), "\r\n"), nil
