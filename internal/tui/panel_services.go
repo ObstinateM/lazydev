@@ -11,23 +11,29 @@ import (
 	"github.com/ObstinateM/lazydev/internal/api"
 )
 
+// servicesPanel lists the services that run a command of this machine.
 func servicesPanel() *panel {
 	return &panel{
 		title:  "Services",
 		weight: 2,
-		rows: func(m *model) []row {
-			ws, _ := m.workspace()
-			rows := make([]row, len(ws.Services))
-			for i, service := range ws.Services {
-				rows[i] = serviceRow(m.theme, service)
-			}
-			return rows
-		},
-		empty: func(*model) string { return "No services" },
-		keys:  serviceKeys(),
-		enter: enterMain,
-		tabs:  serviceTabs(),
+		rows:   func(m *model) []row { return m.serviceRows(false) },
+		empty:  func(*model) string { return "No services" },
+		keys:   serviceKeys(),
+		enter:  enterMain,
+		tabs:   serviceTabs(),
 	}
+}
+
+// serviceRows has the services that run an image, or the others.
+func (m *model) serviceRows(image bool) []row {
+	ws, _ := m.workspace()
+	var rows []row
+	for _, service := range ws.Services {
+		if (service.Image != "") == image {
+			rows = append(rows, serviceRow(m.theme, service))
+		}
+	}
+	return rows
 }
 
 // enterMain goes from a row to the main panel, which shows it.
@@ -73,6 +79,11 @@ func serviceDetail(t theme, service api.Service) span {
 	case api.StateWaiting:
 		if missing != "" {
 			return span{"needs " + missing, style}
+		}
+	case api.StateStarting:
+		// Before the container exists, the image is on its way.
+		if service.Image != "" && service.Container == "" && service.NotReady != "" {
+			return span{service.NotReady, style}
 		}
 	case api.StateRunning:
 		switch {

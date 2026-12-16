@@ -1,14 +1,56 @@
 package tui
 
-// databasesPanel stays empty until a service can be a Docker image.
+import (
+	"context"
+	"fmt"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/client"
+)
+
+// databasesPanel lists the services that run a Docker image.
 func databasesPanel() *panel {
 	return &panel{
 		title:  "Databases",
 		weight: 1,
-		rows:   func(*model) []row { return nil },
+		rows:   func(m *model) []row { return m.serviceRows(true) },
 		empty:  func(*model) string { return "No databases" },
-		keys:   serviceKeys(),
-		enter:  enterMain,
-		tabs:   serviceTabs(),
+		keys: append(serviceKeys(), binding{
+			keys: []string{"D"}, label: "Empty", hint: true, off: (*model).noData, run: (*model).askEmpty,
+		}),
+		enter: enterMain,
+		tabs:  serviceTabs(),
 	}
+}
+
+// noData is why the selected database cannot be emptied.
+func (m *model) noData() string {
+	if reason := m.noService(); reason != "" {
+		return reason
+	}
+	if service, _ := m.service(); len(service.Data) == 0 {
+		return service.Name + " keeps no data"
+	}
+	return ""
+}
+
+// askEmpty destroys the data of the selected database once the user agrees.
+// The lists can change while the question is open, so the answer is about the
+// database that the question names, and not about the selected one.
+func (m *model) askEmpty() tea.Cmd {
+	ws, _ := m.workspace()
+	service, _ := m.service()
+	m.ask("Empty "+service.Name, fmt.Sprintf("This destroys all the data of %s in %s, for good.\n\n"+
+		"If it runs, it stops first and starts again after. "+
+		"The tasks that need it, such as migrations, run again once it is up.", service.Name, ws.Name),
+		func(m *model) tea.Cmd {
+			return m.actOn(ws, "Emptying "+service.Name, fresh(empty), service.Name)
+		})
+	return nil
+}
+
+func empty(c *client.Client, ctx context.Context, id string, services ...string) (api.ActionResult, error) {
+	return c.Reset(ctx, id, services[0])
 }

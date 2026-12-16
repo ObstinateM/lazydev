@@ -90,6 +90,7 @@ A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for
 | --- | --- |
 | `space` | Start or stop the selected service |
 | `r`, `R` | Restart the selected service, or the whole workspace |
+| `D` | Destroy the data of the selected database, after a confirmation |
 | `e` | Edit the workspace file in `$EDITOR` |
 | `1` to `3`, `0` | Go to a panel of the left, or to the main one |
 | `h` `l`, left and right, `tab` | Previous or next panel |
@@ -98,6 +99,8 @@ A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for
 | `enter`, `esc` | Go into the selected row, come back |
 | `+` `_` | Enlarge the focused panel, or make it smaller |
 | `?`, `q` | Show the keys, quit |
+
+The services that run a Docker image are in the Databases panel, and the others in Services.
 
 The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns by 12 lines.
 
@@ -156,7 +159,7 @@ For Postgres, keep `-h localhost` in `pg_isready`. During its very first start, 
 lazydev db reset orders-db --yes
 ```
 
-This destroys the data of `orders-db` for good, and without `--yes` it does nothing. A database that runs is stopped first and started again after. The tasks that need it and that had run, such as migrations, run again too. If the database does not run, it stays stopped, and these tasks run again at its next start.
+This destroys the data of `orders-db` for good, and without `--yes` it does nothing. `D` in the Databases panel of the terminal UI does the same once you confirm. A database that runs is stopped first and started again after. The tasks that need it and that had run, such as migrations, run again too. If the database does not run, it stays stopped, and these tasks run again at its next start.
 
 The containers and the volumes have names that begin with `lazydev-` and carry labels. LazyDev uses, stops and removes only those with its own labels. The data belongs to the path of the workspace file, so two copies of a repository have separate databases, and a file that moves starts with a new one. `docker volume ls --filter label=lazydev.service` lists them all, and `docker volume rm` removes one that you no longer need.
 

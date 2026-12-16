@@ -109,11 +109,11 @@ func TestDownloadOfAnImage(t *testing.T) {
 	c, h := testkit.Daemon(t, "")
 	ws := open(t, c, "services: { db: { image: postgres:18, ready: { timeout: 1ms, log: x } } }\n")
 	startNow(t, h, ws)
-	waitNotReady(t, c, ws, "db", "downloading postgres:18, 1 of 3 layers")
+	waitNotReady(t, c, ws, "db", "downloading 1 of 3 layers of postgres:18")
 	step("two")
-	waitNotReady(t, c, ws, "db", "downloading postgres:18, 2 of 3 layers")
+	waitNotReady(t, c, ws, "db", "downloading 2 of 3 layers of postgres:18")
 	step("three")
-	waitNotReady(t, c, ws, "db", "unpacking postgres:18, 1 of 3 layers")
+	waitNotReady(t, c, ws, "db", "unpacking 1 of 3 layers of postgres:18")
 	step("fail")
 	want := "cannot download postgres:18: no space left on device"
 	if got := service(t, waitStates(t, c, ws, "db=failed"), "db").Error; got != want {

@@ -79,8 +79,8 @@ func (p *Progress) read(line string) {
 		}
 	}
 	if here < len(p.layers) {
-		p.report(fmt.Sprintf("downloading %s, %d of %d layers", p.image, here, len(p.layers)))
+		p.report(fmt.Sprintf("downloading %d of %d layers of %s", here, len(p.layers), p.image))
 	} else {
-		p.report(fmt.Sprintf("unpacking %s, %d of %d layers", p.image, ready, len(p.layers)))
+		p.report(fmt.Sprintf("unpacking %d of %d layers of %s", ready, len(p.layers), p.image))
 	}
 }
