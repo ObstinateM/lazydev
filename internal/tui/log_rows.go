@@ -34,52 +34,82 @@ const (
 	tabStop = 8
 )
 
-// wrapLog cuts a text at the width, inside words too. It relies on what the
-// daemon promises, see api.LogPage: the last colour sequence is the only one to
-// repeat in the next row.
+// wrapLog cuts a text between words, or inside of one that would leave half of
+// a row empty. The space at the cut goes away. It relies on what the daemon
+// promises, see api.LogPage: the last colour sequence is the only one to repeat
+// in the next row.
 func wrapLog(text string, width int) []string {
 	if isPlain(text) {
-		rows := make([]string, 0, 1+len(text)/width)
-		for len(text) > width {
-			rows = append(rows, text[:width])
-			text = text[width:]
-		}
-		return append(rows, text)
+		return wrapPlain(text, width)
 	}
 
 	var rows []string
-	var row strings.Builder
-	used, style := 0, ""
-	next := func() {
-		if style != "" {
-			row.WriteString(noStyle)
+	// row is the current one, used its width, and style the last sequence.
+	row, used, style := "", 0, ""
+	// space is the last one of the row, where it can be cut.
+	var space struct {
+		at, used int
+		style    string
+	}
+	next := func(at int, styled, rest string) {
+		if styled != "" {
+			rows = append(rows, row[:at]+noStyle)
+		} else {
+			rows = append(rows, row[:at])
 		}
-		rows = append(rows, row.String())
-		row.Reset()
-		row.WriteString(style)
-		used = 0
+		row = styled + rest
+		space.used = 0
 	}
 	for state := byte(0); len(text) > 0; {
 		part, size, length, after := ansi.DecodeSequence(text, state, nil)
 		text, state = text[length:], after
-		switch {
-		case strings.HasPrefix(part, "\x1b"):
+		if strings.HasPrefix(part, "\x1b") {
 			if style = part; part == noStyle {
 				style = ""
 			}
-		case part == "\t":
-			if used == width {
-				next()
-			}
+			row += part
+			continue
+		}
+		if part == "\t" && used < width {
 			size = min(tabStop-used%tabStop, width-used)
 			part = strings.Repeat(" ", size)
-		case used+size > width:
-			next()
 		}
-		row.WriteString(part)
+		if used+size > width {
+			if part == " " || part == "\t" {
+				next(len(row), style, "")
+				used = 0
+				continue
+			}
+			if space.used > width/2 {
+				used -= space.used + 1
+				next(space.at, space.style, row[space.at+1:])
+			} else {
+				next(len(row), style, "")
+				used = 0
+			}
+		}
+		if part == " " {
+			space.at, space.used, space.style = len(row), used, style
+		}
+		row += part
 		used += size
 	}
-	return append(rows, row.String())
+	return append(rows, row)
+}
+
+// wrapPlain is the same for a text of simple characters, which most lines are.
+func wrapPlain(text string, width int) []string {
+	text = strings.TrimRight(text, " ")
+	rows := make([]string, 0, 1+len(text)/width)
+	for len(text) > width {
+		cut, space := width, 0
+		if last := strings.LastIndexByte(text[:width+1], ' '); last > width/2 {
+			cut, space = last, 1
+		}
+		rows = append(rows, text[:cut])
+		text = text[cut+space:]
+	}
+	return append(rows, text)
 }
 
 // isPlain tells whether every byte is one column wide.

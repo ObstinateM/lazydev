@@ -200,7 +200,8 @@ func TestCleanLogs(t *testing.T) {
 		names[name] = fmt.Sprint("s", len(names))
 		testkit.Write(t, filepath.Join(dir, names[name]), test.printed)
 		// The output comes in one piece, then byte by byte.
-		yaml += fmt.Sprintf("  %[1]s: { command: 'cat %[1]s' }\n  %[1]s-bytes: { command: 'dd bs=1 if=%[1]s 2>/dev/null' }\n", names[name])
+		yaml += fmt.Sprintf("  %[1]s: { command: cat %[1]s }\n  %[1]s-bytes: { command: %[2]q }\n",
+			names[name], testkit.Helper(t, "drip", names[name]))
 	}
 	testkit.Write(t, filepath.Join(dir, "lazydev.yaml"), yaml)
 	c, _ := testkit.Daemon(t, "")
@@ -456,12 +457,54 @@ func TestFastServiceAndSlowClient(t *testing.T) {
 
 	// The first lines are gone, and the rest can still be read from one end to
 	// the other.
-	page := logs(t, c, ws, api.LogQuery{First: true, Limit: 1})
+	page := logs(t, c, ws, api.LogQuery{Limit: api.MaxLogLimit})
+	if size := len(texts(page.Lines)); size < 1<<20 || size > 1<<20+2000 || !page.More {
+		t.Errorf("one page has %d bytes", size)
+	}
+	page = logs(t, c, ws, api.LogQuery{First: true, Limit: 1})
 	if first := page.Lines[0].Text; first <= fmt.Sprintf("%01000d", 1) {
 		t.Errorf("the oldest line is %s", first)
 	}
 	if old := logs(t, c, ws, api.LogQuery{After: 1, First: true}); !old.Lost {
 		t.Error("a client that comes back late was not told about the missing lines")
+	}
+
+	// Somebody may remove a file by hand.
+	files, _ := filepath.Glob(filepath.Join(h.Logs(), "*", "*"))
+	if err := os.Remove(files[len(files)/2]); err != nil {
+		t.Fatal(err)
+	}
+	lost, last := false, ""
+	for query := (api.LogQuery{First: true}); ; {
+		page := logs(t, c, ws, query)
+		lost, last = lost || page.Lost, page.Lines[len(page.Lines)-1].Text
+		if query.After = page.Cursor; !page.More {
+			break
+		}
+	}
+	if !lost || last != "done" {
+		t.Errorf("without one of the files, lost is %v and the last line is %.20q", lost, last)
+	}
+}
+
+// Fast output comes in few and large pages, which are cheap to show.
+func TestPaceOfFollowedLogs(t *testing.T) {
+	c, _ := testkit.Daemon(t, "")
+	ws := open(t, c, "services: { a: { command: yes } }\n")
+	up(t, c, ws)
+	stream, err := c.FollowLogs(t.Context(), ws.ID, api.LogQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	began := time.Now()
+	for range 11 {
+		if _, err := stream.Next(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if elapsed := time.Since(began); elapsed < 450*time.Millisecond {
+		t.Errorf("11 pages in %s", elapsed)
 	}
 }
 

@@ -43,6 +43,7 @@ func IsHelper() bool { return os.Getenv(helperVariable) != "" }
 //	stubborn <file>     ignores SIGTERM and writes its process id to the file
 //	escape <file>       starts a stubborn child in a session of its own, then waits
 //	orphan <file>       starts a stubborn child, then exits with code 3
+//	drip <file>         prints the file byte by byte, with a pause after each
 func Helper(t testing.TB, name string, args ...any) string {
 	t.Helper()
 	if helpers[name] == nil {
@@ -92,6 +93,16 @@ var helpers = map[string]func(args []string){
 	"escape": func(args []string) {
 		startStubborn(args[0], &syscall.SysProcAttr{Setsid: true})
 		sleepForever()
+	},
+	"drip": func(args []string) {
+		content, err := os.ReadFile(args[0])
+		if err != nil {
+			os.Exit(1)
+		}
+		for i := range content {
+			os.Stdout.Write(content[i : i+1])
+			time.Sleep(time.Millisecond)
+		}
 	},
 	"orphan": func(args []string) {
 		startStubborn(args[0], nil)

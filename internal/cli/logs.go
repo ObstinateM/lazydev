@@ -211,8 +211,11 @@ func (p *logPrinter) follow(ctx context.Context, c *client.Client, id string, qu
 	defer stream.Close()
 	for {
 		page, err := stream.Next()
-		if err != nil {
+		if errors.Is(err, io.EOF) {
 			return err
+		}
+		if err != nil {
+			return fmt.Errorf("the daemon ended unexpectedly: %w", err)
 		}
 		if page.Lost && !p.json {
 			fmt.Fprintln(p.out, "--- some lines are missing here, they were removed before they could be printed ---")

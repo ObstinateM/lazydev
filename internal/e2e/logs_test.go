@@ -83,6 +83,35 @@ func TestTailOfLogs(t *testing.T) {
 			t.Errorf("logs %v says %q, want %q", test.args, stderr, test.note)
 		}
 	}
+
+	// The lines to come follow the last one, also after several pages.
+	cmd := term.command("logs", "a", "--follow", "--tail", "10500")
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer time.AfterFunc(testkit.Patience, func() { cmd.Process.Kill() }).Stop()
+	count := 0
+	for lines := bufio.NewScanner(out); lines.Scan(); {
+		if count++; count == 10500 {
+			term.must("restart", "a")
+		}
+		if count > 10500 && strings.HasPrefix(lines.Text(), "line ") {
+			if lines.Text() != "line 1" {
+				t.Errorf("the next run begins with %q", lines.Text())
+			}
+			break
+		}
+	}
+	cmd.Process.Kill()
+	cmd.Wait()
+	if count != 10502 {
+		t.Errorf("%d lines until the next run began, want 10502", count)
+	}
+
 	for _, args := range [][]string{{"--tail", "many"}, {"--tail", "-1"}, {"--since", "yesterday"}, {"nope"}} {
 		if stdout, stderr, code := term.run(append([]string{"logs"}, args...)...); code != 1 || stdout != "" || !strings.Contains(stderr, args[len(args)-1]) {
 			t.Errorf("logs %v: code %d, %s%s", args, code, stdout, stderr)
@@ -175,6 +204,31 @@ func TestFollowLogsOfSeveralServices(t *testing.T) {
 	}
 	if err := cmd.Wait(); err != nil {
 		t.Errorf("after the daemon stopped: %v", err)
+	}
+}
+
+func TestFollowLogsUntilTheDaemonDies(t *testing.T) {
+	t.Parallel()
+	term := newTerminal(t, "services: { a: { command: 'echo one; sleep 1000' } }\n")
+	term.must("up")
+	cmd := term.command("logs", "--follow")
+	var errs strings.Builder
+	cmd.Stderr = &errs
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer time.AfterFunc(testkit.Patience, func() { cmd.Process.Kill() }).Stop()
+	for lines := bufio.NewScanner(out); lines.Scan(); {
+		if lines.Text() == "one" {
+			kill(t, term.daemonPID())
+		}
+	}
+	if cmd.Wait(); cmd.ProcessState.ExitCode() != 1 || !strings.Contains(errs.String(), "the daemon ended unexpectedly") {
+		t.Errorf("code %d, %s", cmd.ProcessState.ExitCode(), errs.String())
 	}
 }
 

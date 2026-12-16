@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,31 +94,20 @@ func TestScrollThroughLongLogs(t *testing.T) {
 	const last, height = 12000, 150
 	_, screen := newCounter(t, last, 100, height)
 	screen.Press("0")
-	// visible returns the numbers of the first and the last line on the screen.
-	visible := func() (first, last int) {
-		for _, line := range screen.Lines() {
-			if _, text, found := strings.Cut(line, "line "); found {
-				var number int
-				fmt.Sscanf(text, "%d.", &number)
-				if first == 0 {
-					first = number
-				} else if number != last+1 {
-					t.Fatalf("line %d follows line %d:\n%s", number, last, screen.Text())
-				}
-				last = number
-			}
-		}
-		return first, last
-	}
+	visible := func() (first, last int) { return visibleLines(t, screen) }
 	travel := func(key string, arrived func() bool) {
 		t.Helper()
 		for step := 0; !arrived(); step++ {
 			if step > 2*last/height {
 				t.Fatalf("%s does not reach the end:\n%s", key, screen.Text())
 			}
-			before, _ := visible()
+			first, last := visible()
 			screen.Press(key)
-			testkit.WaitFor(t, "the text to move after "+key, func() bool { after, _ := visible(); return after != before })
+			var top, bottom int
+			testkit.WaitFor(t, "the text to move after "+key, func() bool { top, bottom = visible(); return top != first })
+			if top > last+1 || bottom < first-1 {
+				t.Fatalf("%s jumps from lines %d to %d to lines %d to %d", key, first, last, top, bottom)
+			}
 		}
 	}
 	travel("pgup", func() bool { return strings.Contains(screen.Text(), "started,") })
@@ -130,6 +120,40 @@ func TestScrollThroughLongLogs(t *testing.T) {
 	screen.Press(">")
 	screen.Expect(fmt.Sprintf("line %d.", last))
 	screen.ExpectNo("Paused")
+}
+
+// visibleLines returns the numbers of the first and the last line of a counter
+// on the screen. None may be missing in between.
+func visibleLines(t *testing.T, screen *testkit.Screen) (first, last int) {
+	t.Helper()
+	for _, line := range screen.Lines() {
+		if _, text, found := strings.Cut(line, "line "); found {
+			var number int
+			fmt.Sscanf(text, "%d.", &number)
+			if first == 0 {
+				first = number
+			} else if number != last+1 {
+				t.Fatalf("line %d follows line %d:\n%s", number, last, screen.Text())
+			}
+			last = number
+		}
+	}
+	return first, last
+}
+
+// The stream skips lines when a service prints too fast. The tab must not show
+// the two sides of such a hole as if nothing was missing.
+func TestNoHoleAfterABurst(t *testing.T) {
+	const last = 60000
+	shop, screen := newCounter(t, 10, 100, 60)
+	shop.printUntil(last)
+	screen.Expect(fmt.Sprintf("line %d.", last))
+	screen.Press("0")
+	for range 60 {
+		first, _ := visibleLines(t, screen)
+		screen.Press("pgup")
+		testkit.WaitFor(t, "the text to move", func() bool { top, _ := visibleLines(t, screen); return top < first })
+	}
 }
 
 func TestLogsOfTheSelectedService(t *testing.T) {
@@ -191,6 +215,40 @@ func TestLongAndColouredLines(t *testing.T) {
 		return strings.Count(screen.Text(), "00000000000000000000000000000000000000000000000000\x20") <= 1 && strings.Count(screen.Text(), "│000") == 2
 	})
 	screen.Expect("go on? ")
+}
+
+// Long lines are cut between words when that is possible, with or without
+// colours.
+func TestLongLinesKeepTheirWords(t *testing.T) {
+	words := strings.TrimSpace(strings.Repeat("word ", 20)) // 99 columns
+	shop := newShop(t, fmt.Sprintf(`  orders: { command: "echo '%[1]s'; printf '\\033[31m%[1]s\\033[0m\\n'; echo 'url %[2]s'; echo 'déjà %[2]s'; sleep 1000" }`+"\n",
+		words, strings.Repeat("/path", 20)))
+	shop.up()
+	screen := shop.open(100, 20) // 65 columns are free
+	screen.Expect("déjà")
+	var rows []string
+	for _, line := range screen.Lines()[2:10] {
+		columns := strings.Split(line, "│")
+		rows = append(rows, strings.TrimRight(columns[len(columns)-2], " "))
+	}
+	full, rest := strings.TrimSpace(strings.Repeat("word ", 13)), strings.TrimSpace(strings.Repeat("word ", 7))
+	long := strings.Repeat("/path", 20)
+	want := []string{full, rest, full, rest, "url " + long[:61], long[61:], "déjà " + long[:60], long[60:]}
+	if !slices.Equal(rows, want) {
+		t.Errorf("rows:\n%s\nwant:\n%s", strings.Join(rows, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A word that moves to the next row keeps its colours, also when they change
+// in the middle of it.
+func TestColoursAfterACut(t *testing.T) {
+	shop := newShop(t, fmt.Sprintf(`  orders: { command: "printf '%splain\\033[31mred and more\\033[0m\\n'; sleep 1000" }`+"\n", strings.Repeat("word ", 11)+"abc "))
+	shop.up()
+	screen := shop.open(100, 20) // 65 columns are free, the cut is in "red"
+	screen.Expect("plainred and")
+	if styled := screen.Styled(); !strings.Contains(styled, "plain\x1b[31mred and") || strings.Contains(styled, "31mplain") {
+		t.Errorf("the colours changed: %q", styled)
+	}
 }
 
 // A service that prints as fast as it can leaves the UI responsive.
