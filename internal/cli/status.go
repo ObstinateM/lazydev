@@ -26,7 +26,10 @@ With --json, the answer is one object. Every field is always present, and null
 or "" means that there is no value.
 
   id, name, file    the workspace
-  error             why the edited file is invalid; the last valid one is shown
+  error             why the file cannot be used; the last valid one is shown
+  missing           true when the file is gone
+  personal          true when the file is in ~/.config/lazydev
+  opened_at         when it was last opened, or null when that is not known
   warnings          texts about what may surprise
   services          a list, in the order of the file:
     name
@@ -97,7 +100,10 @@ or "" means that there is no value.
 }
 
 func printInvalid(w io.Writer, ws api.Workspace) {
-	if ws.Error != "" {
+	switch {
+	case ws.Missing:
+		fmt.Fprint(w, "The file is gone, so only what still runs is left.\n\n")
+	case ws.Error != "":
 		fmt.Fprintf(w, "The file is invalid, this is its last valid version:\n%s\n\n", ws.Error)
 	}
 }
