@@ -1,8 +1,10 @@
 package tui_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ObstinateM/lazydev/internal/api"
@@ -60,6 +62,31 @@ func TestNoWorkspaceHere(t *testing.T) {
 	screen.ExpectLine("○ orders")
 }
 
+// The other workspaces must not hide that the one asked for is missing.
+func TestMissingFileAskedFor(t *testing.T) {
+	shop := newShop(t, twoServices)
+	shop.workspace()
+	screen := shop.startWith(api.OpenRequest{Dir: shop.dir, File: filepath.Join(shop.dir, "other.yaml")}, 120, 35)
+	screen.Expect("Cannot open the workspace", "other.yaml")
+	screen.Press("esc")
+	screen.ExpectLine("○ orders")
+	screen.ExpectNo("Cannot open")
+}
+
+func TestFileRemovedWhileTheDaemonWasAway(t *testing.T) {
+	shop := newShop(t, twoServices)
+	screen := shop.open(120, 35)
+	if err := shop.client.StopDaemon(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	screen.Expect("Start it again?")
+	if err := os.Remove(shop.file); err != nil {
+		t.Fatal(err)
+	}
+	testkit.Daemon(t, shop.home.Dir)
+	screen.Expect("Cannot open the workspace", "lazydev.yaml")
+}
+
 func TestSeveralWorkspaces(t *testing.T) {
 	shop := newShop(t, twoServices)
 	shop.up("web")
@@ -110,11 +137,27 @@ func TestEditTheFile(t *testing.T) {
 	screen.ExpectLine("shop", "invalid file")
 	screen.ExpectLine("○ web")
 	screen.Press("1")
-	screen.Expect("this is its last valid version", "must be a whole number")
+	screen.Expect("so this is its last valid version", "must be a whole number")
 
 	t.Setenv("EDITOR", "false")
 	screen.Press("e")
 	screen.Expect("The editor false failed")
+}
+
+func TestLongListOfMistakesScrolls(t *testing.T) {
+	var services strings.Builder
+	for i := range 30 {
+		fmt.Fprintf(&services, "  service-%02d: { comand: run }\n", i)
+	}
+	screen := newShop(t, services.String()).start(80, 24)
+	screen.Expect("Invalid file", "service-00", "▐")
+	screen.ExpectNo("Press e to edit")
+	screen.Press("0", ">")
+	screen.Expect("service-29", "Press e to edit the file")
+	// There is no other tab to go to.
+	screen.Press("]", "[", "<")
+	screen.Expect("service-00")
+	checkFrames(t, screen)
 }
 
 func TestEditorWithArguments(t *testing.T) {

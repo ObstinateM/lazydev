@@ -2,8 +2,11 @@ package tui_test
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ObstinateM/lazydev/internal/testkit"
 )
 
 func TestMouse(t *testing.T) {
@@ -57,4 +60,29 @@ func TestMouseInAMenu(t *testing.T) {
 	screen.Expect("First row")
 	screen.Click("[1]")
 	screen.ExpectNo("First row")
+}
+
+func TestClickOnTheTitleOfAProblemKeepsTheOpenTab(t *testing.T) {
+	shop := newShop(t, "  orders: { comand: run }\n")
+	screen := shop.start(120, 35)
+	screen.Expect("Invalid file")
+	content := testkit.Write(t, filepath.Join(testkit.Dir(t), "new.yaml"), "name: shop\nservices:\n"+twoServices)
+	t.Setenv("EDITOR", "cp '"+content+"'")
+	screen.Press("e")
+	screen.ExpectLine("○ orders")
+	screen.Press("]", "]")
+	screen.ExpectLine("Process id")
+
+	// The file becomes invalid for a daemon that has never seen a valid one.
+	testkit.Write(t, shop.file, "name: shop\nservices:\n  orders: { comand: run }\n")
+	if err := shop.client.StopDaemon(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	screen.Expect("Start it again?")
+	testkit.Daemon(t, shop.home.Dir)
+	screen.Expect("Invalid file")
+	screen.Click("Invalid file")
+	testkit.Write(t, shop.file, "name: shop\nservices:\n"+twoServices)
+	screen.Press("e")
+	screen.ExpectLine("Process id")
 }

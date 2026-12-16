@@ -109,6 +109,7 @@ func (m *model) edit() tea.Cmd {
 		return update(func(m *model) tea.Cmd {
 			if err != nil {
 				m.alert("Error", "The editor "+editor+" failed: "+err.Error())
+				return nil
 			}
 			return m.read(ws.File)
 		})

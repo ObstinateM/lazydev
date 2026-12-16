@@ -153,6 +153,12 @@ func (m *model) connected(found connection) tea.Cmd {
 			"It stopped the services that the first one left running.\n\nThe log is in "+short(m.options.Home.DaemonLog()))
 	}
 	m.link = link{state: online, client: found.client, events: found.events, attempt: m.link.attempt}
+	// A folder without a workspace is a normal place to start from. Any other
+	// refusal must be said, because the rest of the screen may look fine.
+	asked := m.options.Workspace.File != "" || m.options.Workspace.Name != ""
+	if found.refused != nil && (asked || len(m.workspaces) > 0) {
+		m.alert("Cannot open the workspace", found.refused.Error())
+	}
 	first := m.workspacesPanel.list.selected == ""
 	m.workspaces, m.openError = nil, found.refused
 	for _, ws := range found.opened {
@@ -246,19 +252,25 @@ func (m *model) closeQuestion() {
 
 // trouble is what the main panel shows when it has nothing better: the daemon
 // cannot be reached, or there is no valid workspace.
-func (m *model) trouble(width int) (title string, lines []string) {
-	t := m.theme
+func (m *model) trouble() (title, text, advice string) {
 	ws, found := m.workspace()
 	switch {
 	case m.link.err != nil:
-		return "Cannot reach the daemon", t.nothing(width, m.link.err.Error(), "", "LazyDev keeps trying.")
+		return "Cannot reach the daemon", m.link.err.Error(), "LazyDev keeps trying."
 	case !found && m.link.state != online:
-		return "LazyDev", t.nothing(width, string(m.link.state))
+		return "LazyDev", string(m.link.state), ""
 	case !found && m.openError != nil:
-		return "No workspace", t.nothing(width, m.openError.Error(), "",
-			"Describe your services in a lazydev.yaml at the root of your project, or open another file with: lazydev -f <file>")
+		return "No workspace", m.openError.Error(), "Describe your services in a lazydev.yaml at the root of your project, " +
+			"or open another file with: lazydev -f <file>"
 	case ws.Error != "" && len(ws.Services) == 0:
-		return "Invalid file", t.nothing(width, ws.Error, "", "Press e to edit the file.")
+		return "Invalid file", ws.Error, "Press e to edit the file."
 	}
-	return "", nil
+	return "", "", ""
+}
+
+func problemPage() page {
+	return page{text: func(m *model, width int) []string {
+		_, text, advice := m.trouble()
+		return m.theme.nothing(width, text, "", advice)
+	}}
 }

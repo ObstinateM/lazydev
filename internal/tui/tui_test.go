@@ -148,6 +148,14 @@ func TestStartReadsTheFileAgain(t *testing.T) {
 	shop.write("  orders: { command: sleep 1000 }\n")
 	screen.Press("space")
 	screen.ExpectLine("● orders")
+	screen.Press("]", "]")
+	for _, key := range []string{"r", "R"} {
+		command := "sleep 1000 # " + key
+		shop.write("  orders: { command: '" + command + "' }\n")
+		screen.Press(key)
+		screen.ExpectLine("Command", command)
+		screen.ExpectLine("● orders")
+	}
 }
 
 func TestListFollowsTheDaemon(t *testing.T) {
@@ -213,6 +221,19 @@ func TestErrorsOfTheDaemonAreShown(t *testing.T) {
 	// The reason stays in the Info tab.
 	screen.Press("[")
 	screen.ExpectLine("Error", taken)
+}
+
+// The daemon refuses the whole request, unlike a service that cannot start.
+func TestRefusalOfTheDaemonIsShown(t *testing.T) {
+	shop := newShop(t, twoServices)
+	screen := shop.open(120, 35)
+	shop.write("  orders: { comand: sleep 1000 }\n")
+	for key, label := range map[string]string{"space": "Starting orders", "r": "Restarting orders", "R": "Restarting shop"} {
+		screen.Press(key)
+		screen.Expect(label+" failed", `"comand"`)
+		screen.Press("esc")
+		screen.ExpectNo(label + " failed")
+	}
 }
 
 func TestQuitLeavesTheServicesRunning(t *testing.T) {

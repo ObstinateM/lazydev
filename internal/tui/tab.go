@@ -77,23 +77,45 @@ func (t theme) field(name string, value span, width int) []string {
 func (t theme) nothing(width int, title string, more ...string) []string {
 	lines := wrap(title, width)
 	for _, text := range more {
-		for _, l := range wrap(text, width) {
-			lines = append(lines, t.muted.Render(l))
-		}
+		lines = append(lines, paragraph(t.muted, text, width)...)
 	}
 	return lines
 }
 
-func (m *model) tab() tab { return m.panel().tabs[m.panel().open] }
+func paragraph(style lipgloss.Style, text string, width int) []string {
+	lines := wrap(text, width)
+	for i := range lines {
+		lines[i] = style.Render(lines[i])
+	}
+	return lines
+}
 
-func (m *model) tabKeys() []binding { return m.tab().keys() }
+// tabs returns what the main panel offers, and the index of the open one. A
+// problem takes the place of the tabs.
+func (m *model) tabs() (tabs []tab, open int) {
+	if title, _, _ := m.trouble(); title != "" {
+		m.problem.name = title
+		return []tab{&m.problem}, 0
+	}
+	return m.panel().tabs, m.panel().open
+}
 
-func (m *model) mainTitle() string { return m.tab().title() }
+func (m *model) tab() tab {
+	tabs, open := m.tabs()
+	return tabs[open]
+}
 
 func (m *model) turnTab(step int) tea.Cmd {
-	p := m.panel()
-	p.open = (p.open + step + len(p.tabs)) % len(p.tabs)
+	tabs, open := m.tabs()
+	m.openTab((open + step + len(tabs)) % len(tabs))
 	return nil
+}
+
+// openTab leaves the choice of the panel alone while a problem hides its tabs.
+func (m *model) openTab(index int) {
+	if title, _, _ := m.trouble(); title == "" {
+		m.panel().open = index
+	}
 }
 
 func (m *model) scrollMain(delta int) tea.Cmd {
@@ -102,21 +124,15 @@ func (m *model) scrollMain(delta int) tea.Cmd {
 }
 
 func (m *model) drawMain(area rect) string {
-	b := m.mainBox()
-	width, height := area.w-2, area.h-2
-	if title, lines := m.trouble(width); title != "" {
-		b.titles, b.lines = []string{title}, lines
-		return b.draw(m.theme, area)
-	}
-	c := m.tab().draw(m, width, height)
+	b, c := m.mainBox(), m.tab().draw(m, area.w-2, area.h-2)
 	b.lines, b.offset, b.total = c.lines, c.offset, c.total
 	return b.draw(m.theme, area)
 }
 
 func (m *model) mainBox() box {
-	p := m.panel()
-	b := box{number: "0", open: p.open, focused: m.focus.main && m.popup() == nil}
-	for _, t := range p.tabs {
+	tabs, open := m.tabs()
+	b := box{number: "0", open: open, focused: m.focus.main && m.popup() == nil}
+	for _, t := range tabs {
 		b.titles = append(b.titles, t.title())
 	}
 	return b

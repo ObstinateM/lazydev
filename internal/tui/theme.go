@@ -19,8 +19,7 @@ type theme struct {
 	// muted is for what matters less. It is not a grey: some palettes give the
 	// grey of the 16 colours the same value as the background.
 	muted lipgloss.Style
-	// active is the border and the title of the box that has the focus, tab the
-	// open tab of the other boxes.
+	// active is the border of the box that has the focus, tab the open tab.
 	active lipgloss.Style
 	tab    lipgloss.Style
 	key    lipgloss.Style
@@ -83,6 +82,7 @@ func newTheme(dark bool, profile colorprofile.Profile) theme {
 	if profile <= colorprofile.Ascii {
 		t.selected = mark{bold: true, reverse: true, flat: true}
 		t.parked = mark{bold: true}
+		t.tab = plain.Underline(true)
 	}
 	return t
 }

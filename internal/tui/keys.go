@@ -36,7 +36,7 @@ func (m *model) sections() []section {
 	panel := m.panel()
 	if m.focus.main {
 		return []section{
-			{m.mainTitle(), append(m.tabKeys(), mainKeys...)},
+			{m.tab().title(), append(m.tab().keys(), mainKeys...)},
 			{panel.title, panel.keys},
 			{"Global", globalKeys()},
 			{"Navigation", append(m.jumpKeys(), scrollKeys...)},

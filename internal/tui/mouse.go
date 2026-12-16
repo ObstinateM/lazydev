@@ -20,7 +20,7 @@ func (m *model) click(x, y int) tea.Cmd {
 	l := m.layout()
 	if l.main.contains(x, y) {
 		if tab := m.mainBox().titleAt(x - l.main.x); y == l.main.y && tab >= 0 {
-			m.panel().open = tab
+			m.openTab(tab)
 		}
 		return m.jump(focus{side: m.focus.side, main: true})
 	}

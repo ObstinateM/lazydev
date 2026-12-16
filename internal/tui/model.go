@@ -28,6 +28,8 @@ type model struct {
 	link link
 	// workspaces are those the daemon has open, by name.
 	workspaces []api.Workspace
+	// problem takes the main panel when there is one, see trouble.
+	problem page
 	// openError is why the workspace of this UI could not be opened.
 	openError error
 
@@ -64,6 +66,7 @@ func newModel(ctx context.Context, options Options) *model {
 		panels:          []*panel{workspaces, servicesPanel(), databasesPanel()},
 		focus:           focus{side: 1},
 		link:            link{state: connecting},
+		problem:         problemPage(),
 	}
 	m.theme = newTheme(m.dark, m.profile)
 	return m

@@ -83,7 +83,7 @@ func (b box) drawTitles(t theme, border lipgloss.Style) string {
 	}
 	open := t.tab
 	if b.focused {
-		open = t.active
+		open = open.Bold(true)
 	}
 	names := make([]string, len(b.titles))
 	for i, name := range b.titles {
