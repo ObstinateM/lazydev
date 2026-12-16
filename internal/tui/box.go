@@ -1,0 +1,124 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// box is a bordered area, drawn as in LazyGit:
+//
+//	╭─[0]─Logs - Config───────╮
+//	│                         ▐
+//	╰──────────────────1 of 3─╯
+type box struct {
+	// number is the key that gives the focus to the box, or "".
+	number string
+	// titles has one title, or the names of the tabs. open is the current one.
+	titles []string
+	open   int
+	footer string
+	// lines are the visible ones. Those that are too long are cut.
+	lines []string
+	// offset and total place the visible lines in the whole content, for the
+	// scroll bar.
+	offset, total int
+	focused       bool
+	alert         bool
+}
+
+const tabSeparator = " - "
+
+func (b box) draw(t theme, area rect) string {
+	width, height := max(0, area.w-2), max(0, area.h-2)
+	border := t.plain
+	switch {
+	case b.alert:
+		border = t.bad.Bold(true)
+	case b.focused:
+		border = t.active
+	}
+
+	var out strings.Builder
+	titles := ansi.Truncate(b.drawTitles(t, border), max(0, width-lipgloss.Width(b.prefix())), "")
+	out.WriteString(border.Render("╭" + b.prefix()))
+	out.WriteString(titles)
+	out.WriteString(border.Render(line(width-lipgloss.Width(b.prefix())-lipgloss.Width(titles)) + "╮"))
+
+	first, last := thumb(b.offset, b.total, height)
+	for i := range height {
+		content := ""
+		if i < len(b.lines) {
+			content = ansi.Truncate(b.lines[i], width, "")
+		}
+		right := "│"
+		if i >= first && i < last {
+			right = "▐"
+		}
+		out.WriteString("\n" + border.Render("│") + content)
+		out.WriteString(strings.Repeat(" ", width-lipgloss.Width(content)) + border.Render(right))
+	}
+
+	footer := ""
+	if b.footer != "" && lipgloss.Width(b.footer)+1 <= width {
+		footer = b.footer + "─"
+	}
+	out.WriteString("\n" + border.Render("╰"+line(width-lipgloss.Width(footer))+footer+"╯"))
+	return out.String()
+}
+
+// prefix is what stands between the corner and the titles.
+func (b box) prefix() string {
+	if b.number == "" {
+		return "─"
+	}
+	return "─[" + b.number + "]─"
+}
+
+func (b box) drawTitles(t theme, border lipgloss.Style) string {
+	if len(b.titles) < 2 {
+		return border.Render(strings.Join(b.titles, ""))
+	}
+	open := t.tab
+	if b.focused {
+		open = open.Bold(true)
+	}
+	names := make([]string, len(b.titles))
+	for i, name := range b.titles {
+		names[i] = name
+		if i == b.open {
+			names[i] = open.Render(name)
+		}
+	}
+	return strings.Join(names, tabSeparator)
+}
+
+// titleAt returns the tab drawn at a column of the top border, or -1.
+func (b box) titleAt(x int) int {
+	start := 1 + lipgloss.Width(b.prefix())
+	for i, name := range b.titles {
+		end := start + lipgloss.Width(name)
+		if x >= start && x < end {
+			return i
+		}
+		start = end + len(tabSeparator)
+	}
+	return -1
+}
+
+func line(width int) string { return strings.Repeat("─", max(0, width)) }
+
+// thumb returns the rows of the scroll bar, none when everything is visible.
+func thumb(offset, total, height int) (first, last int) {
+	if total <= height || height == 0 {
+		return 0, 0
+	}
+	size := max(1, height*height/total)
+	first = offset * (height - size) / (total - height)
+	return first, first + size
+}
+
+// position is the footer of a list.
+func position(index, total int) string { return fmt.Sprintf("%d of %d", index, total) }

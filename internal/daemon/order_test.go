@@ -148,7 +148,11 @@ func TestServicesWaitForWhatTheyNeed(t *testing.T) {
 			t.Errorf("%s started before the database answered", s.Name)
 		}
 	}
-	waitFile(t, ws, "started", "db\norders\nweb")
+	// Orders has no check, so web starts at once after it, and their shells may
+	// write to the file in any order. The dates of the daemon tell the order.
+	if first, second := service(t, now, "orders").StartedAt, service(t, now, "web").StartedAt; !first.Before(*second) {
+		t.Errorf("orders started at %s, and web at %s", first, second)
+	}
 }
 
 func TestIndependentServicesStartTogether(t *testing.T) {
@@ -381,7 +385,12 @@ func TestRestartOfADependencyDuringAStart(t *testing.T) {
 	})
 	touch(t, ws, "go")
 	waitStates(t, c, ws, "web=running orders=running db=running other=running")
-	waitFile(t, ws, "started", "db\ndb\norders\nweb")
+	// Each one started once more. Orders and web may write in any order.
+	testkit.WaitFor(t, "the four starts", func() bool {
+		lines := strings.Fields(testkit.Read(beside(ws, "started")))
+		slices.Sort(lines)
+		return slices.Equal(lines, []string{"db", "db", "orders", "web"})
+	})
 }
 
 func TestDaemonStopInterruptsAStart(t *testing.T) {
@@ -564,4 +573,24 @@ func TestCrashOfADependencyWhileAnotherOneStarts(t *testing.T) {
 	if got := service(t, now, "orders").Error; got != "not started, because db failed" {
 		t.Errorf("error = %q", got)
 	}
+}
+
+// On Linux, a child that is about to run its command still holds what the
+// daemon had open. This must not make a free port look taken.
+func TestFreePortsAreFreeWhileOthersStart(t *testing.T) {
+	c, _ := testkit.Daemon(t, "")
+	const count = 12
+	var services strings.Builder
+	want := make([]string, count)
+	for i := range count {
+		port := testkit.FreePort(t)
+		fmt.Fprintf(&services, "  s%d: { command: %q, port: %d }\n", i, testkit.Helper(t, "listen", port), port)
+		want[i] = fmt.Sprintf("s%d=running", i)
+	}
+	ws := open(t, c, "services:\n"+services.String())
+	result, err := c.Up(t.Context(), ws.ID)
+	if err != nil || len(result.Failures) > 0 {
+		t.Fatal(err, result.Failures)
+	}
+	waitStates(t, c, ws, strings.Join(want, " "))
 }

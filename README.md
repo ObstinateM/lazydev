@@ -2,7 +2,7 @@
 
 Run your microservices on your dev machine, and choose service by service whether each one runs locally or points at a deployed environment.
 
-LazyDev is under construction. Today it starts and stops the services of one workspace file in the background, in the right order. The terminal UI, the logs and the switch to a deployed environment come next.
+LazyDev is under construction. Today it starts and stops the services of your workspace files in the background and in the right order, from a terminal UI in the style of LazyGit or from the command line. The logs, the databases and the switch to a deployed environment come next.
 
 ## Try it
 
@@ -27,6 +27,7 @@ services:
 Then, from that folder or any folder below it:
 
 ```sh
+lazydev                    # open the terminal UI
 lazydev up                 # start everything and give the terminal back
 lazydev status             # see what runs
 lazydev restart orders     # act on some services only
@@ -81,9 +82,40 @@ When something fails:
 
 A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for the whole workspace, or with its name. When it is only needed by the service that you start, it runs if it has not succeeded since the last `lazydev down` or the start of the daemon. So `lazydev restart orders` does not run the migrations again.
 
+## Terminal UI
+
+`lazydev` opens it. `?` lists the keys of the focused panel, and the bottom line shows the main ones. The keys that LazyGit also has do the same thing here.
+
+| Key | Action |
+| --- | --- |
+| `space` | Start or stop the selected service |
+| `r`, `R` | Restart the selected service, or the whole workspace |
+| `e` | Edit the workspace file in `$EDITOR` |
+| `1` to `3`, `0` | Go to a panel of the left, or to the main one |
+| `h` `l`, left and right, `tab` | Previous or next panel |
+| `j` `k`, up and down | Move or scroll |
+| `[` `]` | Previous or next tab |
+| `enter`, `esc` | Go into the selected row, come back |
+| `+` `_` | Enlarge the focused panel, or make it smaller |
+| `?`, `q` | Show the keys, quit |
+
+The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns by 12 lines.
+
+| Symbol | State |
+| --- | --- |
+| `●` | running |
+| `◌` | waiting for what it needs, whose names are shown |
+| `◔` `◕` | starting, stopping |
+| `△` | failed, and starts again after the delay that is shown |
+| `○` | stopped |
+| `✓` | ended with code 0 |
+| `✗` | failed, with its exit code when it has one |
+
+Quitting leaves the services running, and the next `lazydev` shows them again. When the daemon was stopped with `lazydev daemon stop`, the UI asks before it starts another one. After a crash it starts one by itself and says so.
+
 ## Variables and tool versions
 
-A service gets the environment of the terminal that starts it. After a change of `PATH` or of a variable, `lazydev restart` in that terminal is enough. What `env` sets in the file wins. Only `COLUMNS`, `LINES` and the names that begin with `LAZYDEV_` are left out, because they describe the terminal and LazyDev itself.
+A service gets the environment of the terminal that starts it. After a change of `PATH` or of a variable, `lazydev restart` in that terminal is enough. The terminal UI gives the environment of the terminal where it was opened: open it again after a change. What `env` sets in the file wins. Only `COLUMNS`, `LINES` and the names that begin with `LAZYDEV_` are left out, because they describe the terminal and LazyDev itself.
 
 When the version of a tool depends on the folder, as with mise or direnv, say how to get it with `shell`. It is a prefix for the commands:
 

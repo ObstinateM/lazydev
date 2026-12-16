@@ -105,10 +105,7 @@ func start(h home.Home, program string) (*launch, error) {
 
 	cmd := exec.Command(program, "daemon", "run")
 	cmd.Dir = h.Dir
-	cmd.Env = os.Environ()
-	if os.Getenv(home.Variable) != "" {
-		cmd.Env = append(cmd.Env, home.Variable+"="+h.Dir)
-	}
+	cmd.Env = append(os.Environ(), home.Variable+"="+h.Dir)
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {

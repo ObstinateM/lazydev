@@ -5,14 +5,22 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"unicode"
 )
+
+// forking keeps PortTaken and the start of a process apart. Between its fork and
+// its exec, a child holds a copy of everything that is open here. A copy of a
+// listener of PortTaken would make the next address look taken on Linux.
+var forking sync.RWMutex
 
 // PortTaken tells whether something listens on a port of this machine. It
 // tries each address that a dev server may use, because macOS lets two
 // processes share a port when their addresses differ.
 func PortTaken(port int) bool {
+	forking.Lock()
+	defer forking.Unlock()
 	for _, address := range []struct{ network, host string }{
 		{"tcp4", "127.0.0.1"}, {"tcp6", "::1"}, {"tcp4", "0.0.0.0"}, {"tcp6", "::"},
 	} {
