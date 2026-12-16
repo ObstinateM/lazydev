@@ -52,7 +52,7 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 
 func statusOf(code api.ErrorCode) int {
 	switch code {
-	case api.CodeBadRequest:
+	case api.CodeBadRequest, api.CodeAmbiguousName:
 		return http.StatusBadRequest
 	case api.CodeWorkspaceNotFound, api.CodeServiceNotFound, api.CodeModeNotFound:
 		return http.StatusNotFound

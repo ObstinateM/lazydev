@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -16,25 +15,29 @@ import (
 	"github.com/ObstinateM/lazydev/internal/choices"
 	"github.com/ObstinateM/lazydev/internal/home"
 	"github.com/ObstinateM/lazydev/internal/output"
+	"github.com/ObstinateM/lazydev/internal/recents"
 	"github.com/ObstinateM/lazydev/internal/supervisor"
 	"github.com/ObstinateM/lazydev/internal/workspace"
 )
 
 // Options configure an Engine.
 type Options struct {
-	Home         home.Home
+	Home home.Home
+	// ConfigDir is the folder of the personal workspaces, or "".
+	ConfigDir    string
 	StopGrace    time.Duration
 	RestartDelay time.Duration
 	DockerLimit  time.Duration
 	Log          *slog.Logger
 }
 
-// Engine holds the workspaces that clients opened.
+// Engine holds the workspaces that it read, for a client or for the list.
 type Engine struct {
 	supervisor *supervisor.Supervisor
 	output     *output.Store
 	changes    *changes
 	choices    choices.Store
+	list       list
 	log        *slog.Logger
 
 	mu     sync.Mutex
@@ -55,6 +58,7 @@ type opened struct {
 	starting sync.Mutex
 	// problem is why the current content of the file was refused, or nil.
 	problem error
+	listed
 }
 
 // New returns an Engine, after it cleaned up what a crashed daemon left.
@@ -68,12 +72,17 @@ func New(options Options) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
+	remembered, err := recents.Load(options.Home.Recents())
+	if err != nil {
+		options.Log.Error("cannot read the list of recent workspaces, it starts again", "error", err)
+	}
 	e := &Engine{
 		opened:  map[string]*opened{},
 		output:  printed,
 		changes: newChanges(),
 		choices: choices.Store{Dir: options.Home.Choices()},
 		log:     options.Log,
+		list:    list{configDir: options.ConfigDir, recents: remembered, glances: map[string]glance{}},
 	}
 	e.supervisor = supervisor.New(supervisor.Options{
 		Records:      options.Home.Runs(),
@@ -91,47 +100,6 @@ func New(options Options) (*Engine, error) {
 // Shutdown stops every service and refuses further starts.
 func (e *Engine) Shutdown() { e.supervisor.StopAll() }
 
-// Open reads the workspace that a client asks for, again if it is known. When
-// a known file became invalid, the last valid version stays and the answer
-// says what is wrong.
-func (e *Engine) Open(request api.OpenRequest) (api.Workspace, error) {
-	if !filepath.IsAbs(request.Dir) {
-		return api.Workspace{}, &api.Error{Code: api.CodeBadRequest, Message: "dir must be an absolute path"}
-	}
-	configDir, err := home.ConfigDir()
-	if err != nil {
-		return api.Workspace{}, err
-	}
-	path, err := workspace.Find(workspace.Query{
-		Dir: request.Dir, File: request.File, Name: request.Name, ConfigDir: configDir,
-	})
-	if err != nil {
-		return api.Workspace{}, translate(err)
-	}
-	id, err := workspace.ID(path)
-	if err != nil {
-		return api.Workspace{}, err
-	}
-
-	definition, problem := workspace.Load(path)
-	e.mu.Lock()
-	known := e.opened[id]
-	switch {
-	case problem == nil && known == nil:
-		e.opened[id] = &opened{definition: definition, choices: e.recall(id)}
-	case problem == nil:
-		known.replace(definition)
-	case known == nil:
-		e.mu.Unlock()
-		return api.Workspace{}, translate(problem)
-	default:
-		known.problem = problem
-	}
-	e.mu.Unlock()
-	e.changes.add(id)
-	return e.Workspace(id, nil)
-}
-
 // replace takes a new content of the file, and keeps track of the services
 // that are no longer in it.
 func (o *opened) replace(definition *workspace.Workspace) {
@@ -139,21 +107,6 @@ func (o *opened) replace(definition *workspace.Workspace) {
 		return definition.Service(s.Name) != nil
 	})
 	o.definition, o.problem = definition, nil
-}
-
-// Workspaces returns every opened workspace, by name.
-func (e *Engine) Workspaces() []api.Workspace {
-	e.mu.Lock()
-	ids := slices.Collect(maps.Keys(e.opened))
-	e.mu.Unlock()
-	all := make([]api.Workspace, 0, len(ids))
-	for _, id := range ids {
-		if ws, err := e.Workspace(id, nil); err == nil {
-			all = append(all, ws)
-		}
-	}
-	sortWorkspaces(all)
-	return all
 }
 
 // Workspace returns one opened workspace with the named services, or with all
@@ -171,6 +124,17 @@ type selection struct {
 	plan     plan
 	services []*workspace.Service
 	problem  error
+	listed   listed
+}
+
+// listed is what the list knows about a workspace.
+type listed struct {
+	// missing tells that there is no file any more.
+	missing bool
+	// personal tells that the file is in the folder of the personal ones.
+	personal bool
+	// openedAt is zero for one that is not among the recent ones.
+	openedAt time.Time
 }
 
 // hold keeps the other starts and changes of mode of a workspace away, until
@@ -204,7 +168,7 @@ func (e *Engine) selection(id string, names []string, withRemoved bool) (selecti
 		}
 	}
 	chosen, err := choose(o.definition.Name, all, names)
-	return selection{plan{o.definition, o.choices}, chosen, o.problem}, err
+	return selection{plan{o.definition, o.choices}, chosen, o.problem, o.listed}, err
 }
 
 // choose keeps the order of the file, and refuses the request as a whole when
@@ -231,7 +195,7 @@ func choose(workspaceName string, all []*workspace.Service, names []string) ([]*
 }
 
 // translate gives the errors of the loader their public form.
-func translate(err error) error {
+func translate(err error) *api.Error {
 	var problems workspace.Problems
 	switch {
 	case errors.As(err, &problems):

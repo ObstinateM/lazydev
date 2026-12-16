@@ -46,7 +46,12 @@ func (e *Engine) stop(services []*workspace.Service) []api.Failure {
 	for i, service := range services {
 		ids[i] = service.ID
 	}
-	failed, failures := e.supervisor.Stop(ids), []api.Failure{}
+	return failuresOf(services, e.supervisor.Stop(ids))
+}
+
+// failuresOf lists the services that could not be stopped.
+func failuresOf(services []*workspace.Service, failed map[string]error) []api.Failure {
+	failures := []api.Failure{}
 	for _, service := range services {
 		if err := failed[service.ID]; err != nil {
 			failures = append(failures, api.Failure{Service: service.Name, Message: err.Error()})

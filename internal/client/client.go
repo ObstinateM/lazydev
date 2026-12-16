@@ -39,11 +39,6 @@ func (c *Client) Open(ctx context.Context, request api.OpenRequest) (api.Workspa
 	return call[api.Workspace](ctx, c, http.MethodPost, "/v1/workspaces", request)
 }
 
-// Workspaces returns every workspace that a client opened.
-func (c *Client) Workspaces(ctx context.Context) ([]api.Workspace, error) {
-	return call[[]api.Workspace](ctx, c, http.MethodGet, "/v1/workspaces", nil)
-}
-
 // Workspace returns the state of the named services, or of all of them.
 func (c *Client) Workspace(ctx context.Context, id string, services ...string) (api.Workspace, error) {
 	path := "/v1/workspaces/" + url.PathEscape(id)

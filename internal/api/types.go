@@ -4,13 +4,18 @@
 // null means that there is no value.
 package api
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Daemon describes the running daemon.
 type Daemon struct {
-	PID       int       `json:"pid"`
-	Version   string    `json:"version"`
-	Home      string    `json:"home"`
+	PID     int    `json:"pid"`
+	Version string `json:"version"`
+	Home    string `json:"home"`
+	// ConfigDir is the folder of the personal workspaces.
+	ConfigDir string    `json:"config_dir"`
 	StartedAt time.Time `json:"started_at"`
 }
 
@@ -23,18 +28,48 @@ type OpenRequest struct {
 	Name string `json:"name,omitempty"`
 }
 
-// Workspace is a workspace file that a client opened, with the live state of
+// Workspace is a workspace file that the daemon knows, with the live state of
 // its services. It is what `lazydev status --json` prints.
 type Workspace struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	File string `json:"file"`
-	// Error is set when the file was edited into something invalid. The rest
-	// then describes the last valid version.
+	// Error is why the file cannot be used. The rest then describes the last
+	// valid version, which has no services when there was none.
 	Error string `json:"error"`
+	// Missing tells that the file is gone. Only the services that still run are
+	// left.
+	Missing bool `json:"missing"`
+	// Personal tells that the file is in the folder of the personal workspaces,
+	// so it is always listed.
+	Personal bool `json:"personal"`
+	// OpenedAt is when somebody last opened it, or null when that is too long
+	// ago or never happened.
+	OpenedAt *time.Time `json:"opened_at"`
 	// Warnings are texts about what may surprise. Nothing is refused.
 	Warnings []string  `json:"warnings"`
 	Services []Service `json:"services"`
+}
+
+// Count tells how many services are up, out of those that have something to run
+// on this machine. A task that succeeded counts as up, or the count could never
+// be full.
+func (w Workspace) Count() (up, total int) {
+	for _, service := range w.Services {
+		switch service.State {
+		case StateRemote, StateOff, StateSkipped:
+			continue
+		case StateRunning, StateDone:
+			up++
+		}
+		total++
+	}
+	return up, total
+}
+
+// Active tells whether something of the workspace runs, or is about to.
+func (w Workspace) Active() bool {
+	return slices.ContainsFunc(w.Services, func(s Service) bool { return s.State.Active() })
 }
 
 // Service is the live state of one service. While it runs, the command, the
@@ -180,12 +215,19 @@ type Event struct {
 	Type EventType `json:"type"`
 	// Workspace is set for EventWorkspace.
 	Workspace *Workspace `json:"workspace,omitempty"`
+	// Order has the ids of the whole list, for EventOrder.
+	Order []string `json:"order,omitempty"`
 }
 
 // EventType tells what an event is about. Clients must skip the types they do
 // not know.
 type EventType string
 
-// EventWorkspace carries the whole current state of one workspace, which
-// replaces what the client knew about it.
-const EventWorkspace EventType = "workspace"
+const (
+	// EventWorkspace carries the whole current state of one workspace, which
+	// replaces what the client knew about it.
+	EventWorkspace EventType = "workspace"
+	// EventOrder says which workspaces are in the list, and in which order. One
+	// that is not there has left it.
+	EventOrder EventType = "order"
+)

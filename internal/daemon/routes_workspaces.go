@@ -9,7 +9,18 @@ import (
 
 func (s *server) workspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/workspaces", s.answer(func(*http.Request) (any, error) {
+		s.engine.Refresh()
 		return s.engine.Workspaces(), nil
+	}))
+	mux.HandleFunc("POST /v1/workspaces/down", s.answer(func(*http.Request) (any, error) {
+		return s.engine.DownAll(), nil
+	}))
+	mux.HandleFunc("POST /v1/workspaces/forget", s.answer(func(r *http.Request) (any, error) {
+		request, err := read[api.OpenRequest](r)
+		if err != nil {
+			return nil, err
+		}
+		return s.engine.Forget(request)
 	}))
 	mux.HandleFunc("POST /v1/workspaces", s.answer(func(r *http.Request) (any, error) {
 		request, err := read[api.OpenRequest](r)

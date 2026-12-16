@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +15,9 @@ func (e *Engine) view(target selection) api.Workspace {
 		ID:       target.plan.ID,
 		Name:     target.plan.Name,
 		File:     target.plan.File,
+		Missing:  target.listed.missing,
+		Personal: target.listed.personal,
+		OpenedAt: optional(target.listed.openedAt),
 		Warnings: e.warnings(target),
 		Services: make([]api.Service, len(target.services)),
 	}
@@ -81,12 +83,6 @@ func optional[T int | time.Time](value T) *T {
 		return nil
 	}
 	return &value
-}
-
-func sortWorkspaces(all []api.Workspace) {
-	slices.SortFunc(all, func(a, b api.Workspace) int {
-		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.File, b.File))
-	})
 }
 
 func joinNames(names []string) string { return strings.Join(names, ", ") }
