@@ -60,16 +60,23 @@ func (s *Supervisor) run(ctx context.Context, spec Spec, restarts int) *result {
 	if interrupted {
 		return nil
 	}
-	check := s.check(spec)
-	started, output, err := s.launch(spec, check)
-	if err != nil {
-		return &result{state: api.StateFailed, reason: err.Error()}
+	launch := s.launch
+	if spec.Image != nil {
+		launch = s.launchContainer
 	}
-	defer output.Close()
-	pid := started.Identity().PID
-	s.options.Log.Info("service started", "service", spec.Label, "pid", pid)
+	started, err := launch(ctx, spec)
+	if err != nil {
+		failed := &result{state: api.StateFailed, reason: err.Error()}
+		if stuck := (*stuckError)(nil); errors.As(err, &stuck) {
+			failed.stuck = err
+		}
+		return failed
+	}
+	defer started.output.Close()
+	check := started.check
 	s.update(spec.ID, func(status *Status) {
-		status.PID, status.StartedAt = pid, time.Now()
+		started.show(status)
+		status.StartedAt = time.Now()
 		if check == nil {
 			status.State, status.Ready = api.StateRunning, !spec.Task
 		}
@@ -93,7 +100,7 @@ func (s *Supervisor) run(ctx context.Context, spec Spec, restarts int) *result {
 	if late != nil || ctx.Err() != nil {
 		_ = started.Stop()
 	}
-	exit, err := started.Result()
+	exit, reason, err := started.Result()
 	if err == nil {
 		// With an error, something may still run: the record stays, so that the
 		// next daemon tries again.
@@ -101,7 +108,8 @@ func (s *Supervisor) run(ctx context.Context, spec Spec, restarts int) *result {
 	}
 	s.options.Log.Info("service ended", "service", spec.Label, "code", exit.Code, "requested", exit.Requested)
 	s.update(spec.ID, func(status *Status) {
-		status.PID, status.StoppedAt, status.ExitCode = 0, time.Now(), &exit.Code
+		status.PID, status.Container = 0, ""
+		status.StoppedAt, status.ExitCode = time.Now(), &exit.Code
 	})
 
 	failed := &result{state: api.StateFailed, code: exit.Code, again: true}
@@ -110,7 +118,9 @@ func (s *Supervisor) run(ctx context.Context, spec Spec, restarts int) *result {
 		failed.reason, failed.stuck, failed.again = err.Error(), err, false
 	case late != nil:
 		failed.reason = late.Error()
-	case exit.Code == notFoundCode:
+	case reason != "":
+		failed.reason = reason
+	case exit.Code == notFoundCode && spec.Image == nil:
 		failed.reason, failed.private = notFound(spec), true
 	case exit.Code == 0 && spec.Task:
 		return &result{state: api.StateDone, ready: true}
@@ -127,7 +137,7 @@ var errLate = errors.New("too late")
 
 // untilReady watches a run until it is ready, over or interrupted. It returns
 // an error when the time is up.
-func (s *Supervisor) untilReady(ctx context.Context, spec Spec, check ready.Check, started *process.Process) error {
+func (s *Supervisor) untilReady(ctx context.Context, spec Spec, check ready.Check, started runner) error {
 	checking, cancel := context.WithTimeoutCause(ctx, spec.Ready.Timeout, errLate)
 	defer cancel()
 	go func() {
@@ -171,47 +181,82 @@ func short(d time.Duration) string {
 	return text
 }
 
-// launch checks what can be checked before a process exists, then starts it.
-// The caller closes the output.
-func (s *Supervisor) launch(spec Spec, check ready.Check) (*process.Process, io.Closer, error) {
-	if folder, err := os.Stat(spec.Dir); err != nil || !folder.IsDir() {
-		return nil, nil, fmt.Errorf("the folder %s does not exist", spec.Dir)
-	}
-	if spec.Port != 0 && process.PortTaken(spec.Port) {
-		return nil, nil, s.portError(spec.Port)
-	}
-	file, err := s.options.Output.Open(spec.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	var output io.Writer = file
-	if reader, ok := check.(io.Writer); ok {
-		output = io.MultiWriter(file, reader)
-	}
-	started, err := s.startProcess(spec.ID, spec.Label, spec, spec.Command, output, s.options.StopGrace)
-	if err != nil {
-		file.Close()
-		return nil, nil, err
-	}
-	return started, file, nil
+// runner is one run under way.
+type runner interface {
+	// Ended is closed when the service itself has ended, and Done when nothing
+	// is left of it.
+	Ended() <-chan struct{}
+	Done() <-chan struct{}
+	// Stop ends the run and waits until nothing is left of it.
+	Stop() error
+	// Result waits for Done. reason is "" when the exit code says it all. With
+	// an error, something may still run.
+	Result() (exit process.Exit, reason string, err error)
+	// show writes in the status where a person finds the run.
+	show(*Status)
 }
 
-// startProcess runs a command the way the service runs: same folder, variables
-// and shell. The record allows the next daemon to clean up after a crash.
-func (s *Supervisor) startProcess(
-	id, label string, spec Spec, command string, output io.Writer, grace time.Duration,
-) (*process.Process, error) {
-	mark := rand.Text()
-	started, err := process.Start(process.Spec{
-		Shell:     spec.Shell,
-		Command:   command,
-		Dir:       spec.Dir,
-		Env:       spec.environment(),
-		Output:    output,
-		Mark:      mark,
-		StopGrace: grace,
-	}, func(leader process.Identity) error {
-		return s.records.save(record{Service: id, Label: label, Command: command, Leader: leader, Run: mark})
+// launched is a run that just started. The caller closes the output.
+type launched struct {
+	runner
+	check  ready.Check
+	output io.Closer
+}
+
+// stuckError is the failure of a start that also left something behind.
+type stuckError struct{ error }
+
+// command is the run of a command of this machine.
+type command struct{ *process.Process }
+
+func (c command) show(status *Status) { status.PID = c.Identity().PID }
+
+func (c command) Result() (process.Exit, string, error) {
+	exit, err := c.Process.Result()
+	return exit, "", err
+}
+
+// launch checks what can be checked before a process exists, then starts it.
+func (s *Supervisor) launch(_ context.Context, spec Spec) (*launched, error) {
+	if folder, err := os.Stat(spec.Dir); err != nil || !folder.IsDir() {
+		return nil, fmt.Errorf("the folder %s does not exist", spec.Dir)
+	}
+	if spec.Port != 0 && process.PortTaken(spec.Port) {
+		return nil, s.portError(spec.Port)
+	}
+	output, err := s.options.Output.Open(spec.ID)
+	if err != nil {
+		return nil, err
+	}
+	// ready.command runs like the service: same folder, variables and shell.
+	run := process.Spec{Shell: spec.Shell, Dir: spec.Dir, Env: spec.environment(), StopGrace: s.options.StopGrace}
+	probe := run
+	run.Command, probe.Command = spec.Command, spec.Ready.Command
+	check := s.check(spec, probe)
+	run.Output = withCheck(output, check)
+	started, err := s.startProcess(spec.ID, spec.Label, run)
+	if err != nil {
+		output.Close()
+		return nil, err
+	}
+	s.options.Log.Info("service started", "service", spec.Label, "pid", started.Identity().PID)
+	return &launched{runner: command{started}, check: check, output: output}, nil
+}
+
+// withCheck gives the output to the check as well, if it reads it.
+func withCheck(output io.Writer, check ready.Check) io.Writer {
+	if reader, ok := check.(io.Writer); ok {
+		return io.MultiWriter(output, reader)
+	}
+	return output
+}
+
+// startProcess runs a command with a record, which allows the next daemon to
+// clean up after a crash.
+func (s *Supervisor) startProcess(id, label string, spec process.Spec) (*process.Process, error) {
+	spec.Mark = rand.Text()
+	started, err := process.Start(spec, func(leader process.Identity) error {
+		return s.records.save(record{Service: id, Label: label, Command: spec.Command, Leader: leader, Run: spec.Mark})
 	})
 	if err != nil {
 		_ = s.records.remove(id)

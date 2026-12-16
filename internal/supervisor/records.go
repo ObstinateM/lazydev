@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ObstinateM/lazydev/internal/docker"
 	"github.com/ObstinateM/lazydev/internal/process"
 )
 
@@ -16,10 +17,18 @@ import (
 type record struct {
 	Service string           `json:"service"`
 	Label   string           `json:"label"`
-	Command string           `json:"command"`
-	Leader  process.Identity `json:"leader"`
+	Command string           `json:"command,omitempty"`
+	Leader  process.Identity `json:"leader,omitzero"`
 	// Run is the value that marks the environment of the processes.
-	Run string `json:"run"`
+	Run string `json:"run,omitempty"`
+	// Container is set for a container, which has none of the other values.
+	Container *leftContainer `json:"container,omitempty"`
+}
+
+// leftContainer is a container that may exist, and the Docker that has it.
+type leftContainer struct {
+	Address docker.Address `json:"address"`
+	Owner   docker.Owner   `json:"owner"`
 }
 
 // records is a folder with one file per running service.
@@ -64,19 +73,23 @@ func (r records) all(unreadable func(path string, err error)) ([]record, error) 
 		if !strings.HasSuffix(entry.Name(), recordExtension) {
 			continue
 		}
-		path := filepath.Join(r.dir, entry.Name())
-		var rec record
-		data, err := os.ReadFile(path)
-		if err == nil {
-			err = json.Unmarshal(data, &rec)
-		}
+		rec, err := r.read(strings.TrimSuffix(entry.Name(), recordExtension))
 		if err != nil {
-			unreadable(path, err)
+			unreadable(filepath.Join(r.dir, entry.Name()), err)
 			continue
 		}
-		// The name of the file is what remove needs.
-		rec.Service = strings.TrimSuffix(entry.Name(), recordExtension)
 		all = append(all, rec)
 	}
 	return all, nil
+}
+
+func (r records) read(service string) (record, error) {
+	var rec record
+	data, err := os.ReadFile(r.path(service))
+	if err == nil {
+		err = json.Unmarshal(data, &rec)
+	}
+	// The name of the file is what remove needs.
+	rec.Service = service
+	return rec, err
 }

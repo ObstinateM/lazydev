@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ObstinateM/lazydev/internal/process"
 	"github.com/ObstinateM/lazydev/internal/ready"
 )
 
@@ -15,8 +16,9 @@ import (
 const checkGrace = time.Second
 
 // check returns the way to know that the next run of a service is ready, or
-// nil when its start is enough.
-func (s *Supervisor) check(spec Spec) ready.Check {
+// nil when its start is enough. command is how to run ready.command once, where
+// the service itself runs.
+func (s *Supervisor) check(spec Spec, command process.Spec) ready.Check {
 	switch r := spec.Ready; {
 	case spec.Task:
 		return nil
@@ -25,7 +27,9 @@ func (s *Supervisor) check(spec Spec) ready.Check {
 	case r.Log != nil:
 		return ready.Log(r.Log)
 	case r.Command != "":
-		return ready.Func(func(ctx context.Context) error { return s.tryCommand(ctx, spec) })
+		return ready.Func(func(ctx context.Context) error { return s.tryCommand(ctx, spec, command) })
+	case r.Port != 0 && spec.Image != nil:
+		return ready.Published(r.Port)
 	case r.Port != 0:
 		return ready.Port(r.Port)
 	default:
@@ -33,29 +37,17 @@ func (s *Supervisor) check(spec Spec) ready.Check {
 	}
 }
 
-// tryCommand runs the command of a check once, like the service itself.
-func (s *Supervisor) tryCommand(ctx context.Context, spec Spec) error {
-	// A name has no dot, so this id belongs to no service.
-	id := spec.ID + ".ready"
+// tryCommand runs the command of a check once.
+func (s *Supervisor) tryCommand(ctx context.Context, spec Spec, command process.Spec) error {
 	var said lastLine
-	command, err := s.startProcess(id, spec.Label+" (ready)", spec, spec.Ready.Command, &said, min(checkGrace, s.options.StopGrace))
+	command.Output = &said
+	exit, err := s.execute(ctx, spec.ID+".ready", spec.Label+" (ready)", command)
 	if err != nil {
-		return err
-	}
-	select {
-	case <-command.Ended():
-	case <-ctx.Done():
-	}
-	if err := command.Stop(); err != nil {
-		return err
-	}
-	if err := s.records.remove(id); err != nil {
 		return err
 	}
 	if ctx.Err() != nil {
 		return errors.New("ready.command does not end")
 	}
-	exit, _ := command.Result()
 	if exit.Code == 0 {
 		return nil
 	}
@@ -63,6 +55,28 @@ func (s *Supervisor) tryCommand(ctx context.Context, spec Spec) error {
 		return fmt.Errorf("ready.command ends with code %d (%s)", exit.Code, line)
 	}
 	return fmt.Errorf("ready.command ends with code %d", exit.Code)
+}
+
+// execute runs a command that helps the service, and returns once it is over.
+// The end of the context stops it. The suffix of the id starts with a dot,
+// which no name has, so the id belongs to no service.
+func (s *Supervisor) execute(ctx context.Context, id, label string, command process.Spec) (process.Exit, error) {
+	command.StopGrace = min(checkGrace, s.options.StopGrace)
+	started, err := s.startProcess(id, label, command)
+	if err != nil {
+		return process.Exit{}, err
+	}
+	select {
+	case <-started.Ended():
+	case <-ctx.Done():
+	}
+	if err := started.Stop(); err != nil {
+		return process.Exit{}, err
+	}
+	if err := s.records.remove(id); err != nil {
+		return process.Exit{}, err
+	}
+	return started.Result()
 }
 
 // lastLine keeps the end of what a command prints.
