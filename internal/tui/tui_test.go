@@ -173,7 +173,7 @@ func TestListFollowsTheDaemon(t *testing.T) {
 	screen := shop.open(120, 35)
 
 	// Another client acts, and each state has its own symbol.
-	shop.up()
+	shop.tryUp()
 	screen.ExpectLine("● orders")
 	screen.ExpectLine("✗ mailer", "exit 3")
 	screen.ExpectLine("✓ done", "exited")
