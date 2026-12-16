@@ -1,0 +1,112 @@
+// Package client talks to the daemon. Every user interface goes through it.
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+
+	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/home"
+)
+
+// Client is safe for use by several goroutines.
+type Client struct {
+	http *http.Client
+}
+
+// New returns a client for the daemon of this home. It does not start it:
+// Connect does.
+func New(h home.Home) *Client {
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "unix", h.Socket())
+	}
+	return &Client{http: &http.Client{Transport: &http.Transport{DialContext: dial}}}
+}
+
+// Daemon describes the running daemon.
+func (c *Client) Daemon(ctx context.Context) (api.Daemon, error) {
+	return call[api.Daemon](ctx, c, http.MethodGet, "/v1/daemon", nil)
+}
+
+// Open reads a workspace file and returns its state.
+func (c *Client) Open(ctx context.Context, request api.OpenRequest) (api.Workspace, error) {
+	return call[api.Workspace](ctx, c, http.MethodPost, "/v1/workspaces", request)
+}
+
+// Workspaces returns every workspace that a client opened.
+func (c *Client) Workspaces(ctx context.Context) ([]api.Workspace, error) {
+	return call[[]api.Workspace](ctx, c, http.MethodGet, "/v1/workspaces", nil)
+}
+
+// Workspace returns the state of the named services, or of all of them.
+func (c *Client) Workspace(ctx context.Context, id string, services ...string) (api.Workspace, error) {
+	path := "/v1/workspaces/" + url.PathEscape(id)
+	if len(services) > 0 {
+		path += "?" + url.Values{"service": services}.Encode()
+	}
+	return call[api.Workspace](ctx, c, http.MethodGet, path, nil)
+}
+
+// Up starts the named services, or all of them.
+func (c *Client) Up(ctx context.Context, id string, services ...string) (api.ActionResult, error) {
+	return c.act(ctx, id, "up", services)
+}
+
+// Down stops the named services, or all of them.
+func (c *Client) Down(ctx context.Context, id string, services ...string) (api.ActionResult, error) {
+	return c.act(ctx, id, "down", services)
+}
+
+// Restart stops then starts the named services, or all of them.
+func (c *Client) Restart(ctx context.Context, id string, services ...string) (api.ActionResult, error) {
+	return c.act(ctx, id, "restart", services)
+}
+
+func (c *Client) act(ctx context.Context, id, action string, services []string) (api.ActionResult, error) {
+	return call[api.ActionResult](ctx, c, http.MethodPost,
+		"/v1/workspaces/"+url.PathEscape(id)+"/"+action, api.ActionRequest{Services: services})
+}
+
+// send returns the response of a successful request, or the *api.Error that
+// the daemon answered.
+func (c *Client) send(ctx context.Context, method, path string, body any) (*http.Response, error) {
+	content, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	request, err := http.NewRequestWithContext(ctx, method, "http://lazydev"+path, bytes.NewReader(content))
+	if err != nil {
+		return nil, err
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("cannot reach the daemon: %w", err)
+	}
+	if response.StatusCode == http.StatusOK {
+		return response, nil
+	}
+	defer response.Body.Close()
+	var failure api.ErrorResponse
+	if err := json.NewDecoder(response.Body).Decode(&failure); err != nil || failure.Error == nil {
+		return nil, fmt.Errorf("the daemon answered %s", response.Status)
+	}
+	return nil, failure.Error
+}
+
+func call[T any](ctx context.Context, c *Client, method, path string, body any) (T, error) {
+	var result T
+	response, err := c.send(ctx, method, path, body)
+	if err != nil {
+		return result, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+		return result, fmt.Errorf("unreadable answer of the daemon: %w", err)
+	}
+	return result, nil
+}
