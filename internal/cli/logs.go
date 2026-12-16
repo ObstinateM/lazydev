@@ -1,0 +1,260 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/spf13/cobra"
+
+	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/client"
+)
+
+// defaultTail is how many lines logs prints when nobody says how many.
+const defaultTail = 200
+
+func (a *app) logsCommand() *cobra.Command {
+	var follow, asJSON bool
+	var tail, since string
+	command := &cobra.Command{
+		Use:   "logs [service...]",
+		Short: "Show what services print, also after they ended",
+		Long: `Show what the named services printed, or all of them, in the order in which the
+lines arrived. A service does not have to run: the logs of its earlier runs stay
+until the files reach their limit of 20 MB per service. Each run begins and ends
+with a line between dashes, which --tail counts too.
+
+Without --tail or --since, the last 200 lines are shown. Colours are only
+printed on a terminal.
+
+With --json, each line is one object. Every field is always present:
+
+  seq          grows with each line, whatever the service
+  time         when the line arrived, an RFC 3339 date
+  service
+  run          the same number for all the lines of one run
+  source       what printed the line, service for the service itself
+  type         output, or start and end around each run
+  stream       stdout or stderr, "" for start and end
+  text         without colours; for end, how the run ended
+  cut          true when a line of more than 64 KB goes on in the next object
+  unfinished   true for a last line that has no end yet, such as a question;
+               its seq is 0, and --follow waits for the end instead`,
+		Example: `  lazydev logs orders --tail 50
+  lazydev logs orders billing --since 10m --follow
+  lazydev logs orders --tail all --json | jq -r 'select(.stream == "stderr").text'`,
+		RunE: func(cmd *cobra.Command, services []string) error {
+			query, all, err := logQuery(tail, since)
+			if err != nil {
+				return err
+			}
+			c, ws, err := a.open(cmd.Context())
+			if err != nil {
+				return err
+			}
+			if len(services) > 0 {
+				// The state is not used, but an unknown name is an error.
+				if ws, err = c.Workspace(cmd.Context(), ws.ID, services...); err != nil {
+					return err
+				}
+			}
+			query.Services = services
+			p := &logPrinter{out: cmd.OutOrStdout(), json: asJSON}
+			if !asJSON {
+				// It takes the colours out when the output is not a terminal.
+				p.out = colorprofile.NewWriter(cmd.OutOrStdout(), os.Environ())
+				if len(ws.Services) > 1 {
+					for _, service := range ws.Services {
+						p.names = max(p.names, len(service.Name))
+					}
+				}
+			}
+			past, err := p.past(cmd.Context(), c, ws.ID, query, all, func() {
+				if tail == "" {
+					fmt.Fprintf(cmd.ErrOrStderr(), "Only the last %d lines are shown, see --tail and --since.\n", defaultTail)
+				}
+			})
+			if err != nil {
+				return err
+			}
+			if !follow {
+				return p.print(past.Unfinished)
+			}
+			err = p.follow(cmd.Context(), c, ws.ID, api.LogQuery{
+				Services: services, After: past.Cursor, First: true, Limit: api.MaxLogLimit,
+			})
+			if errors.Is(err, io.EOF) {
+				fmt.Fprintln(cmd.ErrOrStderr(), "The daemon stopped.")
+				return nil
+			}
+			return err
+		},
+	}
+	command.Flags().BoolVar(&follow, "follow", false, "keep printing the new lines")
+	command.Flags().StringVar(&tail, "tail", "", "print the last `n` lines, or all")
+	command.Flags().StringVar(&since, "since", "", "print the lines since a `time`, such as 10m, 2h or 2026-12-31T08:00:00Z")
+	command.Flags().BoolVar(&asJSON, "json", false, "print one JSON object per line, see above")
+	return command
+}
+
+// logQuery turns the flags into a query. all asks for every line that matches.
+// Otherwise the limit is the number of lines to print, which may be more than
+// one page.
+func logQuery(tail, since string) (query api.LogQuery, all bool, err error) {
+	query.Limit = defaultTail
+	if since != "" {
+		if query.Since, err = parseSince(since); err != nil {
+			return query, false, err
+		}
+		all = true
+	}
+	switch tail {
+	case "":
+	case "all":
+		all = true
+	default:
+		count, err := strconv.Atoi(tail)
+		if err != nil || count < 0 {
+			return query, false, fmt.Errorf("--tail needs a number of lines or all, not %q", tail)
+		}
+		query.Limit, all = count, false
+	}
+	return query, all, nil
+}
+
+// parseSince accepts a duration before now, or a date.
+func parseSince(text string) (time.Time, error) {
+	if ago, err := time.ParseDuration(text); err == nil && ago >= 0 {
+		return time.Now().Add(-ago), nil
+	}
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02"} {
+		if date, err := time.ParseInLocation(layout, text, time.Local); err == nil {
+			return date, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("--since needs a duration such as 10m or a date such as 2026-12-31T08:00:00Z, not %q", text)
+}
+
+type logPrinter struct {
+	out  io.Writer
+	json bool
+	// names is the width of the service names before each line, or 0 for none.
+	names int
+}
+
+// past prints the lines that are there, and returns the page to go on from.
+// older is called before that when the limit leaves some out.
+func (p *logPrinter) past(
+	ctx context.Context, c *client.Client, id string, query api.LogQuery, all bool, older func(),
+) (api.LogPage, error) {
+	if all {
+		query.First, query.Limit = true, api.MaxLogLimit
+		for {
+			page, err := c.Logs(ctx, id, query)
+			if err == nil {
+				err = p.print(page.Lines)
+			}
+			if err != nil || !page.More {
+				return page, err
+			}
+			query.After = page.Cursor
+		}
+	}
+
+	// Pages come from the last one backwards.
+	var last api.LogPage
+	var pages [][]api.LogLine
+	for missing, more := query.Limit, true; more; {
+		query.Limit = min(max(1, missing), api.MaxLogLimit)
+		page, err := c.Logs(ctx, id, query)
+		if err != nil {
+			return page, err
+		}
+		if last.Cursor == 0 {
+			last = page
+		}
+		if missing == 0 {
+			break
+		}
+		pages = append(pages, page.Lines)
+		missing -= len(page.Lines)
+		if more = page.More && missing > 0; more {
+			query.Before = page.Lines[0].Seq
+		} else if page.More {
+			older()
+		}
+	}
+	for _, lines := range slices.Backward(pages) {
+		if err := p.print(lines); err != nil {
+			return last, err
+		}
+	}
+	return last, nil
+}
+
+func (p *logPrinter) follow(ctx context.Context, c *client.Client, id string, query api.LogQuery) error {
+	stream, err := c.FollowLogs(ctx, id, query)
+	if err != nil {
+		return err
+	}
+	defer stream.Close()
+	for {
+		page, err := stream.Next()
+		if err != nil {
+			return err
+		}
+		if page.Lost && !p.json {
+			fmt.Fprintln(p.out, "--- some lines are missing here, they were removed before they could be printed ---")
+		}
+		if err := p.print(page.Lines); err != nil {
+			return err
+		}
+	}
+}
+
+// print writes all the lines at once, because the writer that handles the
+// colours would not recognise a sequence that comes in two parts.
+func (p *logPrinter) print(lines []api.LogLine) error {
+	var out bytes.Buffer
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	for _, line := range lines {
+		if p.json {
+			line.Text = ansi.Strip(line.Text)
+			if err := encoder.Encode(line); err != nil {
+				return err
+			}
+			continue
+		}
+		if p.names > 0 {
+			fmt.Fprintf(&out, "%-*s | ", p.names, line.Service)
+		}
+		out.WriteString(describeLine(line))
+		out.WriteByte('\n')
+	}
+	_, err := p.out.Write(out.Bytes())
+	return err
+}
+
+// describeLine is the text of a line. The marks are faint on a terminal.
+func describeLine(line api.LogLine) string {
+	if line.Type == api.LogOutput {
+		return line.Text
+	}
+	what := line.Text
+	if line.Type == api.LogStart {
+		what = strings.TrimSpace("started " + line.Text)
+	}
+	return fmt.Sprintf("\x1b[2m--- %s, %s ---\x1b[m", what, line.Time.Local().Format("2006-01-02 15:04:05"))
+}
