@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -336,6 +337,29 @@ func TestResetIsAllOrNothing(t *testing.T) {
 	up(t, c, ws, "db=running")
 	if got := in(t, c, ws, "db", "wc -l < /b/runs"); got != "2" {
 		t.Errorf("runs = %s, want 2", got)
+	}
+}
+
+// The death of a docker command does not stop the container that it follows.
+func TestContainerWithoutItsFollower(t *testing.T) {
+	t.Parallel()
+	c, h := testkit.Daemon(t, testkit.Docker(t))
+	ws := open(t, c, "services:\n  db: "+image(idle, "")+"\n")
+	container := service(t, up(t, c, ws, "db=running"), "db").Container
+	var record struct{ Leader struct{ PID int } }
+	files, _ := filepath.Glob(filepath.Join(h.Runs(), "*.db.json"))
+	if len(files) != 1 || json.Unmarshal([]byte(testkit.Read(files[0])), &record) != nil || record.Leader.PID <= 1 {
+		t.Fatalf("no record of the follower in %v: %+v", files, record)
+	}
+	if err := syscall.Kill(record.Leader.PID, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	got := service(t, waitStates(t, c, ws, "db=failed"), "db")
+	if got.Error != "the docker command that followed the container ended" {
+		t.Errorf("error = %q", got.Error)
+	}
+	if names := testkit.RunDocker(t, "ps", "--all", "--format", "{{.Names}}"); strings.Contains(names, container) {
+		t.Errorf("the container still runs, and nobody follows it:\n%s", names)
 	}
 }
 

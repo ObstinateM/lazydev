@@ -67,7 +67,7 @@ A service with a port is ready when the port answers, and one without a port as 
 | --- | --- |
 | `http: /health` | a GET on this path, on the port of the service, answers with a code from 200 to 399. A redirect counts and is not followed. A full URL works too. |
 | `log: "compiled in"` | a line of its output matches this [regular expression](https://pkg.go.dev/regexp/syntax). Colours are ignored. |
-| `command: pg_isready -p 5433` | this command ends with code 0. It runs again and again, in the folder and with the variables of the service. |
+| `command: pg_isready -p 5433` | this command ends with code 0. It runs again and again, in the folder and with the variables of the service. For an image, it runs inside the container. |
 | `timeout: 60s` | goes with one of the above, or with the port. After this time, 2 minutes by default, the service is stopped and counts as failed. |
 
 `lazydev up orders` starts `orders` and what it needs, and nothing else. `lazydev up` gives the services 2 seconds to be ready or to fail, then shows where they are and gives the terminal back. The start goes on in the background, and `lazydev status` says what each service waits for. A command that fails within these 2 seconds makes `up` end with code 1.
@@ -113,6 +113,53 @@ The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns 
 
 Quitting leaves the services running, and the next `lazydev` shows them again. When the daemon was stopped with `lazydev daemon stop`, the UI asks before it starts another one. After a crash it starts one by itself and says so.
 
+## Databases in Docker
+
+A service can run a Docker image instead of a command. It is meant for databases and other images that are ready to use:
+
+```yaml
+name: shop
+services:
+  orders-db:
+    image: postgres:18
+    port: 5433                 # on this machine
+    container_port: 5432       # in the container, the same as port by default
+    env: { POSTGRES_PASSWORD: dev }
+    data: /var/lib/postgresql  # kept when the container is gone
+    ready: { command: pg_isready -h localhost }
+  orders:
+    path: apps/orders
+    command: pnpm start:dev
+    port: 3001
+    depends_on: [orders-db]
+```
+
+LazyDev runs the `docker` command of your terminal, so your Docker context applies. Only the services that have an image need Docker. When it is missing or not running, they fail with a message that says so, and the others start.
+
+| Key | With an image |
+| --- | --- |
+| `image` | The image. It is downloaded when it is not on this machine, and `lazydev status` shows the progress. |
+| `port` | The port on this machine. Only this machine can reach it, through `127.0.0.1`. |
+| `container_port` | The port inside the container. It is the same as `port` by default. |
+| `data` | The folder of the container to keep, or a list of folders. |
+| `env` | The variables of the container. It gets these only, not those of your terminal. |
+| `command` | Replaces the default command of the image, as in Docker Compose: `redis-server --appendonly yes`. It is cut into words and no shell reads it. For a shell, write `sh -c '...'`. |
+| `ready` | `command` runs inside the container, through its `sh`. Without `ready`, the service is ready when the port answers from inside the container. |
+
+`path` and `shell` are for commands of this machine, so an image cannot have them.
+
+For Postgres, keep `-h localhost` in `pg_isready`. During its very first start, the image runs a temporary server for its own setup, and `pg_isready` alone takes it for the real one.
+
+**The data stays until you ask for its removal.** Each folder of `data` is a Docker volume that survives `lazydev down`, a crash, a reboot and another `image`. Without `data`, the content is lost each time the container stops. To start again from an empty database:
+
+```sh
+lazydev db reset orders-db --yes
+```
+
+This destroys the data of `orders-db` for good, and without `--yes` it does nothing. A database that runs is stopped first and started again after. The tasks that need it and that had run, such as migrations, run again too. If the database does not run, it stays stopped, and these tasks run again at its next start.
+
+The containers and the volumes have names that begin with `lazydev-` and carry labels. LazyDev uses, stops and removes only those with its own labels. The data belongs to the path of the workspace file, so two copies of a repository have separate databases, and a file that moves starts with a new one. `docker volume ls --filter label=lazydev.service` lists them all, and `docker volume rm` removes one that you no longer need.
+
 ## Variables and tool versions
 
 A service gets the environment of the terminal that starts it. After a change of `PATH` or of a variable, `lazydev restart` in that terminal is enough. The terminal UI gives the environment of the terminal where it was opened: open it again after a change. What `env` sets in the file wins. Only `COLUMNS`, `LINES` and the names that begin with `LAZYDEV_` are left out, because they describe the terminal and LazyDev itself.
@@ -138,7 +185,7 @@ The whole command runs inside the prefix, in the folder of the service. The pref
 
 ## How it works
 
-The first command starts a daemon, one per user, which owns the services. They keep running when the terminal closes. Stopping a service stops every process that it started: first with SIGTERM, then by force after 10 seconds. If the daemon crashes, the next command starts a new one, which stops the processes left behind.
+The first command starts a daemon, one per user, which owns the services. They keep running when the terminal closes. Stopping a service stops every process that it started: first with SIGTERM, then by force after 10 seconds. If the daemon crashes, the next command starts a new one, which stops the processes and the containers left behind.
 
 The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. Until `lazydev logs` exists, the output of the last run of each service is in the `logs` folder there.
 
@@ -158,9 +205,12 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `services[].not_ready` | Why a `starting` service is not ready yet. |
 | `services[].depends_on` | Names, as in the file. |
 | `services[].missing` | The services that it needs and that are not ready now: what a `waiting` service waits for, what a `running` one lost. |
-| `services[].pid` | The process that leads the service, or `null`. |
+| `services[].pid` | The process that leads the service, or `null`. Always `null` for an image. |
 | `services[].port` | The declared port, or `null`. |
-| `services[].command`, `services[].path` | What runs, and the absolute folder it runs in. |
+| `services[].command`, `services[].path` | What runs, and the absolute folder it runs in. For an image, what replaces its command, and `""`. |
+| `services[].image` | The Docker image, or `""` for a command of this machine. |
+| `services[].container` | The name of the container while it runs, or `""`. |
+| `services[].data` | The folders of the container that are kept. |
 | `services[].started_at`, `services[].stopped_at` | RFC 3339 dates, or `null`. |
 | `services[].exit_code` | The code of the last run that ended, or `null`. It is 128+n after signal n. |
 | `services[].error` | Why the service failed, or could not be stopped. Empty when the exit code says it all. |
