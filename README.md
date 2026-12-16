@@ -104,10 +104,12 @@ The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns 
 | Symbol | State |
 | --- | --- |
 | `●` | running |
-| `◐` `◑` | starting, stopping |
+| `◌` | waiting for what it needs, whose names are shown |
+| `◔` `◕` | starting, stopping |
+| `△` | failed, and starts again after the delay that is shown |
 | `○` | stopped |
-| `✓` | ended by itself with code 0 |
-| `✗` | failed |
+| `✓` | ended with code 0 |
+| `✗` | failed, with its exit code when it has one |
 
 Quitting leaves the services running, and the next `lazydev` shows them again. When the daemon was stopped with `lazydev daemon stop`, the UI asks before it starts another one. After a crash it starts one by itself and says so.
 

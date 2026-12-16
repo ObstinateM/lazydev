@@ -87,18 +87,26 @@ func newTheme(dark bool, profile colorprofile.Profile) theme {
 	return t
 }
 
-// state returns the symbol of a state and its style. Every state has its own
-// symbol, because colours do not reach everybody.
+// state returns the symbol of a state and its style. The symbols differ, because
+// colours do not reach everybody. Only done and exited share one, and the list
+// adds the word. The usual half circles and round arrows are missing from common
+// fonts such as JetBrains Mono.
 func (t theme) state(state api.State) span {
 	switch state {
 	case api.StateRunning:
 		return span{"●", t.good}
+	case api.StateWaiting:
+		return span{"◌", t.busy}
 	case api.StateStarting:
-		return span{"◐", t.busy}
+		return span{"◔", t.busy}
 	case api.StateStopping:
-		return span{"◑", t.busy}
+		return span{"◕", t.busy}
+	case api.StateRestarting:
+		return span{"△", t.bad}
 	case api.StateFailed:
 		return span{"✗", t.bad}
+	case api.StateDone:
+		return span{"✓", t.good}
 	case api.StateExited:
 		return span{"✓", t.plain}
 	case api.StateStopped:

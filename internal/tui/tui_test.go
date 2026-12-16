@@ -8,6 +8,7 @@ import (
 
 	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/client"
+	"github.com/ObstinateM/lazydev/internal/daemon"
 	"github.com/ObstinateM/lazydev/internal/home"
 	"github.com/ObstinateM/lazydev/internal/testkit"
 	"github.com/ObstinateM/lazydev/internal/tui"
@@ -26,9 +27,9 @@ type shop struct {
 
 const twoServices = "  orders: { command: sleep 1000 }\n  web: { command: sleep 1000 }\n"
 
-func newShop(t *testing.T, services string) *shop {
+func newShop(t *testing.T, services string, change ...func(*daemon.Options)) *shop {
 	t.Helper()
-	c, h := testkit.Daemon(t, "")
+	c, h := testkit.Daemon(t, "", change...)
 	s := &shop{t: t, client: c, home: h, dir: testkit.Dir(t)}
 	s.file = filepath.Join(s.dir, "lazydev.yaml")
 	s.write(services)
@@ -87,6 +88,15 @@ func (s *shop) up(services ...string) {
 	result, err := s.client.Up(s.t.Context(), s.workspace().ID, services...)
 	if err != nil || len(result.Failures) > 0 {
 		s.t.Fatal(err, result.Failures)
+	}
+}
+
+// tryUp starts services that end at once. The daemon may answer before they do
+// or after, so the answer tells nothing.
+func (s *shop) tryUp(services ...string) {
+	s.t.Helper()
+	if _, err := s.client.Up(s.t.Context(), s.workspace().ID, services...); err != nil {
+		s.t.Fatal(err)
 	}
 }
 
@@ -185,7 +195,7 @@ func TestSlowStop(t *testing.T) {
 	screen.ExpectLine("● slow")
 
 	screen.Press("space")
-	screen.ExpectLine("◑ slow", "stopping")
+	screen.ExpectLine("◕ slow", "stopping")
 	screen.ExpectLine("Stopping slow...")
 	screen.Press("space")
 	screen.ExpectLine("Disabled: slow is stopping")
@@ -258,15 +268,18 @@ func TestQuitLeavesTheServicesRunning(t *testing.T) {
 
 func TestInfoTab(t *testing.T) {
 	port := testkit.FreePort(t)
-	shop := newShop(t, fmt.Sprintf("  web: { path: apps/web, command: sleep 1000, port: %d }\n  mailer: { command: exit 3 }\n", port))
+	listen := testkit.Helper(t, "listen", port)
+	shop := newShop(t, fmt.Sprintf("  web: { path: apps/web, command: \"%s\", port: %d }\n  mailer: { command: exit 3 }\n", listen, port))
 	testkit.Write(t, filepath.Join(shop.dir, "apps/web/index.ts"), "")
-	shop.up()
+	shop.up("web")
+	shop.tryUp("mailer")
 	screen := shop.open(200, 35)
 
 	screen.Press("]", "]")
 	web := shop.service("web")
 	screen.ExpectLine("State", "● running")
-	screen.ExpectLine("Command", "sleep 1000")
+	screen.ExpectLine("Type", "service")
+	screen.ExpectLine("Command", "LAZYDEV_TESTKIT_HELPER=listen")
 	screen.ExpectLine("Folder", filepath.Join(shop.dir, "apps/web"))
 	screen.ExpectLine("Port", fmt.Sprint(port))
 	screen.ExpectLine("Process id", fmt.Sprint(*web.PID))

@@ -3,6 +3,8 @@ package tui
 import (
 	"fmt"
 	"strconv"
+	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -54,28 +56,46 @@ func serviceKeys() []binding {
 }
 
 func serviceRow(t theme, service api.Service) row {
-	symbol := t.state(service.State)
-	detail := span{style: symbol.style}
-	switch service.State {
-	case api.StateStopped:
-	case api.StateRunning:
-		if service.Port != nil {
-			detail = span{":" + strconv.Itoa(*service.Port), t.muted}
-		}
-	case api.StateFailed:
-		detail.text = "failed"
-		if service.Error == "" && service.ExitCode != nil {
-			detail.text = fmt.Sprintf("exit %d", *service.ExitCode)
-		}
-	default:
-		detail.text = string(service.State)
-	}
-	r := row{id: service.Name, left: []span{symbol, {" " + service.Name, t.plain}}}
-	if detail.text != "" {
+	r := row{id: service.Name, left: []span{t.state(service.State), {" " + service.Name, t.plain}}}
+	if detail := serviceDetail(t, service); detail.text != "" {
 		r.right = []span{detail}
 	}
 	return r
 }
+
+// serviceDetail is the short form of what the Info tab says.
+func serviceDetail(t theme, service api.Service) span {
+	missing := strings.Join(service.Missing, ", ")
+	style := t.state(service.State).style
+	switch service.State {
+	case api.StateStopped:
+		return span{}
+	case api.StateWaiting:
+		if missing != "" {
+			return span{"needs " + missing, style}
+		}
+	case api.StateRunning:
+		switch {
+		case missing != "":
+			return span{"without " + missing, t.busy}
+		case service.Port != nil:
+			return span{":" + strconv.Itoa(*service.Port), t.muted}
+		}
+		return span{}
+	case api.StateRestarting:
+		if service.RestartAt != nil {
+			return span{"again in " + until(*service.RestartAt), style}
+		}
+	case api.StateFailed:
+		// Without the date, the exit code is the one of an earlier run.
+		if service.ExitCode != nil && service.StoppedAt != nil {
+			return span{fmt.Sprintf("exit %d", *service.ExitCode), style}
+		}
+	}
+	return span{string(service.State), style}
+}
+
+func until(date time.Time) string { return max(0, time.Until(date)).Round(time.Second).String() }
 
 // service returns the service whose row is selected in the current panel.
 func (m *model) service() (api.Service, bool) {

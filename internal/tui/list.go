@@ -14,14 +14,17 @@ type span struct {
 	style lipgloss.Style
 }
 
-// row is one line of a list. Right is never cut, left is when they do not both
-// fit.
+// row is one line of a list. When both sides do not fit, right is cut first,
+// down to leastRight columns, then left.
 type row struct {
 	// id keeps the selection on the same thing while the list changes. A row
 	// without one is a headline and cannot be selected.
 	id          string
 	left, right []span
 }
+
+// leastRight is enough for the short details, such as an exit code.
+const leastRight = 13
 
 // list is the selection and the scrolling of a panel or of a menu. It does not
 // own its rows: they are made again from the state each time.
@@ -102,7 +105,7 @@ func (r row) draw(t theme, width int, style mark) string {
 	if len(r.right) > 0 {
 		right = style.on(t.plain).Render(" ") + right
 	}
-	right = ansi.Truncate(right, width, "")
+	right = ansi.Truncate(right, min(width, max(leastRight, width-lipgloss.Width(left))), "…")
 	left = ansi.Truncate(left, width-lipgloss.Width(right), "…")
 	space := strings.Repeat(" ", width-lipgloss.Width(left)-lipgloss.Width(right))
 	return left + style.on(t.plain).Render(space) + right

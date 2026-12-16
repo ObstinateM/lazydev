@@ -32,14 +32,15 @@ func workspacesPanel() *panel {
 }
 
 func workspaceRow(t theme, ws api.Workspace) row {
-	running := 0
+	// A task that succeeded counts too, or the count could never be full.
+	up := 0
 	for _, service := range ws.Services {
-		if service.State == api.StateRunning {
-			running++
+		if service.State == api.StateRunning || service.State == api.StateDone {
+			up++
 		}
 	}
-	symbol, count := t.state(api.StateStopped), span{fmt.Sprintf("%d/%d", running, len(ws.Services)), t.muted}
-	if running > 0 {
+	symbol, count := t.state(api.StateStopped), span{fmt.Sprintf("%d/%d", up, len(ws.Services)), t.muted}
+	if up > 0 {
 		symbol, count.style = t.state(api.StateRunning), t.plain
 	}
 	if ws.Error != "" {

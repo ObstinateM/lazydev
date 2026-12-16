@@ -90,7 +90,7 @@ func TestLayoutHoldsAtEverySize(t *testing.T) {
 		}
 	}
 	// The end of a long name is cut, not what comes after it.
-	screen.Press("R")
+	shop.tryUp()
 	screen.Press("<")
 	screen.ExpectLine("✗ service-0-", "…", "exit 3")
 	checkFrames(t, screen)
@@ -116,7 +116,7 @@ func TestLongTextScrolls(t *testing.T) {
 	screen.Expect("echo start", "▐")
 	screen.ExpectNo("Last exit code")
 	// From the list, then from the main panel.
-	screen.Press("J", "J", "J", "J")
+	screen.Press("J", "J", "J", "J", "J", "J")
 	screen.Expect("Last exit code")
 	screen.Press("0", "<")
 	screen.Expect("echo start")
