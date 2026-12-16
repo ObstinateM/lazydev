@@ -3,40 +3,21 @@
 package supervisor
 
 import (
+	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/graph"
 	"github.com/ObstinateM/lazydev/internal/output"
 )
 
 // ErrStopping is returned for a start that comes after StopAll.
 var ErrStopping = errors.New("the daemon is stopping")
-
-// Spec is everything needed to run one service.
-type Spec struct {
-	// ID is stable between two daemons, and safe as a file name.
-	ID string
-	// Label is the name shown to a person, such as shop/orders.
-	Label string
-	// Shell is the prefix that the command runs through, or "".
-	Shell   string
-	Command string
-	Dir     string
-	// Inherited comes from the client that asked for the start.
-	Inherited api.Environment
-	// Env comes from the workspace, and wins over Inherited.
-	Env api.Environment
-	// Port is the port that must be free before the start, or 0.
-	Port int
-}
-
-// environment is all that the command receives. The last value of a variable
-// is the one that counts.
-func (s Spec) environment() api.Environment { return slices.Concat(s.Inherited, s.Env) }
 
 // Options configure a Supervisor.
 type Options struct {
@@ -45,7 +26,10 @@ type Options struct {
 	Output  output.Store
 	// StopGrace is how long a service has to end before force is used.
 	StopGrace time.Duration
-	Log       *slog.Logger
+	// RestartDelay is the first delay before an automatic restart. The other
+	// durations of the restarts follow from it.
+	RestartDelay time.Duration
+	Log          *slog.Logger
 	// Changed is called after each change of state, with the id of the service.
 	// It must not block.
 	Changed func(id string)
@@ -56,9 +40,23 @@ type Supervisor struct {
 	options Options
 	records records
 
+	// mu protects the fields below, and the status of each service.
 	mu       sync.Mutex
 	services map[string]*service
 	stopping bool
+	// changed is closed at the next change of a status, then replaced.
+	changed chan struct{}
+}
+
+// service is one service inside the daemon.
+type service struct {
+	// action is held by the request that acts on the service. It is taken
+	// before mu.
+	action sync.Mutex
+	// life is the current start, or the last one. It belongs to action.
+	life *life
+	// status belongs to mu.
+	status Status
 }
 
 // New returns a Supervisor. Call Recover before anything else.
@@ -67,80 +65,208 @@ func New(options Options) *Supervisor {
 		options:  options,
 		records:  records{options.Records},
 		services: map[string]*service{},
+		changed:  make(chan struct{}),
 	}
 }
 
-// Start runs a service, unless it runs already.
-func (s *Supervisor) Start(spec Spec) error {
-	service := s.service(spec.ID)
-	service.action.Lock()
-	defer service.action.Unlock()
-	return s.start(service, spec)
+// Start starts the asked services, and the needed ones which the asked ones
+// depend on. It leaves those that run alone, and does not wait for the others.
+// A needed task that already succeeded does not run again.
+func (s *Supervisor) Start(asked, needed []Spec) error {
+	held, release := s.hold(idsOf(asked, needed))
+	defer release()
+	return s.start(held, asked, needed)
 }
 
-// Stop ends a service and everything it started. It is not an error when the
-// service does not run.
-func (s *Supervisor) Stop(id string) error {
-	service := s.service(id)
-	service.action.Lock()
-	defer service.action.Unlock()
-	return s.stop(service)
-}
-
-// Restart stops a service if needed, then starts it with this spec.
-func (s *Supervisor) Restart(spec Spec) error {
-	service := s.service(spec.ID)
-	service.action.Lock()
-	defer service.action.Unlock()
-	if err := s.stop(service); err != nil {
-		return err
+// Restart stops the asked services, then starts them like Start. What waits
+// for one of them keeps waiting.
+func (s *Supervisor) Restart(asked, needed []Spec) error {
+	held, release := s.hold(idsOf(asked, needed))
+	defer release()
+	ids := idsOf(asked)
+	failed := s.stop(held, ids, func(string) {})
+	err := s.start(held, slices.DeleteFunc(slices.Clone(asked), func(spec Spec) bool { return failed[spec.ID] != nil }), needed)
+	if err != nil {
+		for _, id := range ids {
+			s.stopped(id)
+		}
 	}
-	return s.start(service, spec)
+	return err
 }
 
-// Status returns the state of a service, which is stopped when it is unknown.
-func (s *Supervisor) Status(id string) Status {
-	return s.service(id).current()
+// Stop ends the services with everything they started, each one after those
+// that need it. It is not an error when a service does not run. The result has
+// the services that could not be stopped.
+func (s *Supervisor) Stop(ids []string) map[string]error {
+	held, release := s.hold(ids)
+	defer release()
+	return s.stop(held, ids, s.stopped)
 }
 
 // StopAll ends every service and refuses to start any after that.
 func (s *Supervisor) StopAll() {
 	s.mu.Lock()
 	s.stopping = true
+	ids := slices.Collect(maps.Keys(s.services))
 	s.mu.Unlock()
-
-	var all sync.WaitGroup
-	for id := range s.snapshot() {
-		all.Go(func() {
-			if err := s.Stop(id); err != nil {
-				s.options.Log.Error("cannot stop a service", "service", id, "error", err)
-			}
-		})
+	for id, err := range s.Stop(ids) {
+		s.options.Log.Error("cannot stop a service", "service", id, "error", err)
 	}
-	all.Wait()
 }
 
-func (s *Supervisor) isStopping() bool {
+// Stopping tells whether StopAll was called.
+func (s *Supervisor) Stopping() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.stopping
 }
 
-func (s *Supervisor) service(id string) *service {
+// hold keeps the other requests away from some services. Every request takes
+// them in the same order, so that two of them never wait for each other.
+func (s *Supervisor) hold(ids []string) (held map[string]*service, release func()) {
+	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
+	held = map[string]*service{}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.services[id] == nil {
-		s.services[id] = &service{status: Status{State: api.StateStopped}}
+	for _, id := range ids {
+		if s.services[id] == nil {
+			s.services[id] = &service{status: Status{State: api.StateStopped}}
+		}
+		held[id] = s.services[id]
 	}
-	return s.services[id]
+	s.mu.Unlock()
+	for _, id := range ids {
+		held[id].action.Lock()
+	}
+	return held, func() {
+		for _, service := range held {
+			service.action.Unlock()
+		}
+	}
 }
 
-func (s *Supervisor) snapshot() map[string]*service {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	copied := make(map[string]*service, len(s.services))
-	for id, service := range s.services {
-		copied[id] = service
+func (s *Supervisor) start(held map[string]*service, asked, needed []Spec) error {
+	if s.Stopping() {
+		return ErrStopping
 	}
-	return copied
+	var lives []*life
+	for i, spec := range slices.Concat(asked, needed) {
+		if !s.runs(held[spec.ID]) && (i < len(asked) || !spec.Task || s.Status(spec.ID).State != api.StateDone) {
+			lives = append(lives, newLife(spec))
+		}
+	}
+	// Every state changes before the first start, so that no service takes the
+	// past state of another one for the answer.
+	for _, life := range lives {
+		held[life.spec.ID].life = life
+		s.update(life.spec.ID, func(status *Status) {
+			*status = Status{State: api.StateStarting, Spec: life.spec, ExitCode: status.ExitCode}
+			if len(life.spec.Needs) > 0 {
+				status.State = api.StateWaiting
+			}
+		})
+	}
+	for _, life := range lives {
+		go s.live(life)
+	}
+	return nil
+}
+
+// runs tells whether a start has nothing to do. A service without a process,
+// because it waits for another one or for its automatic restart, is not left
+// alone: it gets the new spec, and starts now if it can.
+func (s *Supervisor) runs(service *service) bool {
+	if service.life == nil {
+		return false
+	}
+	kept := false
+	_ = s.until(context.Background(), func() bool {
+		switch service.status.State {
+		case api.StateStopping: // it ended by itself, and its children follow
+			return false
+		case api.StateStarting, api.StateRunning:
+			kept = true
+		default:
+			// With mu held, so that it cannot start a process in between.
+			service.life.cancel()
+		}
+		return true
+	})
+	if kept {
+		return true
+	}
+	_ = service.life.end()
+	service.life = nil
+	return false
+}
+
+// stop ends the lives of some services among the held ones. done is called for
+// each one that is over.
+func (s *Supervisor) stop(held map[string]*service, ids []string, done func(id string)) map[string]error {
+	needs := map[string][]string{}
+	for _, id := range ids {
+		// The needs that count are those of the start, not of the current file.
+		for _, need := range s.Status(id).Spec.Needs {
+			if slices.Contains(ids, need.ID) {
+				needs[id] = append(needs[id], need.ID)
+			}
+		}
+	}
+	// Two services may have started with different versions of the file, which
+	// together make a cycle. The order has none, so the waits below end.
+	order, _ := graph.Sort(ids, func(id string) []string { return needs[id] })
+	over := map[string]chan struct{}{}
+	for _, id := range order {
+		over[id] = make(chan struct{})
+	}
+
+	var all sync.WaitGroup
+	var mu sync.Mutex
+	failed := map[string]error{}
+	for i, id := range order {
+		all.Go(func() {
+			defer close(over[id])
+			for _, later := range order[i+1:] {
+				if slices.Contains(needs[later], id) {
+					<-over[later]
+				}
+			}
+			service := held[id]
+			if service.life != nil {
+				err := service.life.end()
+				service.life = nil
+				if err != nil {
+					s.update(id, func(status *Status) { status.State, status.Error = api.StateFailed, err.Error() })
+					mu.Lock()
+					defer mu.Unlock()
+					failed[id] = err
+					return
+				}
+			}
+			done(id)
+		})
+	}
+	all.Wait()
+	return failed
+}
+
+// stopped shows a service as stopped. It also forgets a past failure, or the
+// success of a task: once a person asked for a stop, the service is simply
+// stopped. The exit code stays.
+func (s *Supervisor) stopped(id string) {
+	status := s.Status(id)
+	if status.State == api.StateStopped && status.Error == "" {
+		return
+	}
+	s.update(id, func(status *Status) {
+		status.State, status.Ready, status.NotReady, status.Error = api.StateStopped, false, "", ""
+		status.Restarts, status.RestartAt = 0, time.Time{}
+	})
+}
+
+func idsOf(lists ...[]Spec) []string {
+	var ids []string
+	for _, spec := range slices.Concat(lists...) {
+		ids = append(ids, spec.ID)
+	}
+	return ids
 }

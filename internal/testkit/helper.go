@@ -1,11 +1,14 @@
 package testkit
 
 import (
+	"cmp"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -30,6 +33,8 @@ func IsHelper() bool { return os.Getenv(helperVariable) != "" }
 // Helper returns a shell command that runs a helper program:
 //
 //	listen <port>       listens on a port of localhost until it is stopped
+//	http <port> <file>  answers every request with the code written in the file,
+//	                    and 503 without one
 //	stubborn <file>     ignores SIGTERM and writes its process id to the file
 //	escape <file>       starts a stubborn child in a session of its own, then waits
 //	orphan <file>       starts a stubborn child, then exits with code 3
@@ -62,6 +67,15 @@ var helpers = map[string]func(args []string){
 				conn.Close()
 			}
 		}
+	},
+	"http": func(args []string) {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			code, _ := strconv.Atoi(Read(args[1]))
+			w.Header().Set("Location", "http://localhost:1/never-followed")
+			w.WriteHeader(cmp.Or(code, http.StatusServiceUnavailable))
+		})
+		fmt.Fprintln(os.Stderr, http.ListenAndServe("127.0.0.1:"+args[0], handler))
+		os.Exit(1)
 	},
 	"stubborn": func(args []string) {
 		signal.Ignore(syscall.SIGTERM, syscall.SIGHUP, syscall.SIGPIPE)

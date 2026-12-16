@@ -1,0 +1,54 @@
+package supervisor
+
+import (
+	"regexp"
+	"slices"
+	"time"
+
+	"github.com/ObstinateM/lazydev/internal/api"
+)
+
+// Spec is everything needed to run one service.
+type Spec struct {
+	// ID is stable between two daemons, and safe as a file name.
+	ID string
+	// Label is the name shown to a person, such as shop/orders.
+	Label string
+	// Shell is the prefix that the command runs through, or "".
+	Shell   string
+	Command string
+	Dir     string
+	// Inherited comes from the client that asked for the start.
+	Inherited api.Environment
+	// Env comes from the workspace, and wins over Inherited.
+	Env api.Environment
+	// Port is the port that must be free before the start, or 0.
+	Port int
+
+	// Needs has what must be ready before the start, and stops after.
+	Needs []Need
+	// Task is true for a command that ends. It is ready once it succeeded, and
+	// Ready does not apply.
+	Task  bool
+	Ready Ready
+	// RestartOnFailure starts the service again by itself, with this same spec.
+	RestartOnFailure bool
+}
+
+// Need is a service that another one depends on.
+type Need struct{ ID, Name string }
+
+// Ready says how to know that a run is ready. At most one of the checks is
+// set. Without any, the run is ready from its start.
+type Ready struct {
+	Port    int
+	URL     string
+	Log     *regexp.Regexp
+	Command string
+	// Timeout is how long the service has to become ready.
+	Timeout time.Duration
+}
+
+// environment is all that the command receives. The last value of a variable
+// is the one that counts.
+func (s Spec) environment() api.Environment { return slices.Concat(s.Inherited, s.Env) }

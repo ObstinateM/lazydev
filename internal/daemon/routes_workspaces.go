@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/ObstinateM/lazydev/internal/api"
@@ -21,7 +22,8 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 		return s.engine.Workspace(r.PathValue("id"), r.URL.Query()["service"])
 	}))
 
-	for name, action := range map[string]func(id string, request api.ActionRequest) (api.ActionResult, error){
+	type action func(ctx context.Context, id string, request api.ActionRequest) (api.ActionResult, error)
+	for name, act := range map[string]action{
 		"up":      s.engine.Up,
 		"down":    s.engine.Down,
 		"restart": s.engine.Restart,
@@ -31,7 +33,7 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 			if err != nil {
 				return nil, err
 			}
-			return action(r.PathValue("id"), request)
+			return act(r.Context(), r.PathValue("id"), request)
 		}))
 	}
 }

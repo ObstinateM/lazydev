@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"context"
 	"time"
 
 	"github.com/ObstinateM/lazydev/internal/api"
@@ -11,12 +12,90 @@ type Status struct {
 	State api.State
 	// Spec is the one of the current run, or of the last one.
 	Spec Spec
+	// Ready tells whether the services that need this one may start.
+	Ready bool
+	// NotReady says why a service that is starting is not ready yet.
+	NotReady string
+	// Missing has the names of what the service needs and is not ready now.
+	Missing []string
 	// PID is 0 when no process runs.
 	PID       int
 	StartedAt time.Time
 	StoppedAt time.Time
 	// ExitCode belongs to the last run that ended, nil when there is none.
 	ExitCode *int
-	// Error says why the last start or stop failed.
+	// Error says why the last start, run or stop failed.
 	Error string
+	// Restarts counts the automatic restarts since the last start that was
+	// asked for. RestartAt is when the next one comes.
+	Restarts  int
+	RestartAt time.Time
+}
+
+// settled tells whether nothing more is expected from a start.
+func (s Status) settled() bool { return s.Ready || !s.State.Active() }
+
+// Status returns the state of a service, which is stopped when it is unknown.
+func (s *Supervisor) Status(id string) Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	status := s.status(id)
+	if status.State.Active() && status.State != api.StateStopping {
+		for _, need := range status.Spec.Needs {
+			other := s.status(need.ID)
+			// A task has done its part once the service runs.
+			if !other.Ready && (status.State == api.StateWaiting || !other.Spec.Task) {
+				status.Missing = append(status.Missing, need.Name)
+			}
+		}
+	}
+	return status
+}
+
+// Settle waits until each service is ready or over, or until the context ends.
+func (s *Supervisor) Settle(ctx context.Context, ids []string) {
+	_ = s.until(ctx, func() bool {
+		for _, id := range ids {
+			if !s.status(id).settled() {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// status is for callers that hold mu.
+func (s *Supervisor) status(id string) Status {
+	if service := s.services[id]; service != nil {
+		return service.status
+	}
+	return Status{State: api.StateStopped}
+}
+
+// until waits for a condition on the states. It is called with mu held, again
+// after each change.
+func (s *Supervisor) until(ctx context.Context, condition func() bool) error {
+	for {
+		s.mu.Lock()
+		met, changed := condition(), s.changed
+		s.mu.Unlock()
+		if met {
+			return nil
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// update changes the state of a service and tells everybody who waits for it.
+func (s *Supervisor) update(id string, change func(*Status)) {
+	s.mu.Lock()
+	change(&s.services[id].status)
+	close(s.changed)
+	s.changed = make(chan struct{})
+	s.mu.Unlock()
+	s.options.Changed(id)
 }

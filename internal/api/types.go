@@ -38,8 +38,18 @@ type Workspace struct {
 // Service is the live state of one service. While it runs, the command, the
 // path and the port are those it was started with.
 type Service struct {
-	Name      string     `json:"name"`
-	State     State      `json:"state"`
+	Name  string      `json:"name"`
+	Type  ServiceType `json:"type"`
+	State State       `json:"state"`
+	// Ready tells whether the services that need this one may start.
+	Ready bool `json:"ready"`
+	// NotReady says why a service that is starting is not ready yet.
+	NotReady string `json:"not_ready"`
+	// DependsOn has the names written in the file.
+	DependsOn []string `json:"depends_on"`
+	// Missing has the services that this one needs and that are not ready now:
+	// what it waits for while it is waiting, what it lost while it runs.
+	Missing   []string   `json:"missing"`
 	PID       *int       `json:"pid"`
 	Port      *int       `json:"port"`
 	Command   string     `json:"command"`
@@ -49,9 +59,23 @@ type Service struct {
 	// ExitCode belongs to the last run that ended. As in a shell, a process
 	// killed by signal n gives 128+n.
 	ExitCode *int `json:"exit_code"`
-	// Error says why the service could not start or be stopped.
+	// Error says why the service failed, or could not be stopped. It is empty
+	// when the exit code says it all.
 	Error string `json:"error"`
+	// Restarts counts the automatic restarts since a client asked for the
+	// start. RestartAt is when the next one comes.
+	Restarts  int        `json:"restarts"`
+	RestartAt *time.Time `json:"restart_at"`
 }
+
+// ServiceType tells whether a command is meant to keep running.
+type ServiceType string
+
+const (
+	TypeService ServiceType = "service"
+	// TypeTask is a command that ends, such as a migration.
+	TypeTask ServiceType = "task"
+)
 
 // State is what a service is doing. Clients must accept states they do not
 // know, because later versions add some.
@@ -60,20 +84,32 @@ type State string
 const (
 	// StateStopped: it never ran, or it was stopped on request.
 	StateStopped State = "stopped"
-	// StateStarting: the start was asked and the process does not exist yet.
+	// StateWaiting: it starts as soon as what it needs is ready.
+	StateWaiting State = "waiting"
+	// StateStarting: it was started and is not ready yet.
 	StateStarting State = "starting"
-	StateRunning  State = "running"
+	// StateRunning: it runs and is ready. A task is running until it ends.
+	StateRunning State = "running"
+	// StateRestarting: it failed, and starts again after a delay.
+	StateRestarting State = "restarting"
 	// StateStopping: some of its processes are still ending.
 	StateStopping State = "stopping"
-	// StateExited: it ended by itself, with exit code 0.
+	// StateDone: the task succeeded.
+	StateDone State = "done"
+	// StateExited: it ended by itself with exit code 0, and is not a task.
 	StateExited State = "exited"
-	// StateFailed: it ended by itself with another code, or could not start.
+	// StateFailed: it ended by itself with another code, ended before it was
+	// ready, or could not start.
 	StateFailed State = "failed"
 )
 
 // Active tells whether the service has, or is about to have, a process.
 func (s State) Active() bool {
-	return s == StateStarting || s == StateRunning || s == StateStopping
+	switch s {
+	case StateWaiting, StateStarting, StateRunning, StateRestarting, StateStopping:
+		return true
+	}
+	return false
 }
 
 // ActionRequest selects the services that an action is for. Without any, the
@@ -83,14 +119,18 @@ type ActionRequest struct {
 	// Env is the whole environment of the client, for an action that starts
 	// services. Without it, each service keeps the one of its last start.
 	Env Environment `json:"env,omitempty"`
+	// WaitMS limits how long the answer to an action that starts services waits
+	// for them to be ready, or to fail, in milliseconds. The services go on
+	// after it. Without it, the daemon gives them a short moment.
+	WaitMS *int `json:"wait_ms,omitempty"`
 }
 
 // ActionResult is the answer to up, down and restart. The workspace lists the
-// selected services only.
+// selected services, and those that a start needs.
 type ActionResult struct {
 	Workspace Workspace `json:"workspace"`
 	// Failures has one entry per service that did not do what was asked. The
-	// others did.
+	// others did, or are still at it.
 	Failures []Failure `json:"failures"`
 }
 

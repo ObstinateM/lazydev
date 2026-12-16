@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -14,8 +15,12 @@ func (a *app) upCommand() *cobra.Command {
 	return a.action(&cobra.Command{
 		Use:   "up [service...]",
 		Short: "Start services, all of them by default",
-		Long: `Start the named services, or the whole workspace. The services keep running
+		Long: `Start the named services with what they need, or the whole workspace. Each one
+starts once everything in its depends_on is ready. The services keep running
 after this command and the terminal end. Those that run already are left alone.
+
+The command gives the services 2 seconds to be ready or to fail, then shows
+where they are. The start goes on in the background: see "lazydev status".
 
 A service gets the variables of this terminal, then those of the workspace
 file, which win.`,
@@ -27,7 +32,10 @@ func (a *app) downCommand() *cobra.Command {
 		Use:   "down [service...]",
 		Short: "Stop services, all of them by default",
 		Long: `Stop the named services, or the whole workspace, with every process that they
-started. A process that does not end within 10 seconds is killed.`,
+started. Each one stops after those that need it. A process that does not end
+within 10 seconds is killed.
+
+Only the named services stop. Those that need one of them keep running.`,
 	}, (*client.Client).Down)
 }
 
@@ -37,7 +45,7 @@ func (a *app) restartCommand() *cobra.Command {
 		Short: "Stop then start services, all of them by default",
 		Long: `Stop then start the named services, or the whole workspace, with the current
 content of the workspace file and the current variables of this terminal.
-Services that do not run are started.`,
+Services that do not run are started, and so is what the named ones need.`,
 	}, (*client.Client).Restart)
 }
 
@@ -56,6 +64,10 @@ func (a *app) action(command *cobra.Command, act action) *cobra.Command {
 		}
 		if err := printWorkspace(cmd.OutOrStdout(), result.Workspace); err != nil {
 			return err
+		}
+		printNotes(cmd.OutOrStdout(), result.Workspace, false)
+		if slices.ContainsFunc(result.Workspace.Services, func(s api.Service) bool { return s.State.Active() && !s.Ready }) {
+			fmt.Fprintln(cmd.OutOrStdout(), "\nThe start goes on in the background, and \"lazydev status\" follows it.")
 		}
 		for _, failure := range result.Failures {
 			fmt.Fprintf(cmd.ErrOrStderr(), "%s: %s\n", failure.Service, failure.Message)

@@ -22,12 +22,17 @@ import (
 // DefaultStopGrace is how long a service has to end before force is used.
 const DefaultStopGrace = 10 * time.Second
 
+// DefaultRestartDelay is the first delay before an automatic restart.
+const DefaultRestartDelay = time.Second
+
 // Options configure a daemon.
 type Options struct {
 	Home    home.Home
 	Version string
 	// StopGrace replaces DefaultStopGrace when it is set.
 	StopGrace time.Duration
+	// RestartDelay replaces DefaultRestartDelay when it is set.
+	RestartDelay time.Duration
 	// Log receives the events of the daemon. Without it they are dropped.
 	Log *slog.Logger
 }
@@ -49,6 +54,9 @@ func Run(ctx context.Context, options Options) error {
 	if options.StopGrace == 0 {
 		options.StopGrace = DefaultStopGrace
 	}
+	if options.RestartDelay == 0 {
+		options.RestartDelay = DefaultRestartDelay
+	}
 	if options.Log == nil {
 		options.Log = slog.New(slog.DiscardHandler)
 	}
@@ -63,7 +71,9 @@ func Run(ctx context.Context, options Options) error {
 
 	log := options.Log
 	log.Info("daemon started", "pid", os.Getpid(), "version", options.Version, "home", options.Home.Dir)
-	e, err := engine.New(engine.Options{Home: options.Home, StopGrace: options.StopGrace, Log: log})
+	e, err := engine.New(engine.Options{
+		Home: options.Home, StopGrace: options.StopGrace, RestartDelay: options.RestartDelay, Log: log,
+	})
 	if err != nil {
 		return err
 	}

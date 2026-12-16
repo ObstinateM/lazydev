@@ -14,19 +14,25 @@ func (s *Supervisor) portError(port int) error {
 		return fmt.Errorf("port %d is already used, by a process of another user that LazyDev cannot name", port)
 	}
 	owner := ""
-	for _, service := range s.snapshot() {
-		if label := service.labelOf(holder); label != "" {
-			owner = ", which belongs to the service " + label
-		}
+	if label := s.labelOf(holder); label != "" {
+		owner = ", which belongs to the service " + label
 	}
 	return fmt.Errorf("port %d is already used by process %d (%s)%s", port, holder, process.CommandLine(holder), owner)
 }
 
-// labelOf returns the label of the service when the process is one of its own.
-func (s *service) labelOf(pid int) string {
-	status := s.current()
-	if status.PID != 0 && process.SameSession(pid, status.PID) {
-		return status.Spec.Label
+// labelOf returns the label of the service that a process belongs to, or "".
+func (s *Supervisor) labelOf(pid int) string {
+	s.mu.Lock()
+	leaders := map[int]string{}
+	for _, service := range s.services {
+		leaders[service.status.PID] = service.status.Spec.Label
+	}
+	s.mu.Unlock()
+	delete(leaders, 0)
+	for leader, label := range leaders {
+		if process.SameSession(pid, leader) {
+			return label
+		}
 	}
 	return ""
 }
