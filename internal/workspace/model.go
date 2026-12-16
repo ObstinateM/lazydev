@@ -24,7 +24,7 @@ type Service struct {
 	Name string
 	Pos  Pos
 
-	// Dir is the absolute folder that the command runs in.
+	// Dir is the absolute folder that the command runs in, or "" for an image.
 	Dir     string
 	Path    Field[string]
 	Command Field[string]
@@ -32,6 +32,8 @@ type Service struct {
 	Shell Field[string]
 	Port  Field[int]
 	Env   map[string]Field[string]
+	// Container is empty for a service that runs a command of this machine.
+	Container
 
 	// Type is "service", "task" or not set.
 	Type Field[string]

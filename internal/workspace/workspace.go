@@ -23,7 +23,7 @@ var workspaceKeys = []key[Workspace]{
 func (d *decoder) workspace(ws *Workspace, root *yaml.Node) {
 	decodeKeys(d, ws, root, "the workspace", workspaceKeys)
 	for _, service := range ws.Services {
-		if !service.Shell.IsSet() {
+		if !service.Shell.IsSet() && !service.IsImage() {
 			service.Shell = ws.Shell
 		}
 	}
