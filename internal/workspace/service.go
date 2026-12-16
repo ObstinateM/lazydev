@@ -12,6 +12,7 @@ import (
 var serviceKeys = []key[Service]{
 	{"path", func(d *decoder, s *Service, v *yaml.Node) { s.Path = d.text(v, s.what("path")) }},
 	{"command", func(d *decoder, s *Service, v *yaml.Node) { s.Command = d.text(v, s.what("command")) }},
+	{"shell", func(d *decoder, s *Service, v *yaml.Node) { s.Shell = d.shell(v, s.what("shell")) }},
 	{"port", func(d *decoder, s *Service, v *yaml.Node) { s.Port = d.integer(v, s.what("port"), 1, 65535) }},
 	{"env", decodeEnv},
 }

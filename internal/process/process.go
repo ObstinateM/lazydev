@@ -23,8 +23,10 @@ const outputDelay = 500 * time.Millisecond
 type Spec struct {
 	// Command runs through sh -c, in Dir, with exactly Env.
 	Command string
-	Dir     string
-	Env     []string
+	// Shell is a prefix that the whole command runs through, or "".
+	Shell string
+	Dir   string
+	Env   []string
 	// Output receives what the command prints, on both outputs. It is not
 	// closed.
 	Output io.Writer
@@ -75,7 +77,7 @@ func Start(spec Spec, record func(Identity) error) (*Process, error) {
 		return nil, err
 	}
 
-	cmd := exec.Command("/bin/sh", "-c", gate, "sh", spec.Command)
+	cmd := exec.Command("/bin/sh", "-c", gate, "sh", spec.script())
 	cmd.Dir = spec.Dir
 	cmd.Env = append(spec.Env[:len(spec.Env):len(spec.Env)], "PWD="+spec.Dir, markVariable+"="+spec.Mark)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, outputWriter, outputWriter

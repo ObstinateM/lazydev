@@ -11,6 +11,8 @@ type Workspace struct {
 	Name string
 	// File is the absolute path of the file, with symbolic links resolved.
 	File string
+	// Shell is a prefix for the commands of the services, or "".
+	Shell Field[string]
 	// Services are in the order of the file.
 	Services []*Service
 }
@@ -26,8 +28,10 @@ type Service struct {
 	Dir     string
 	Path    Field[string]
 	Command Field[string]
-	Port    Field[int]
-	Env     map[string]Field[string]
+	// Shell is the one of the workspace when the service does not set its own.
+	Shell Field[string]
+	Port  Field[int]
+	Env   map[string]Field[string]
 }
 
 // Field is a value read from a file, with its position.

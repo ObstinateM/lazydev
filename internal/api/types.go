@@ -80,6 +80,9 @@ func (s State) Active() bool {
 // action is for the whole workspace.
 type ActionRequest struct {
 	Services []string `json:"services,omitempty"`
+	// Env is the whole environment of the client, for an action that starts
+	// services. Without it, each service keeps the one of its last start.
+	Env Environment `json:"env,omitempty"`
 }
 
 // ActionResult is the answer to up, down and restart. The workspace lists the

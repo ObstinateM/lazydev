@@ -54,6 +54,8 @@ type terminal struct {
 	// user stands in for the home folder of the user.
 	user string
 	dir  string
+	// env has the variables set in this terminal, as name=value.
+	env []string
 }
 
 func newTerminal(t *testing.T, yaml string) *terminal {
@@ -77,6 +79,7 @@ func (term *terminal) command(args ...string) *exec.Cmd {
 	cmd := exec.Command(binary, args...)
 	cmd.Dir = term.dir
 	cmd.Env = append(os.Environ(), "LAZYDEV_HOME="+term.home, "HOME="+term.user)
+	cmd.Env = append(cmd.Env, term.env...)
 	return cmd
 }
 
