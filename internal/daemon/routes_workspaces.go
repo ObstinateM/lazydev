@@ -22,6 +22,17 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 		return s.engine.Workspace(r.PathValue("id"), r.URL.Query()["service"])
 	}))
 
+	mux.HandleFunc("GET /v1/workspaces/{id}/services/{service}/config", s.answer(func(r *http.Request) (any, error) {
+		return s.engine.Config(r.PathValue("id"), r.PathValue("service"))
+	}))
+	mux.HandleFunc("POST /v1/workspaces/{id}/mode", s.answer(func(r *http.Request) (any, error) {
+		request, err := read[api.ModeRequest](r)
+		if err != nil {
+			return nil, err
+		}
+		return s.engine.SetMode(r.PathValue("id"), request)
+	}))
+
 	type action func(ctx context.Context, id string, request api.ActionRequest) (api.ActionResult, error)
 	for name, act := range map[string]action{
 		"up":      s.engine.Up,

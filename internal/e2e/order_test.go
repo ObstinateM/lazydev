@@ -42,18 +42,18 @@ func TestStartInOrder(t *testing.T) {
 `, "until [ -e go ]; do sleep 0.02; done; "+testkit.Helper(t, "listen", port), port))
 
 	// The database is not ready, so the command must give the terminal back.
-	expect(t, term.must("up"), "web waiting for db, migrate", "migrate waiting for db", "db starting",
+	expect(t, term.must("up"), "web local waiting for db, migrate", "migrate local waiting for db", "db local starting",
 		fmt.Sprintf("db: not ready yet, port %d does not answer", port), "goes on in the background")
 	testkit.Write(t, filepath.Join(term.dir, "go"), "")
 	term.waitFor("web", api.StateRunning)
-	expect(t, term.must("status"), "web running", "migrate done", "db running")
+	expect(t, term.must("status"), "web local running", "migrate local done", "db local running")
 
 	term.must("down", "db")
-	expect(t, term.must("status"), "web running without db", "migrate done", "db stopped")
+	expect(t, term.must("status"), "web local running without db", "migrate local done", "db local stopped")
 	if out := term.must("up", "web"); strings.Contains(out, "background") {
 		t.Errorf("nothing is left to wait for:\n%s", out)
 	}
-	expect(t, term.must("status"), "web running", "db running")
+	expect(t, term.must("status"), "web local running", "db local running")
 }
 
 func TestFailedDependency(t *testing.T) {
@@ -67,13 +67,13 @@ func TestFailedDependency(t *testing.T) {
 	if code != 1 {
 		t.Errorf("code = %d", code)
 	}
-	expect(t, stdout, "web failed", "db failed")
+	expect(t, stdout, "web local failed", "db local failed")
 	expect(t, stderr, "web: not started, because db failed", "db: ended with exit code 3 before it was ready")
 	expect(t, term.must("status"), "web: not started, because db failed", "db: ended with exit code 3 before it was ready")
 
 	term.run("up", "loop")
 	term.waitFor("loop", api.StateRestarting)
-	expect(t, term.must("status", "loop"), "loop restarting", "loop: ended with exit code 4, restart ")
+	expect(t, term.must("status", "loop"), "loop local restarting", "loop: ended with exit code 4, restart ")
 }
 
 func TestCycleInTheFile(t *testing.T) {

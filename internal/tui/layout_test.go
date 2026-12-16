@@ -66,9 +66,12 @@ func TestLayoutHoldsAtEverySize(t *testing.T) {
 		fmt.Fprintf(&services, "  service-%d-with-a-name-that-is-far-too-long-for-the-panel: { command: exit 3 }\n", i)
 	}
 	fmt.Fprintf(&services, "  wide: { command: \"echo %s\" }\n", strings.Repeat("日本語のサービス🚀é", 20))
+	mode := strings.Repeat("integration-", 10)
+	fmt.Fprintf(&services, "  last-one-and-far: { command: exit 3, mode: %[1]s, remotes: { %[1]s: https://a.b } }\n", mode)
 	shop := newShop(t, services.String())
 	screen := shop.open(80, 24)
-	screen.Press("]", "]")
+	screen.Press("]", "]", ">")
+	screen.ExpectLine("◇ last-one… integration-…")
 
 	for _, size := range [][2]int{{80, 24}, {120, 35}, {200, 50}, {50, 12}, {81, 25}, {80, 24}} {
 		screen.Resize(size[0], size[1])

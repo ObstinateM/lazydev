@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/choices"
 	"github.com/ObstinateM/lazydev/internal/home"
 	"github.com/ObstinateM/lazydev/internal/output"
 	"github.com/ObstinateM/lazydev/internal/supervisor"
@@ -33,6 +34,8 @@ type Engine struct {
 	supervisor *supervisor.Supervisor
 	output     *output.Store
 	changes    *changes
+	choices    choices.Store
+	log        *slog.Logger
 
 	mu     sync.Mutex
 	opened map[string]*opened
@@ -45,6 +48,11 @@ type opened struct {
 	// removed has the services that left the file while they ran. They are shown
 	// until they end, so that they can still be stopped.
 	removed []*workspace.Service
+	// choices are those of the user, for the definition above or an earlier one.
+	choices choices.Workspace
+	// starting is held while services start or change their mode, so that a start
+	// never uses the modes of a moment ago.
+	starting sync.Mutex
 	// problem is why the current content of the file was refused, or nil.
 	problem error
 }
@@ -60,7 +68,13 @@ func New(options Options) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{opened: map[string]*opened{}, output: printed, changes: newChanges()}
+	e := &Engine{
+		opened:  map[string]*opened{},
+		output:  printed,
+		changes: newChanges(),
+		choices: choices.Store{Dir: options.Home.Choices()},
+		log:     options.Log,
+	}
 	e.supervisor = supervisor.New(supervisor.Options{
 		Records:      options.Home.Runs(),
 		Output:       printed,
@@ -104,7 +118,7 @@ func (e *Engine) Open(request api.OpenRequest) (api.Workspace, error) {
 	known := e.opened[id]
 	switch {
 	case problem == nil && known == nil:
-		e.opened[id] = &opened{definition: definition}
+		e.opened[id] = &opened{definition: definition, choices: e.recall(id)}
 	case problem == nil:
 		known.replace(definition)
 	case known == nil:
@@ -154,9 +168,22 @@ func (e *Engine) Workspace(id string, names []string) (api.Workspace, error) {
 
 // selection is a workspace and the services that a request is about.
 type selection struct {
-	definition *workspace.Workspace
-	services   []*workspace.Service
-	problem    error
+	plan     plan
+	services []*workspace.Service
+	problem  error
+}
+
+// hold keeps the other starts and changes of mode of a workspace away, until
+// release is called.
+func (e *Engine) hold(id string) (release func()) {
+	e.mu.Lock()
+	o := e.opened[id]
+	e.mu.Unlock()
+	if o == nil {
+		return func() {}
+	}
+	o.starting.Lock()
+	return o.starting.Unlock
 }
 
 // selection finds the services by name. The removed ones are only offered to
@@ -177,7 +204,7 @@ func (e *Engine) selection(id string, names []string, withRemoved bool) (selecti
 		}
 	}
 	chosen, err := choose(o.definition.Name, all, names)
-	return selection{o.definition, chosen, o.problem}, err
+	return selection{plan{o.definition, o.choices}, chosen, o.problem}, err
 }
 
 // choose keeps the order of the file, and refuses the request as a whole when

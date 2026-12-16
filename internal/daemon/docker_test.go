@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -382,4 +383,36 @@ func TestContainerLostWhileItRuns(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 	up(t, c, ws, "db=running")
+}
+
+// Docker Desktop releases the port of a container a moment after its removal,
+// when it is busy. The next start must not take that for another program.
+func TestRestartWhileDockerStillHoldsThePort(t *testing.T) {
+	removed := filepath.Join(testkit.Dir(t), "removed")
+	t.Setenv("PATH", testkit.FakeDocker(t, fmt.Sprintf(`'%s' "$@"; code=$?; [ "$1" != rm ] || touch '%s'; exit $code`, testkit.RealDocker(t), removed)))
+	c, _ := testkit.Daemon(t, testkit.Docker(t))
+	port := testkit.FreePort(t)
+	ws := open(t, c, "services:\n  db: "+image(idle, fmt.Sprintf(`, port: %d, ready: { command: "true" }`, port))+"\n")
+	up(t, c, ws, "db=running")
+
+	// The container is on the other loopback address.
+	held, err := net.Listen("tcp6", fmt.Sprintf("[::1]:%d", port))
+	if err != nil {
+		t.Skip(err)
+	}
+	defer held.Close()
+	go func() {
+		for t.Context().Err() == nil {
+			if _, err := os.Stat(removed); err == nil {
+				time.Sleep(300 * time.Millisecond)
+				held.Close()
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+	if result, err := c.Restart(t.Context(), ws.ID); err != nil || len(result.Failures) != 0 {
+		t.Fatalf("%+v, %v", result.Failures, err)
+	}
+	waitStates(t, c, ws, "db=running")
 }

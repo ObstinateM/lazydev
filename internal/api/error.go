@@ -31,6 +31,7 @@ const (
 	CodeBadRequest        ErrorCode = "bad_request"
 	CodeWorkspaceNotFound ErrorCode = "workspace_not_found"
 	CodeServiceNotFound   ErrorCode = "service_not_found"
+	CodeModeNotFound      ErrorCode = "mode_not_found"
 	CodeInvalidWorkspace  ErrorCode = "invalid_workspace"
 	CodeStopping          ErrorCode = "daemon_stopping"
 	CodeInternal          ErrorCode = "internal"

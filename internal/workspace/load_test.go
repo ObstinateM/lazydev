@@ -66,7 +66,7 @@ services:
 		t.Errorf("unexpected command or port: %+v %+v", orders, web)
 	}
 	for name, want := range map[string]string{"LOG_LEVEL": "info", "RETRIES": "3", "DEBUG": "true"} {
-		if got := orders.Env[name].Value; got != want {
+		if got := orders.Env[name].Value.String(); got != want {
 			t.Errorf("env %s = %q, want %q", name, got, want)
 		}
 	}

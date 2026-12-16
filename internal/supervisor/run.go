@@ -242,7 +242,7 @@ func (s *Supervisor) launch(_ context.Context, spec Spec) (*launched, error) {
 	}
 	printed := s.options.Output.Open(spec.ID, "")
 	// ready.command runs like the service: same folder, variables and shell.
-	run := process.Spec{Shell: spec.Shell, Dir: spec.Dir, Env: spec.environment(), StopGrace: s.options.StopGrace}
+	run := process.Spec{Shell: spec.Shell, Dir: spec.Dir, Env: spec.environment(), Kept: spec.Env, StopGrace: s.options.StopGrace}
 	probe := run
 	run.Command, probe.Command = spec.Command, spec.Ready.Command
 	check := s.check(spec, probe)

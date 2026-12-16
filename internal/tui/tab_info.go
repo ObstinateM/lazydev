@@ -31,6 +31,18 @@ func serviceInfo(t theme, service api.Service, width int) []string {
 	if service.Error != "" {
 		add("Error", span{service.Error, t.bad})
 	}
+	if service.Skipped != "" {
+		add("Skipped", span{service.Skipped, t.busy})
+	}
+	if len(service.Outdated) > 0 {
+		add("Outdated", span{strings.Join(service.Outdated, ", ") + " changed since its start, r restarts it", t.busy})
+	}
+	mode := t.mode(service)
+	if service.Mode != service.DefaultMode {
+		mode.text += ", and " + service.DefaultMode + " in the file"
+	}
+	add("Mode", mode)
+	add("Address", t.optional(service.URL))
 	ready := span{"no", t.plain}
 	if service.Ready {
 		ready.text = "yes"

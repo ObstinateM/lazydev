@@ -23,8 +23,11 @@ type Spec struct {
 	Image *Image
 	// Inherited comes from the client that asked for the start.
 	Inherited api.Environment
-	// Env comes from the workspace, and wins over Inherited.
+	// Env comes from the workspace. It wins over Inherited, and over what Shell
+	// sets.
 	Env api.Environment
+	// Problem says why the service cannot start, or "". Nothing is tried then.
+	Problem string
 	// Port is the port that must be free before the start, or 0.
 	Port int
 

@@ -1,7 +1,10 @@
 package testkit
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +19,24 @@ const StopGrace = 300 * time.Millisecond
 // RestartDelay is the first delay of the automatic restarts in a test.
 const RestartDelay = 10 * time.Millisecond
 
+// logBuffer keeps what a daemon says, for a test that fails.
+type logBuffer struct {
+	mu      sync.Mutex
+	content bytes.Buffer
+}
+
+func (b *logBuffer) Write(line []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.content.Write(line)
+}
+
+func (b *logBuffer) text() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.content.String()
+}
+
 // Daemon runs a daemon inside the test and stops it at the end. With an empty
 // folder, the daemon gets a new home. change may adapt its options.
 func Daemon(t testing.TB, dir string, change ...func(*daemon.Options)) (*client.Client, home.Home) {
@@ -24,7 +45,11 @@ func Daemon(t testing.TB, dir string, change ...func(*daemon.Options)) (*client.
 		dir = Home(t)
 	}
 	h := home.Home{Dir: dir}
-	options := daemon.Options{Home: h, Version: "test", StopGrace: StopGrace, RestartDelay: RestartDelay}
+	var log logBuffer
+	options := daemon.Options{
+		Home: h, Version: "test", StopGrace: StopGrace, RestartDelay: RestartDelay,
+		Log: slog.New(slog.NewTextHandler(&log, nil)),
+	}
 	for _, change := range change {
 		change(&options)
 	}
@@ -38,6 +63,9 @@ func Daemon(t testing.TB, dir string, change ...func(*daemon.Options)) (*client.
 		cancel()
 		if err := <-ended; err != nil {
 			t.Errorf("the daemon ended with: %v", err)
+		}
+		if t.Failed() {
+			t.Logf("log of the daemon:\n%s", log.text())
 		}
 	})
 

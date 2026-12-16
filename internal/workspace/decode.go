@@ -12,8 +12,12 @@ import (
 // decoder walks the nodes of one file and collects the problems it meets, so
 // that a person sees all of them at once.
 type decoder struct {
-	file     string
+	file string
+	// source is the content of the file.
+	source   []byte
 	problems Problems
+	// uses has the references of every text.
+	uses []use
 }
 
 // key describes one key of a map: its name and how to read its value into T.
@@ -139,6 +143,15 @@ func (d *decoder) literal(node *yaml.Node, what string) Field[string] {
 		return Field[string]{Value: node.Value, Pos: d.pos(node)}
 	}
 	return Field[string]{}
+}
+
+func (d *decoder) boolean(node *yaml.Node, what string) Field[bool] {
+	var value bool
+	if node.Kind != yaml.ScalarNode || node.ShortTag() != "!!bool" || node.Decode(&value) != nil {
+		d.fail(node, "%s must be true or false, not %s", what, kindOf(node))
+		return Field[bool]{}
+	}
+	return Field[bool]{Value: value, Pos: d.pos(node)}
 }
 
 func (d *decoder) integer(node *yaml.Node, what string, lowest, highest int) Field[int] {

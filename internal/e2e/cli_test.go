@@ -82,19 +82,22 @@ func TestStatusJSONFields(t *testing.T) {
 		}
 		return ws["services"].([]any)[1].(map[string]any)["state"] == "failed"
 	})
-	if got, want := slices.Sorted(maps.Keys(ws)), []string{"error", "file", "id", "name", "services"}; !slices.Equal(got, want) {
+	if got, want := slices.Sorted(maps.Keys(ws)), []string{"error", "file", "id", "name", "services", "warnings"}; !slices.Equal(got, want) {
 		t.Errorf("workspace fields = %v, want %v", got, want)
 	}
 	orders, web := ws["services"].([]any)[0].(map[string]any), ws["services"].([]any)[1].(map[string]any)
-	want := []string{"command", "container", "data", "depends_on", "error", "exit_code", "image", "missing", "name", "not_ready", "path", "pid", "port",
-		"ready", "restart_at", "restarts", "started_at", "state", "stopped_at", "type"}
+	want := []string{"command", "container", "data", "default_mode", "depends_on", "error", "exit_code", "image", "missing", "mode", "modes",
+		"name", "not_ready", "outdated", "path", "pid", "port", "ready", "restart_at", "restarts", "skipped", "started_at", "state",
+		"stopped_at", "type", "url"}
 	for _, service := range []map[string]any{orders, web} {
 		if got := slices.Sorted(maps.Keys(service)); !slices.Equal(got, want) {
 			t.Errorf("service fields = %v, want %v", got, want)
 		}
 	}
 	if orders["state"] != "running" || orders["port"] != nil || orders["exit_code"] != nil || orders["pid"] == nil ||
-		orders["ready"] != true || orders["type"] != "service" || len(orders["depends_on"].([]any)) != 0 {
+		orders["ready"] != true || orders["type"] != "service" || len(orders["depends_on"].([]any)) != 0 ||
+		orders["mode"] != "local" || orders["url"] != "" || len(orders["outdated"].([]any)) != 0 ||
+		fmt.Sprint(orders["modes"]) != "[map[name:local url:] map[name:off url:]]" {
 		t.Errorf("unexpected running service: %v", orders)
 	}
 	if web["exit_code"] != 2.0 || web["pid"] != nil || web["stopped_at"] == nil || web["ready"] != false ||

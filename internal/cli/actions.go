@@ -73,6 +73,8 @@ func printResult(cmd *cobra.Command, result api.ActionResult) error {
 		return err
 	}
 	printNotes(cmd.OutOrStdout(), result.Workspace, false)
+	printSkipped(cmd.OutOrStdout(), result.Workspace, result.Failures)
+	printAdvice(cmd.OutOrStdout(), result.Workspace)
 	if slices.ContainsFunc(result.Workspace.Services, func(s api.Service) bool { return s.State.Active() && !s.Ready }) {
 		fmt.Fprintln(cmd.OutOrStdout(), "\nThe start goes on in the background, and \"lazydev status\" follows it.")
 	}

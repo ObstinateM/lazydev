@@ -51,13 +51,11 @@ func TestTabsGoRound(t *testing.T) {
 	screen := newShop(t, twoServices).open(120, 35)
 	screen.Expect("No logs yet") // once the daemon answered
 	for _, step := range []struct{ key, want string }{
-		{"]", "No configuration to show yet"}, {"]", "Process id"}, {"]", "No logs yet"},
-		{"[", "Process id"}, {"[", "No configuration to show yet"},
+		{"]", "No variables"}, {"]", "Process id"}, {"]", "No logs yet"},
+		{"[", "Process id"}, {"[", "No variables"},
 	} {
 		screen.Press(step.key)
-		if !strings.Contains(screen.Text(), step.want) {
-			t.Fatalf("%s does not show %q\n%s", step.key, step.want, screen.Text())
-		}
+		screen.Expect(step.want)
 	}
 	// A workspace has its own tab.
 	screen.Press("1")

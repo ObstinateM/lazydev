@@ -28,6 +28,8 @@ type model struct {
 	link link
 	// workspaces are those the daemon has open, by name.
 	workspaces []api.Workspace
+	// revision counts what the daemon said about them.
+	revision int
 	// problem takes the main panel when there is one, see trouble.
 	problem page
 	// openError is why the workspace of this UI could not be opened.

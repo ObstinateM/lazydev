@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/ObstinateM/lazydev/internal/api"
 )
 
 func (a *app) dbCommand() *cobra.Command {
@@ -30,7 +32,10 @@ the data survives "lazydev down", a crash, a reboot and a change of image.
 
 A database that runs is stopped first and started again after, with the tasks
 that need it, such as migrations. One that does not run stays stopped, and these
-tasks run again at its next start. The other services keep running.`,
+tasks run again at its next start. The other services keep running.
+
+A database that is remote or off is refused, because LazyDev only reaches the
+data of this machine.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, ws, err := a.open(cmd.Context())
@@ -44,8 +49,16 @@ tasks run again at its next start. The other services keep running.`,
 				if err != nil {
 					return err
 				}
+				service := ws.Services[0]
+				switch service.Mode {
+				case api.ModeLocal:
+				case api.ModeOff:
+					return fmt.Errorf("%s is off, and LazyDev only empties a database that runs on this machine", name)
+				default:
+					return fmt.Errorf("%s is remote (%s), and LazyDev only empties a database that runs on this machine", name, service.Mode)
+				}
 				what := ""
-				if data := ws.Services[0].Data; len(data) > 0 {
+				if data := service.Data; len(data) > 0 {
 					what = " (" + strings.Join(data, ", ") + ")"
 				}
 				return fmt.Errorf("This destroys all the data of %s in %s%s, for good. Nothing was done: add --yes to do it.",

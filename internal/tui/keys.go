@@ -198,5 +198,5 @@ func (m *model) drawHints(width int) string {
 	return row{
 		left:  []span{status, {text, m.theme.hint}},
 		right: []span{{version, m.theme.plain}},
-	}.draw(m.theme, width, mark{})
+	}.draw(m.theme, width, 0, mark{})
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -251,5 +252,53 @@ func TestEnvironmentStaysInTheMemoryOfTheDaemon(t *testing.T) {
 		if strings.Contains(content, secret) {
 			t.Errorf("the secret is in %s:\n%s", place, content)
 		}
+	}
+}
+
+// A version manager reads its own file, which may set the same variables as
+// the workspace.
+func TestWorkspaceVariablesWinOverThoseOfTheShell(t *testing.T) {
+	t.Parallel()
+	const value = "it's \"$HOME\" `x` \\ %s;\n two  lines"
+	// A shell may end when it is asked to write PPID, or a name that is not for it.
+	env := fmt.Sprintf("{ BILLING_URL: %q, EMPTY: \"\", PATH: /from/the/workspace:/usr/bin:/bin, PPID: 77, not-a-name: 1 }", value)
+	term := newTerminal(t, `shell: manager exec --
+services:
+  orders:
+    command: A=1 tool && printf '%s|%s|%s' "$BILLING_URL" "${EMPTY-unset}" "$ONLY_MANAGER" > seen.tmp && env > all && mv seen.tmp seen; sleep 1000
+    env: `+env+`
+    ready: { command: '[ -e seen ] && printf %s "$BILLING_URL" > checked' }
+  plain: { command: 'printf %s "$BILLING_URL" > plain; sleep 1000', shell: "", env: `+env+` }
+  without: { command: 'printf %s "$BILLING_URL" > without; sleep 1000' }
+  cleaned: { command: 'printf %s "${LEVEL-unset}" > cleaned; sleep 1000', shell: env -u LAZYDEV_KEEP_0 -u LEVEL, env: { LEVEL: info } }
+`)
+	tools := testkit.Dir(t)
+	program(t, filepath.Join(tools, "own/tool"), "exit 0")
+	program(t, filepath.Join(tools, "manager"), `printf '%s\n' "$@" >> `+tools+`/arguments
+shift 2
+export BILLING_URL=from-the-manager EMPTY=from-the-manager ONLY_MANAGER=kept PATH="`+tools+`/own:$PATH"
+exec "$@"`)
+
+	term.env = []string{pathWith(tools)}
+	// The prefix is looked for in the PATH of the workspace too.
+	testkit.Write(t, filepath.Join(term.dir, "lazydev.yaml"),
+		strings.ReplaceAll(testkit.Read(filepath.Join(term.dir, "lazydev.yaml")), "/from/the/workspace", tools))
+	term.must("up")
+	term.expectFile("seen", value+"||kept")
+	term.expectFile("checked", value)
+	term.expectFile("plain", value)
+	term.expectFile("without", "from-the-manager")
+	term.expectFile("cleaned", "unset")
+
+	if all := testkit.Read(filepath.Join(term.dir, "all")); strings.Contains(all, "LAZYDEV_KEEP") {
+		t.Errorf("the service sees how its variables came:\n%s", all)
+	}
+	arguments := testkit.Read(filepath.Join(tools, "arguments"))
+	if !strings.Contains(arguments, "BILLING_URL") || strings.Contains(arguments, "lines") {
+		t.Errorf("the arguments of the prefix must have the names and no value:\n%s", arguments)
+	}
+	processes, err := exec.Command("ps", "-axww", "-o", "command=").Output()
+	if err != nil || !strings.Contains(string(processes), "BILLING_URL") || strings.Contains(string(processes), "two  lines") {
+		t.Errorf("ps must show no value: %v", err)
 	}
 }

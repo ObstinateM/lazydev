@@ -3,6 +3,8 @@
 // right line.
 package workspace
 
+import "github.com/ObstinateM/lazydev/internal/expand"
+
 // Workspace is the content of one workspace file.
 type Workspace struct {
 	// ID depends only on the path of the file, so it survives a change of
@@ -31,12 +33,20 @@ type Service struct {
 	// Shell is the one of the workspace when the service does not set its own.
 	Shell Field[string]
 	Port  Field[int]
-	Env   map[string]Field[string]
+	// Env has the variables, whose values may refer to other services.
+	Env map[string]Field[expand.Text]
 	// Container is empty for a service that runs a command of this machine.
 	Container
 
+	// Mode is the default mode, or not set.
+	Mode Field[string]
+	// Remotes are in the order of the file.
+	Remotes []Remote
+
 	// Type is "service", "task" or not set.
 	Type Field[string]
+	// AllowRemote lets a task run when it uses something remote.
+	AllowRemote Field[bool]
 	// DependsOn has the names of services of the same workspace.
 	DependsOn []Field[string]
 	Ready     Ready

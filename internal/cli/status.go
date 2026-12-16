@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -26,9 +27,18 @@ or "" means that there is no value.
 
   id, name, file    the workspace
   error             why the edited file is invalid; the last valid one is shown
+  warnings          texts about what may surprise
   services          a list, in the order of the file:
     name
     type            service, or task for a command that ends
+    mode            local, off, or the name of a remote
+    default_mode    the one of the file
+    modes           those it can have, a list of name and url
+    url             where the others reach it in this mode
+    outdated        what it received and that changed since: variables by name,
+                    or command, path, port, shell, image, container_port,
+                    data and mode
+    skipped         why a task does not run in the current modes
     state           stopped
                     waiting     for what it needs, see missing
                     starting    started and not ready yet, see not_ready
@@ -38,6 +48,9 @@ or "" means that there is no value.
                     done        the task succeeded
                     exited      ended by itself with code 0
                     failed      see error and exit_code
+                    remote      not on this machine, see url
+                    off         nothing runs
+                    skipped     the task would use something remote, see skipped
     ready           true when the services that need it may start
     not_ready       why it is not ready yet
     depends_on      names, as in the file
@@ -69,13 +82,13 @@ or "" means that there is no value.
 				encoder.SetEscapeHTML(false)
 				return encoder.Encode(ws)
 			}
-			if ws.Error != "" {
-				fmt.Fprintf(cmd.ErrOrStderr(), "The file is invalid, this is its last valid version:\n%s\n\n", ws.Error)
-			}
+			printInvalid(cmd.ErrOrStderr(), ws)
 			if err := printWorkspace(cmd.OutOrStdout(), ws); err != nil {
 				return err
 			}
 			printNotes(cmd.OutOrStdout(), ws, true)
+			printSkipped(cmd.OutOrStdout(), ws, nil)
+			printAdvice(cmd.OutOrStdout(), ws)
 			return nil
 		},
 	}
@@ -83,13 +96,21 @@ or "" means that there is no value.
 	return command
 }
 
+func printInvalid(w io.Writer, ws api.Workspace) {
+	if ws.Error != "" {
+		fmt.Fprintf(w, "The file is invalid, this is its last valid version:\n%s\n\n", ws.Error)
+	}
+}
+
+func printTitle(w io.Writer, ws api.Workspace) { fmt.Fprintf(w, "%s  %s\n\n", ws.Name, ws.File) }
+
 func printWorkspace(w io.Writer, ws api.Workspace) error {
-	fmt.Fprintf(w, "%s  %s\n\n", ws.Name, ws.File)
+	printTitle(w, ws)
 	table := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
-	fmt.Fprintln(table, "SERVICE\tSTATE\tPORT\tPID\tUPTIME")
+	fmt.Fprintln(table, "SERVICE\tMODE\tSTATE\tPORT\tPID\tUPTIME")
 	for _, service := range ws.Services {
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\n",
-			service.Name, describe(service), number(service.Port), number(service.PID), uptime(service))
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\n",
+			service.Name, service.Mode, describe(service), number(service.Port), number(service.PID), uptime(service))
 	}
 	return table.Flush()
 }
@@ -97,6 +118,14 @@ func printWorkspace(w io.Writer, ws api.Workspace) error {
 // describe adds to the state what fits in the table. The longer reasons are
 // notes.
 func describe(service api.Service) string {
+	state := situation(service)
+	if len(service.Outdated) > 0 {
+		state += ", outdated"
+	}
+	return state
+}
+
+func situation(service api.Service) string {
 	missing := strings.Join(service.Missing, ", ")
 	switch {
 	case service.State == api.StateWaiting && missing != "":
@@ -128,6 +157,45 @@ func printNotes(w io.Writer, ws api.Workspace, failures bool) {
 			fmt.Fprintf(w, "%s%s: %s\n", before, service.Name, note)
 			before = ""
 		}
+	}
+}
+
+// printAdvice says under the table what the user may want to change.
+func printAdvice(w io.Writer, ws api.Workspace) {
+	printOutdated(w, ws)
+	printWarnings(w, ws)
+}
+
+// printSkipped says why tasks do not run, except for those whose refusal is
+// told as a failure.
+func printSkipped(w io.Writer, ws api.Workspace, failures []api.Failure) {
+	before := "\n"
+	for _, service := range ws.Services {
+		told := slices.ContainsFunc(failures, func(f api.Failure) bool { return f.Service == service.Name })
+		if service.Skipped != "" && !told {
+			fmt.Fprintf(w, "%s%s: skipped, because %s\n", before, service.Name, service.Skipped)
+			before = ""
+		}
+	}
+}
+
+// printOutdated names what each service must restart for.
+func printOutdated(w io.Writer, ws api.Workspace) {
+	before := "\n"
+	for _, service := range ws.Services {
+		if len(service.Outdated) > 0 {
+			fmt.Fprintf(w, "%s%s: started before a change of %s. To apply it: lazydev restart %[2]s\n",
+				before, service.Name, strings.Join(service.Outdated, ", "))
+			before = ""
+		}
+	}
+}
+
+func printWarnings(w io.Writer, ws api.Workspace) {
+	before := "\n"
+	for _, warning := range ws.Warnings {
+		fmt.Fprintf(w, "%swarning: %s\n", before, warning)
+		before = ""
 	}
 }
 

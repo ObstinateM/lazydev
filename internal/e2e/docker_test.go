@@ -53,7 +53,7 @@ services:
 	// Ready means that the first query works, also during the first start, when
 	// the image runs a temporary server first.
 	term.sql("create table orders (what text); insert into orders values ('book')")
-	if out := term.must("status"); !strings.Contains(out, "orders-db   running") || strings.Contains(out, "0001") {
+	if out := term.must("status"); !strings.Contains(out, "orders-db   local   running") || strings.Contains(out, "0001") {
 		t.Errorf("status prints:\n%s", out)
 	}
 	read := func() string { return term.sql("select what from orders") }

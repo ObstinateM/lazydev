@@ -61,7 +61,8 @@ Without a command, lazydev opens its terminal UI. Press "?" there to see the key
 	root.PersistentFlags().StringVarP(&a.name, "workspace", "w", "", "use the workspace with this `name` in ~/.config/lazydev")
 	root.MarkFlagsMutuallyExclusive("file", "workspace")
 	root.AddCommand(
-		a.upCommand(), a.downCommand(), a.restartCommand(), a.statusCommand(), a.logsCommand(), a.dbCommand(), a.daemonCommand(),
+		a.upCommand(), a.downCommand(), a.restartCommand(), a.modeCommand(), a.statusCommand(), a.logsCommand(), a.dbCommand(),
+		a.daemonCommand(),
 	)
 	return root
 }
