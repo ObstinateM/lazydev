@@ -20,8 +20,11 @@ const (
 	// end after it.
 	followGrace = 5 * time.Second
 	// releaseLimit is how long Docker has to release the port of a container that
-	// is gone. It takes some milliseconds, or more when Docker is busy.
-	releaseLimit = 2 * time.Second
+	// is gone. It takes some milliseconds, or seconds when Docker is busy.
+	releaseLimit = 20 * time.Second
+	// stopReleaseLimit is the part of it that a stop waits for, so that another
+	// service can take the port right after.
+	stopReleaseLimit = 2 * time.Second
 )
 
 // Image is what a service runs in a container, instead of a command of this
@@ -101,10 +104,10 @@ func (c *container) Result() (exit process.Exit, reason string, err error) {
 	return exit, reason, err
 }
 
-// awaitPort returns once the port of the container is free. Otherwise the next
-// start would take Docker for another program that uses it.
+// awaitPort returns once the port of the container is free, or after a short
+// time. The next start of the service waits longer, see awaitRelease.
 func (c *container) awaitPort() {
-	for limit := time.Now().Add(releaseLimit); c.port != 0 && process.PortTaken(c.port) && time.Now().Before(limit); {
+	for limit := time.Now().Add(stopReleaseLimit); c.port != 0 && process.PortTaken(c.port) && time.Now().Before(limit); {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
@@ -130,14 +133,16 @@ func (s *Supervisor) launchContainer(ctx context.Context, spec Spec) (*launched,
 	}
 	// A crash may have left one at a time when Docker did not answer either.
 	owner := s.owner(spec)
-	if _, err := d.Remove(steady, owner, s.options.StopGrace); err != nil {
+	if _, err := s.remove(steady, d, owner); err != nil {
 		return fail(err)
 	}
 	if spec.Port != 0 && process.PortTaken(spec.Port) {
 		if publisher := d.Publisher(ctx, spec.Port); publisher != "" {
 			return fail(fmt.Errorf("port %d is already used by %s", spec.Port, publisher))
 		}
-		return fail(s.portError(spec.Port))
+		if err := s.awaitRelease(ctx, spec); err != nil {
+			return fail(err)
+		}
 	}
 	if here, err := d.HasImage(ctx, spec.Image.Name); err != nil {
 		return fail(err)
@@ -229,10 +234,48 @@ func (s *Supervisor) download(ctx context.Context, d *docker.Docker, spec Spec, 
 	return nil
 }
 
+// awaitRelease waits for a port that is taken while no container has it. When
+// the one of the service went away just now, Docker is probably the program that
+// still holds the port. Otherwise the error says at once who does.
+func (s *Supervisor) awaitRelease(ctx context.Context, spec Spec) error {
+	for time.Since(s.removedAt(spec.ID)) < releaseLimit {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+		}
+		if !process.PortTaken(spec.Port) {
+			return nil
+		}
+	}
+	return s.portError(spec.Port)
+}
+
+// remove stops and removes a container, and keeps the time for awaitRelease.
+func (s *Supervisor) remove(ctx context.Context, d *docker.Docker, owner docker.Owner) (found bool, err error) {
+	found, err = d.Remove(ctx, owner, s.options.StopGrace)
+	if found {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if service := s.services[owner.Service]; service != nil {
+			service.removedAt = time.Now()
+		}
+	}
+	return found, err
+}
+
+// removedAt is when the last container of a service went away, as far as this
+// daemon knows.
+func (s *Supervisor) removedAt(id string) time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.services[id].removedAt
+}
+
 // removeContainer stops and removes the container of a service. The record
 // stays after an error, so that the next start, stop or daemon tries again.
 func (s *Supervisor) removeContainer(d *docker.Docker, owner docker.Owner) error {
-	if _, err := d.Remove(context.Background(), owner, s.options.StopGrace); err != nil {
+	if _, err := s.remove(context.Background(), d, owner); err != nil {
 		return err
 	}
 	return s.records.remove(containerRecord(owner.Service))
@@ -252,7 +295,7 @@ func (s *Supervisor) removeLeft(service string) (found bool, err error) {
 		return false, err
 	}
 	d := docker.Reach(rec.Container.Address, os.Environ(), s.options.DockerLimit)
-	if found, err = d.Remove(context.Background(), rec.Container.Owner, s.options.StopGrace); err != nil {
+	if found, err = s.remove(context.Background(), d, rec.Container.Owner); err != nil {
 		return found, err
 	}
 	return found, s.records.remove(containerRecord(service))

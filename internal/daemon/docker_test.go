@@ -385,8 +385,8 @@ func TestContainerLostWhileItRuns(t *testing.T) {
 	up(t, c, ws, "db=running")
 }
 
-// Docker Desktop releases the port of a container a moment after its removal,
-// when it is busy. The next start must not take that for another program.
+// Docker Desktop releases the port of a container after its removal, seconds
+// later when it is busy. The next start must not take that for another program.
 func TestRestartWhileDockerStillHoldsThePort(t *testing.T) {
 	removed := filepath.Join(testkit.Dir(t), "removed")
 	t.Setenv("PATH", testkit.FakeDocker(t, fmt.Sprintf(`'%s' "$@"; code=$?; [ "$1" != rm ] || touch '%s'; exit $code`, testkit.RealDocker(t), removed)))
@@ -404,7 +404,7 @@ func TestRestartWhileDockerStillHoldsThePort(t *testing.T) {
 	go func() {
 		for t.Context().Err() == nil {
 			if _, err := os.Stat(removed); err == nil {
-				time.Sleep(300 * time.Millisecond)
+				time.Sleep(3 * time.Second) // longer than the stop waits
 				held.Close()
 				return
 			}
