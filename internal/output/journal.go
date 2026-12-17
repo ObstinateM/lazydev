@@ -122,7 +122,7 @@ func (j *journal) end(r *Run, how string) {
 		}
 	}
 	delete(j.runs, r)
-	j.add(Line{Service: j.service, Time: time.Now(), Run: r.seq, Source: r.source, Kind: End, Text: how})
+	j.add(Line{Service: j.service, Time: time.Now(), Run: r.seq, Source: r.source, Kind: End, Text: r.secrets.Hide(how)})
 	j.publish()
 	if len(j.runs) == 0 && j.last != nil {
 		j.last.Close()

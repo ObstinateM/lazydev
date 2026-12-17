@@ -105,7 +105,7 @@ func (d *decoder) presets(ws *Workspace) {
 		names[i] = preset.Name
 		for _, choice := range preset.Choices {
 			service := ws.Service(choice.Service)
-			if d.incomplete && (service == nil || service.Pos.File != d.file) {
+			if d.incomplete && (service == nil || service.File != d.file) {
 				continue // the mistake may be in the included file
 			}
 			if service == nil {

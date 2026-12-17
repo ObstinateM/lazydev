@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/ObstinateM/lazydev/internal/expand"
 )
 
 // A dot is refused in service names because it separates the service from the
@@ -21,6 +23,7 @@ var workspaceKeys = []key[Workspace]{
 	{"services", decodeServices},
 	{"presets", decodePresets},
 	{"preset", func(d *decoder, ws *Workspace, v *yaml.Node) { ws.Preset = d.text(v, "preset") }},
+	{"secrets", decodeSecrets},
 }
 
 func (d *decoder) workspace(ws *Workspace, root *yaml.Node) {
@@ -41,6 +44,7 @@ func (d *decoder) workspace(ws *Workspace, root *yaml.Node) {
 		}
 	}
 	d.include(ws)
+	d.secrets(ws)
 	d.dependencies(ws)
 	d.references(ws)
 	d.targets(ws)
@@ -69,6 +73,10 @@ func decodeServices(d *decoder, ws *Workspace, value *yaml.Node) {
 		name := e.key.Value
 		if !serviceName.MatchString(name) {
 			d.fail(e.key, "the service name %q may only use letters, digits, dashes and underscores", name)
+			continue
+		}
+		if name == expand.Environment {
+			d.fail(e.key, "no service can be named %q, because ${%[1]s.NAME} reads the environment", name)
 			continue
 		}
 		lower := strings.ToLower(name)

@@ -5,12 +5,13 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"strings"
 
 	"go.yaml.in/yaml/v4"
 )
 
-// Load reads a workspace file and those that it includes. Mistakes in any of
-// them give a Problems error.
+// Load reads a workspace file, those that it includes, and the local file beside
+// each of them. Mistakes in any of them give a Problems error.
 func Load(path string) (*Workspace, error) {
 	ws, _, err := Read(path)
 	return ws, err
@@ -24,6 +25,9 @@ func Read(path string) (*Workspace, Sources, error) {
 	if err != nil {
 		return nil, l.sources, err
 	}
+	if shared := completes(file); shared != "" {
+		return nil, l.sources, notFoundError(file + " " + notAlone(shared))
+	}
 	d, err := l.file(file, nil, nil)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, l.sources, notFoundError("no workspace file at " + file)
@@ -32,14 +36,14 @@ func Read(path string) (*Workspace, Sources, error) {
 		return nil, l.sources, err
 	}
 	if problems := l.problems(); len(problems) > 0 {
-		return nil, l.sources, problems
+		return nil, l.sources, l.blame(file, problems)
 	}
 	return d.ws, l.sources, nil
 }
 
 // parse returns the top node of the only document, or nil after it recorded a
-// problem.
-func (d *decoder) parse(data []byte) *yaml.Node {
+// problem. Without any document, this is a problem unless the file may be empty.
+func (d *decoder) parse(data []byte, mayBeEmpty bool) *yaml.Node {
 	start := Pos{File: d.file, Line: 1, Column: 1}
 	loader, err := yaml.NewLoader(bytes.NewReader(data))
 	if err != nil {
@@ -49,7 +53,9 @@ func (d *decoder) parse(data []byte) *yaml.Node {
 	var document, next yaml.Node
 	err = loader.Load(&document)
 	if errors.Is(err, io.EOF) || (err == nil && len(document.Content) == 0) {
-		d.add(start, "the file is empty")
+		if !mayBeEmpty {
+			d.add(start, "the file is empty")
+		}
 		return nil
 	}
 	if err == nil {
@@ -72,6 +78,10 @@ func (d *decoder) syntaxError(err error, data []byte) {
 		message = detail.Message
 		if detail.ContextMsg != "" {
 			message += " " + detail.ContextMsg
+		}
+		if strings.HasPrefix(message, "unknown anchor") {
+			// A password that begins with * looks like one, so it is not repeated.
+			message = "no anchor has this name. A text that begins with * needs quotes"
 		}
 		if detail.Mark.Line > 0 {
 			pos.Line, pos.Column = detail.Mark.Line, max(detail.Mark.Column, 1)

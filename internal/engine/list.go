@@ -136,6 +136,9 @@ func (e *Engine) read(path, lastName string) (id string, problem error) {
 	o.problem, o.missing = problem, missing
 	e.mu.Unlock()
 	e.list.glances[path] = glance{definition.ID, sources}
+	if problem == nil {
+		e.askGit(nil, definition.Locals...)
+	}
 	e.changed(definition.ID)
 	return definition.ID, problem
 }
@@ -201,8 +204,9 @@ func (e *Engine) Open(request api.OpenRequest) (api.Workspace, error) {
 	if id == "" {
 		return api.Workspace{}, translate(problem)
 	}
+	e.received(id, request.Env)
 	if target, err := e.selection(id, nil, false); err == nil {
-		e.askGit(target.services)
+		e.askGit(target.services, target.plan.Locals...)
 	}
 	ws, err := e.Workspace(id, nil)
 	if err == nil && problem != nil && len(ws.Services) == 0 {

@@ -5,7 +5,8 @@ package api
 type Error struct {
 	Code    ErrorCode `json:"code"`
 	Message string    `json:"message"`
-	// Problems lists the mistakes of the file for CodeInvalidWorkspace.
+	// Problems lists the mistakes of the file for CodeInvalidWorkspace, and the
+	// places that need a variable for CodeMissingVariable.
 	Problems []Problem `json:"problems,omitempty"`
 	// Workspace is the id of the one that was refused, for CodeInvalidWorkspace.
 	// It is in the list all the same.
@@ -49,6 +50,7 @@ const (
 	CodeConfigNotFound    ErrorCode = "config_not_found"
 	CodePresetNotFound    ErrorCode = "preset_not_found"
 	CodeInvalidWorkspace  ErrorCode = "invalid_workspace"
+	CodeMissingVariable   ErrorCode = "missing_variable"
 	CodeStopping          ErrorCode = "daemon_stopping"
 	CodeAlreadySeeded     ErrorCode = "already_seeded"
 	CodeInternal          ErrorCode = "internal"

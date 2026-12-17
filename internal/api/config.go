@@ -1,5 +1,7 @@
 package api
 
+import "github.com/ObstinateM/lazydev/internal/secret"
+
 // DefaultConfig is the name of the base definition of a service, without any
 // of the configs that the file gives it.
 const DefaultConfig = "default"
@@ -28,9 +30,13 @@ type ConfigRequest struct {
 	SwitchOptions
 }
 
+// Mask takes the place of a secret in an answer.
+const Mask = secret.Mask
+
 // Config is what a service receives from its workspace file, with the modes and
 // the configs of this moment. It is the only answer with the values of
-// variables, which may be secrets: ask for it when a person wants to see them.
+// variables. The secrets among them have a mask, unless the request says
+// reveal=true: do so when a person asks to see them, and do not keep the answer.
 type Config struct {
 	Service string `json:"service"`
 	// Config is the name of the config that gives these values.
@@ -76,4 +82,10 @@ type Variable struct {
 	// Running is the value that the service received when it started, or null
 	// when it does not run or did not receive the variable.
 	Running *string `json:"running"`
+	// Secret tells that Value, Source or Running has something to hide. Without
+	// reveal, they have a mask there.
+	Secret bool `json:"secret"`
+	// Changed tells that Running is not what a start would give now, which two
+	// masks do not show.
+	Changed bool `json:"changed"`
 }

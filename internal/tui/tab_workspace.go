@@ -19,6 +19,13 @@ func workspaceTab() tab {
 		add := func(name string, value span) { lines = append(lines, t.field(name, value, width)...) }
 		add("Name", span{ws.Name, t.strong})
 		add("File", span{short(ws.File), t.plain})
+		for i, file := range ws.LocalFiles {
+			title := ""
+			if i == 0 {
+				title = "Local file"
+			}
+			add(title, span{short(file), t.plain})
+		}
 		for i, include := range ws.Includes {
 			title := ""
 			if i == 0 {

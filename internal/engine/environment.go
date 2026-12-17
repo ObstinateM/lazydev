@@ -3,7 +3,6 @@ package engine
 import (
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
@@ -28,22 +27,6 @@ func personal(name string) bool {
 	return strings.HasPrefix(name, "LAZYDEV_")
 }
 
-// inherited returns what a service gets from outside its workspace: the
-// environment that the client gave with its request. A start that no client
-// asked for, such as a restart after a crash, gives nil and gets the one of
-// the last start. The daemon's own is left for a first start without any.
-func (e *Engine) inherited(s *workspace.Service, given api.Environment) api.Environment {
-	if given == nil {
-		if given = e.supervisor.Status(s.ID).Spec.Inherited; given == nil {
-			given = os.Environ()
-		}
-	}
-	return slices.DeleteFunc(slices.Clone(given), func(variable string) bool {
-		name, _, _ := strings.Cut(variable, "=")
-		return personal(name)
-	})
-}
-
 // variable is one that the workspace sets for a service.
 type variable struct {
 	name, value string
@@ -51,6 +34,22 @@ type variable struct {
 	source string
 	// problem says why there is no value in the current modes, or "".
 	problem string
+
+	// secret tells that something is hidden. shown and shownSource are then value
+	// and source with a mask, and secrets has what the mask hides. The value must
+	// not leave the daemon.
+	secret             bool
+	shown, shownSource string
+	secrets            []string
+}
+
+// label is the name without a default value that the template or the content
+// wrote in it.
+func (v variable) label() string {
+	if strings.HasPrefix(v.name, expand.Open) {
+		return v.shownSource
+	}
+	return v.name
 }
 
 // variables returns those that the workspace sets for a service, by name, with
@@ -71,20 +70,13 @@ func (p plan) resolve(s *workspace.Service, name string, text expand.Text) varia
 		v.problem = err.Error()
 	}
 	v.value = value
+	p.mask(s, &v, text)
 	return v
 }
 
-// view adds what the service runs with now.
-func (v variable) view(running map[string]string) api.Variable {
-	view := api.Variable{Name: v.name, Value: v.value, Source: v.source, Error: v.problem}
-	if value, found := running[v.name]; found {
-		view.Running = &value
-	}
-	return view
-}
-
 // references returns those of every variable of a service, by the name of the
-// variable, then those of its files.
+// variable, then those of its files. The ones that read the environment are left
+// out: the others lead to a service.
 func references(p plan, s *workspace.Service) []expand.Reference {
 	var all []expand.Reference
 	for _, name := range slices.Sorted(maps.Keys(s.Env)) {
@@ -95,7 +87,7 @@ func references(p plan, s *workspace.Service) []expand.Reference {
 			all = append(all, text.References()...)
 		}
 	}
-	return all
+	return slices.DeleteFunc(all, expand.Reference.IsEnvironment)
 }
 
 // withoutValue names the variables that have no value, and says why. It returns

@@ -163,6 +163,10 @@ func (d *decoder) settings(s *Service, f *fileEntry) {
 		return
 	}
 	what := "set of " + target + " of " + s.label()
+	if f.set.Kind == yaml.ScalarNode && !isNull(f.set) {
+		d.fail(f.set, "%s must be a map of keys with their values, not a text", what)
+		return
+	}
 	entries := d.entries(f.set, what)
 	if f.set.Kind == yaml.MappingNode && len(entries) == 0 {
 		d.fail(f.set, "%s is empty", what)
@@ -187,7 +191,7 @@ func (d *decoder) settings(s *Service, f *fileEntry) {
 			continue
 		}
 		if f.Format != edit.Env {
-			e.value = decimal(e.value)
+			e.value = d.copied(e.value, decimal(e.value))
 		}
 		setting.Value = d.expandable(e.value, setting.Name+" in "+what)
 		setting.Kind, setting.Strict = kindOfValue(e.value, setting.Value.Value)
@@ -211,7 +215,7 @@ func kindOfValue(node *yaml.Node, text expand.Text) (kind edit.Kind, strict bool
 		kind = edit.Bool
 	}
 	strict = node.Style&yaml.TaggedStyle != 0
-	if only := text.References(); !strict && len(only) == 1 && only[0].Field == "port" && text.String() == only[0].String() {
+	if only := text.References(); !strict && len(only) == 1 && only[0].Field == "port" && !only[0].IsEnvironment() && text.String() == only[0].String() {
 		kind = edit.Number
 	}
 	return kind, strict
@@ -247,7 +251,7 @@ func (d *decoder) targets(ws *Workspace) {
 	}
 	at := func(one owned) Pos {
 		for _, i := range d.included {
-			if one.service.Pos.File != d.file && i.ws.Service(one.service.Name) != nil {
+			if one.service.File != d.file && i.ws.Service(one.service.Name) != nil {
 				return i.pos
 			}
 		}
@@ -260,7 +264,7 @@ func (d *decoder) targets(ws *Workspace) {
 			if ws.isFile(one.path) && !known(func(ws *Workspace) bool { return ws.Service(s.Name) != nil && ws.isFile(one.path) }) {
 				d.add(at(one), "the target %s of service %q is a workspace file, and LazyDev never changes it", f.Target.Value, s.Name)
 			}
-			if one.path == f.Template.Value && s.Pos.File == d.file {
+			if one.path == f.Template.Value && s.File == d.file {
 				d.add(f.Target.Pos, "the file %s of service %q is its own template", f.Target.Value, s.Name)
 			}
 			for _, other := range all {
@@ -270,7 +274,7 @@ func (d *decoder) targets(ws *Workspace) {
 				}
 				if reason := f.conflicts(other.file); reason != "" {
 					place := one
-					if s.Pos.File != d.file && other.service.Pos.File == d.file {
+					if s.File != d.file && other.service.File == d.file {
 						place = other
 					}
 					d.add(at(place), "services %q and %q both write %s, and %s", other.service.Name, s.Name, one.path, reason)
@@ -282,10 +286,13 @@ func (d *decoder) targets(ws *Workspace) {
 	}
 }
 
-// isFile tells whether a path is the file of the workspace, or one that it
-// includes.
+// isFile tells whether a path is the file of the workspace, one that it
+// includes, or the local file of one of them, which may not exist yet.
 func (ws *Workspace) isFile(path string) bool {
-	return samePath(ws.File, path) || slices.ContainsFunc(ws.Includes, func(i Include) bool { return samePath(i.File, path) })
+	is := func(file string) bool {
+		return samePath(file, path) || slices.ContainsFunc(localPaths(file), func(local string) bool { return samePath(local, path) })
+	}
+	return is(ws.File) || slices.ContainsFunc(ws.Includes, func(i Include) bool { return is(i.File) })
 }
 
 // samePath also takes two names that differ only by case for the same file, as

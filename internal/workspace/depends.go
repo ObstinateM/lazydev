@@ -37,7 +37,7 @@ func (d *decoder) dependencies(ws *Workspace) {
 	needs := map[string][]need{}
 	var names []string
 	for _, service := range ws.Services {
-		if service.Pos.File != d.file {
+		if service.File != d.file {
 			continue
 		}
 		names = append(names, service.Name)

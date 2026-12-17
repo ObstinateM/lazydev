@@ -27,6 +27,7 @@ or "" means that there is no value.
 
   id, name, file    the workspace
   includes          the files that it includes, a list of id, name and file
+  local_files       the local files that complete it, such as lazydev.local.yaml
   error             why the file cannot be used; the last valid one is shown
   problems          its mistakes, a list of file, line, column, message and
                     included_by, the places that lead to an included file
@@ -144,6 +145,9 @@ func printInvalid(w io.Writer, ws api.Workspace) {
 
 func printTitle(w io.Writer, ws api.Workspace) {
 	fmt.Fprintf(w, "%s  %s\n", ws.Name, ws.File)
+	for _, file := range ws.LocalFiles {
+		fmt.Fprintf(w, "Local file: %s\n", file)
+	}
 	if preset := presetInForce(ws); preset != "" {
 		fmt.Fprintf(w, "Preset: %s\n", preset)
 	}

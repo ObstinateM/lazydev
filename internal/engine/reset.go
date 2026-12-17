@@ -30,6 +30,12 @@ func (e *Engine) Reset(ctx context.Context, id string, request api.ActionRequest
 		return api.ActionResult{}, &api.Error{Code: api.CodeBadRequest, Message: reason}
 	}
 
+	e.received(id, request.Env)
+	with := p.with(request.Env)
+	e.lookForGit(with, p.Services)
+	if err := with.complete([]*workspace.Service{database}); err != nil {
+		return api.ActionResult{}, err
+	}
 	var tasks []supervisor.Spec
 	var idle []string
 	for _, service := range p.Services {
@@ -38,6 +44,9 @@ func (e *Engine) Reset(ctx context.Context, id string, request api.ActionRequest
 		}
 		target.services = append(target.services, service)
 		if p.starts(service) {
+			if err := with.complete([]*workspace.Service{service}); err != nil {
+				return api.ActionResult{}, err
+			}
 			tasks = append(tasks, e.spec(p, service, request.Env))
 		} else {
 			idle = append(idle, service.ID)

@@ -173,6 +173,8 @@ func (s *Store) write(f File) error {
 	var rights *access
 	if at.current != nil {
 		rights = at.current.access()
+	} else if f.Private {
+		rights = private
 	}
 	if err := replace(at.path, next, rights, at.current); err != nil {
 		return err

@@ -25,6 +25,12 @@ type Workspace struct {
 	Presets []*Preset
 	// Preset is the name of the default one, or not set. See DefaultPreset.
 	Preset Field[string]
+	// Locals are the local files that were read: the one of this file, then those
+	// of the includes.
+	Locals []string
+	// Secrets names the variables, and the keys of set, whose values are hidden.
+	// Those of the includes are there too.
+	Secrets []Field[string]
 }
 
 // Service is one entry of `services`.
@@ -33,7 +39,10 @@ type Service struct {
 	// the same in every workspace that includes this file.
 	ID   string
 	Name string
-	// Pos is where the service is defined. Its file may be an included one.
+	// File is the workspace file that the service belongs to, which may be an
+	// included one.
+	File string
+	// Pos is where the service is defined: in File, or in the local file of it.
 	Pos Pos
 	// Origin is the name of the workspace in that file.
 	Origin string

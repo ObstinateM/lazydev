@@ -1,12 +1,14 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/secret"
 	"github.com/ObstinateM/lazydev/internal/supervisor"
 	"github.com/ObstinateM/lazydev/internal/workspace"
 )
@@ -110,7 +112,7 @@ func (e *Engine) answer(ctx context.Context, target selection, started []string)
 	if e.supervisor.Stopping() {
 		return api.ActionResult{}, errStopping
 	}
-	e.askGit(target.services)
+	e.askGit(target.services, target.plan.Locals...)
 	result := resultOf(e.view(target), nil, target.kept)
 	for i, service := range result.Workspace.Services {
 		if !slices.Contains(started, target.services[i].ID) {
@@ -140,11 +142,15 @@ func (e *Engine) begin(id string, request api.UpRequest, restart bool) (
 	target selection, started begun, failures []api.Failure, err error,
 ) {
 	defer e.hold(id)()
+	e.received(id, request.Env)
 	if target, err = e.selection(id, request.Services, false); err != nil {
 		return target, started, nil, err
 	}
 	if target.problem != nil {
 		return target, started, nil, translate(target.problem)
+	}
+	if err := e.incomplete(target, request, restart); err != nil {
+		return target, started, nil, err
 	}
 	failures = []api.Failure{}
 	var chosen decided
@@ -157,7 +163,8 @@ func (e *Engine) begin(id string, request api.UpRequest, restart bool) (
 		}
 		target.kept = chosen.kept
 	}
-	p := target.plan
+	p := target.plan.with(request.Env)
+	e.lookForGit(p, p.Services)
 	runs := func(s *workspace.Service) bool { return e.supervisor.Status(s.ID).State.Active() }
 
 	// joined has what is up for other workspaces too. It stays as it is, unless
@@ -233,11 +240,16 @@ func (e *Engine) start(p plan, l launch) (started []string, err error) {
 		if settled[service.ID] {
 			continue
 		}
+		given := l.given
 		if !slices.Contains(l.asked, service) {
-			needed = append(needed, e.spec(p, service, l.given))
+			// In a switch, a task that is done keeps its environment like the services
+			// that it ran for. With the one of another terminal, it would run again.
+			if p.keeps != nil && p.keeps(service.ID) {
+				given = nil
+			}
+			needed = append(needed, e.spec(p, service, given))
 			continue
 		}
-		given := l.given
 		if l.keep {
 			given = nil
 		}
@@ -278,6 +290,12 @@ func image(s *workspace.Service) *supervisor.Image {
 // spec is what the supervisor needs to run a service. given is the environment
 // of the client, or nil when no client asked for this start.
 func (e *Engine) spec(p plan, s *workspace.Service, given api.Environment) supervisor.Spec {
+	p = p.with(given)
+	shown, secrets := hidden(p, s)
+	if s.Seed != nil {
+		_, more := hidden(p, s.Seed)
+		secrets = append(secrets, more...)
+	}
 	return supervisor.Spec{
 		Image:            image(s),
 		Seed:             e.seed(p, s, given),
@@ -286,10 +304,12 @@ func (e *Engine) spec(p plan, s *workspace.Service, given api.Environment) super
 		Shell:            s.Shell.Value,
 		Command:          s.Command.Value,
 		Dir:              s.Dir,
-		Inherited:        e.inherited(s, given),
+		Inherited:        p.environment(s.ID),
+		Secrets:          secret.NewValues(secrets),
+		Shown:            shown,
 		Env:              environment(variables(p, s)),
 		Files:            written(p, s),
-		Problem:          unresolved(p, s),
+		Problem:          cmp.Or(unresolved(p, s), e.exposed(p, s)),
 		Written:          settingsByName(s),
 		Port:             s.Port.Value,
 		Needs:            waitsFor(p, s),

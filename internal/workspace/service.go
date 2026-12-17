@@ -51,13 +51,14 @@ func (d *decoder) service(file string, e entry) *Service {
 		ID:   serviceID(file, e.key.Value),
 		Name: e.key.Value,
 		Pos:  d.pos(e.key),
+		File: file,
 		Dir:  filepath.Dir(file),
 	}
 	s.Using = &Config{Name: Default, Pos: s.Pos, Service: s}
 	d.pending = nil
 	found := decodeKeys(d, s, e.value, s.label(), serviceKeys)
 	if found != nil && !found["command"] && !found["image"] {
-		d.fail(e.key, "%s has no command and no image", s.label())
+		d.fail(e.key, "%s has no command and no image%s", s.label(), d.added(e.key))
 	}
 	d.mode(s)
 	if s.Path.IsSet() {
@@ -83,12 +84,21 @@ func (d *decoder) check(s *Service, found map[string]bool) {
 
 // decodeEnv adds variables to those that the definition has from its base.
 func decodeEnv(d *decoder, s *Service, value *yaml.Node) {
+	if value.Kind == yaml.ScalarNode && !isNull(value) {
+		// The message does not repeat the text, which may have a password.
+		d.fail(value, "%s must be a map of variables, such as LOG_LEVEL: debug, not a text", s.what("env"))
+		return
+	}
 	base := s.Env
 	s.Env = map[string]Field[expand.Text]{}
 	maps.Copy(s.Env, base)
 	for _, e := range d.entries(value, s.what("env")) {
 		name := e.key.Value
 		if name == "" || strings.ContainsAny(name, "=\x00") {
+			if before, _, found := strings.Cut(name, "="); found {
+				d.fail(e.key, `%s has one key "%s=...". Write it as %[2]s: value`, s.what("env"), before)
+				continue
+			}
 			d.fail(e.key, "%q is not a valid variable name in %s", name, s.what("env"))
 			continue
 		}

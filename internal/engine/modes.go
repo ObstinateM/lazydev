@@ -11,6 +11,7 @@ import (
 	"github.com/ObstinateM/lazydev/internal/choices"
 	"github.com/ObstinateM/lazydev/internal/docker"
 	"github.com/ObstinateM/lazydev/internal/expand"
+	"github.com/ObstinateM/lazydev/internal/secret"
 	"github.com/ObstinateM/lazydev/internal/workspace"
 )
 
@@ -28,6 +29,12 @@ type plan struct {
 	// fallback is the default preset of the file, or nil. It is also nil once the
 	// user picked a preset: this one then means the same whatever the default is.
 	fallback *workspace.Preset
+	// environment returns what ${env.NAME} reads for a service, by its id. A plan
+	// does not change, but this answer does: what runs keeps what it started with.
+	environment func(service string) api.Environment
+	// keeps tells whether that is the environment of an earlier start, and not the
+	// one of the client. It is nil when every service gets the one of the client.
+	keeps func(service string) bool
 }
 
 // mode is where a service runs.
@@ -82,6 +89,9 @@ func (p plan) starts(s *workspace.Service) bool { return p.local(s) && p.skipped
 // lookup gives the value that a reference of a service has in the current
 // modes.
 func (p plan) lookup(from *workspace.Service, r expand.Reference) (string, error) {
+	if r.IsEnvironment() {
+		return p.outside(from.ID, r)
+	}
 	target := p.Service(r.Name)
 	if target == nil { // the reading of the file refuses this
 		return "", fmt.Errorf("no service is named %s", r.Name)
@@ -133,9 +143,9 @@ func choiceOfMode(names []string, mode string) choice {
 // viewMode fills the part of a service that depends on its modes.
 func viewMode(p plan, s *workspace.Service, view *api.Service) {
 	view.Mode, view.WantedMode, view.DefaultMode = p.mode(s), p.wanted(s), p.byFile(s).Mode
-	view.URL = s.Address(view.Mode).URL
+	view.URL = secret.Address(s.Address(view.Mode).URL)
 	for _, mode := range s.Modes() {
-		view.Modes = append(view.Modes, api.Mode{Name: mode, URL: s.Address(mode).URL})
+		view.Modes = append(view.Modes, api.Mode{Name: mode, URL: secret.Address(s.Address(mode).URL)})
 	}
 	if view.State.Active() || p.starts(s) {
 		return

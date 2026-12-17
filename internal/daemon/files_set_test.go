@@ -167,7 +167,7 @@ func TestSetChangesOnlyTheKeysOfAJSON(t *testing.T) {
 		{name: "index too far", set: `{ "a[2]": x }`, before: `{"a": [1, 2]}`, refused: "a[2] cannot be set, because the list has 2 entries, whose index goes from 0 to 1"},
 		{name: "index of an object", set: `{ "a[0]": x }`, before: `{"a": {}}`, refused: "a is not a list, so a[0] cannot be set"},
 		{name: "index in a new file", set: `{ "a[0]": x }`, before: "none", refused: "a[0] cannot be set, because the file has no such list"},
-		{name: "forced type that is wrong", set: `{ a: !!int "${billing.url}" }`, before: `{"a": 1}`, refused: `a must be a number, and its value is "https://b.int/v1"`},
+		{name: "forced type that is wrong", set: `{ a: !!int "${billing.url}" }`, before: `{"a": 1}`, refused: `a must be a number, and the value that it would get is something else`},
 	})
 }
 

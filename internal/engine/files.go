@@ -45,7 +45,7 @@ func (all *templates) get(path string, s *workspace.Service) template {
 	all.mu.Lock()
 	defer all.mu.Unlock()
 	// Services of two files do not see the same names.
-	key := [2]string{path, s.Pos.File}
+	key := [2]string{path, s.File}
 	found, known := all.read[key]
 	if !known {
 		found = readTemplate(path, s.Check)
@@ -153,13 +153,21 @@ func generatedFiles(p plan, s *workspace.Service) []generated {
 				g.problem = p.template(s, f).problem
 			}
 			text := p.texts(s, f)[0]
+			// A template can repeat an address thousands of times, for one value.
+			seen := map[string]bool{}
 			for _, r := range text.References() {
-				only, _ := expand.Parse(r.String())
-				resolve(r.String(), only)
+				name := r.String()
+				if seen[name] {
+					continue
+				}
+				seen[name] = true
+				only, _ := expand.Parse(name)
+				resolve(name, only)
 			}
 			content, _ := text.Resolve(func(r expand.Reference) (string, error) { return p.lookup(s, r) })
 			g.file.Content = &content
 		}
+		g.file.Private = slices.ContainsFunc(g.values, func(v variable) bool { return v.secret })
 		all[i] = g
 	}
 	return all
@@ -214,7 +222,7 @@ func (e *Engine) unstartable(p plan, s *workspace.Service) string {
 	if err := e.files.Check(written(p, s)); err != nil && !errors.Is(err, files.ErrNoFolder) {
 		return err.Error()
 	}
-	return ""
+	return e.exposed(p, s)
 }
 
 // outdatedFiles names the files that a start would write in another way than
@@ -262,7 +270,7 @@ func (e *Engine) viewFiles(s *workspace.Service) []api.File {
 
 // configFiles describes the files of a service with their values. from is the
 // config that gives them.
-func (e *Engine) configFiles(p plan, s *workspace.Service, from string, received []files.File) []api.ConfigFile {
+func (e *Engine) configFiles(p plan, s *workspace.Service, from string, was started) []api.ConfigFile {
 	all := []api.ConfigFile{}
 	for _, view := range e.viewFiles(s) {
 		all = append(all, api.ConfigFile{File: view, Values: []api.Variable{}})
@@ -275,14 +283,8 @@ func (e *Engine) configFiles(p plan, s *workspace.Service, from string, received
 				file.Error = err.Error()
 			}
 		}
-		running := map[string]string{}
-		for _, f := range received {
-			if f.Target == g.file.Target {
-				running = f.Values
-			}
-		}
 		for _, v := range g.values {
-			value := v.view(running)
+			value := was.view(g.file.Target, v)
 			value.From = from
 			file.Values = append(file.Values, value)
 		}
@@ -292,18 +294,31 @@ func (e *Engine) configFiles(p plan, s *workspace.Service, from string, received
 
 // fileWarnings says what the generated files of a service may do to its
 // project.
-func (e *Engine) fileWarnings(s *workspace.Service) []string {
+func (e *Engine) fileWarnings(p plan, s *workspace.Service) []string {
 	var all []string
+	targets := secretTargets(p, s)
+	if status := e.supervisor.Status(s.ID); status.State.Active() && status.Spec.Problem == "" {
+		targets = receivedSecrets(status.Spec)
+	}
 	for _, f := range slices.Concat(s.Files, s.OtherFiles()) {
 		target, status := f.Target.Value, e.files.Status(s.Dir, f.Target.Value)
 		if status.State != files.Generated && status.State != files.Edited {
 			continue
 		}
-		switch e.gitState(status.Path) {
-		case git.Tracked:
+		names, state := joinNames(targets[target]), e.gitState(status.Path)
+		switch {
+		case names != "" && (state == git.Tracked || state == git.Untracked):
+			// .gitignore alone does nothing for a file that git already follows.
+			does, advice := "tracks it", "Take it out of git with git rm --cached and add it to .gitignore"
+			if state == git.Untracked {
+				does, advice = "does not ignore it", "Add it to .gitignore"
+			}
+			all = append(all, fmt.Sprintf("%s: A SECRET CAN END UP IN A COMMIT. LazyDev writes %s in %s, and git %s. "+
+				"%s before you commit anything", s.Name, names, target, does, advice))
+		case state == git.Tracked:
 			all = append(all, fmt.Sprintf("%s: LazyDev writes %s, which git tracks, so its values can end up in a commit. "+
 				`To put the original back before that: lazydev files restore %[1]s`, s.Name, target))
-		case git.Untracked:
+		case state == git.Untracked:
 			all = append(all, fmt.Sprintf("%s: LazyDev writes %s, and git does not ignore it. Add it to .gitignore, or it can end up in a commit",
 				s.Name, target))
 		}
@@ -364,7 +379,7 @@ func (e *Engine) otherWriter(from *workspace.Service, id, label string) string {
 	for _, o := range e.opened {
 		for _, s := range slices.Concat(o.definition.Services, o.removed) {
 			if s.ID == id {
-				return text + " (" + s.Pos.File + ")"
+				return text + " (" + s.File + ")"
 			}
 		}
 	}
@@ -444,10 +459,11 @@ func (e *Engine) Restore(id string, request api.RestoreRequest) (api.RestoreResu
 	return result, nil
 }
 
-// askGit looks at what git does with the files of some services. The answers
+// askGit looks at what git does with the files of some services, and with other
+// paths. The answers
 // are kept, because a view must not wait for git.
-func (e *Engine) askGit(services []*workspace.Service) {
-	var paths []string
+func (e *Engine) askGit(services []*workspace.Service, others ...string) {
+	paths := slices.Clone(others)
 	for _, s := range services {
 		for _, f := range slices.Concat(s.Files, s.OtherFiles()) {
 			if path := e.files.Status(s.Dir, f.Target.Value).Path; path != "" && !slices.Contains(paths, path) {

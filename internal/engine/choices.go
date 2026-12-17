@@ -35,6 +35,7 @@ type decided struct {
 // of the switch, or after a moment while it goes on.
 func (e *Engine) choose(ctx context.Context, id string, c choice, options api.SwitchOptions) (api.ActionResult, error) {
 	release := e.hold(id)
+	e.received(id, options.Env)
 	now, err := e.decide(id, c)
 	if err != nil {
 		release()
@@ -120,6 +121,7 @@ func (e *Engine) decide(id string, c choice) (decided, error) {
 // do on this machine any more stops. The caller holds the workspace.
 func (e *Engine) keepRunning(now decided, c choice, given api.Environment) ([]api.Failure, error) {
 	p := now.plan
+	e.lookForGit(p, p.Services)
 	// What waits for a service that leaves must know it before the stop, or it
 	// would fail.
 	if err := e.refresh(p, now.work, given); err != nil {

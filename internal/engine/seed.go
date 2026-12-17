@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/secret"
 	"github.com/ObstinateM/lazydev/internal/supervisor"
 	"github.com/ObstinateM/lazydev/internal/workspace"
 )
@@ -45,6 +46,7 @@ func (e *Engine) beginSeed(id string, request api.SeedRequest) (target selection
 	if target.problem != nil {
 		return target, nil, translate(target.problem)
 	}
+	e.received(id, request.Env)
 	p, s := target.plan, target.services[0]
 	if s.Seed == nil {
 		return refused(api.CodeBadRequest, "service %q has no seed in the workspace file", s.Name)
@@ -99,7 +101,12 @@ func (e *Engine) seed(p plan, s *workspace.Service, given api.Environment) *supe
 	if s.Seed == nil {
 		return nil
 	}
+	p = p.with(given)
+	// Its ${env.NAME} read what the database gets.
+	p = p.with(p.environment(s.ID))
 	own := variables(p, s.Seed)
+	shown, secrets := hidden(p, s.Seed)
+	_, more := hidden(p, s)
 	return &supervisor.Seed{
 		Spec: supervisor.Spec{
 			ID:        s.Seed.ID,
@@ -107,7 +114,9 @@ func (e *Engine) seed(p plan, s *workspace.Service, given api.Environment) *supe
 			Shell:     s.Seed.Shell.Value,
 			Command:   s.Seed.Command.Value,
 			Dir:       s.Seed.Dir,
-			Inherited: e.inherited(s, given),
+			Inherited: p.environment(s.ID),
+			Secrets:   secret.NewValues(append(secrets, more...)),
+			Shown:     shown,
 			Env:       environment(own),
 			Problem:   unresolved(p, s.Seed),
 		},

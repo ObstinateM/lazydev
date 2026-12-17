@@ -7,6 +7,7 @@ import (
 
 	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/files"
+	"github.com/ObstinateM/lazydev/internal/secret"
 )
 
 // Spec is everything needed to run one service.
@@ -35,6 +36,12 @@ type Spec struct {
 	Problem string
 	// Port is the port that must be free before the start, or 0.
 	Port int
+
+	// Secrets are hidden in what the service prints, and in what is said about it.
+	Secrets secret.Values
+	// Shown has what may be shown of the values of Env and Files that have a
+	// secret. Like Written, it is only kept for later.
+	Shown map[string]string
 
 	// Written has parts of the workspace file as text, by key. Nothing here uses
 	// them: they only tell later whether the file says something else.

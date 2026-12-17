@@ -5,24 +5,23 @@ import (
 	"slices"
 
 	"github.com/ObstinateM/lazydev/internal/api"
-	"github.com/ObstinateM/lazydev/internal/files"
+	"github.com/ObstinateM/lazydev/internal/secret"
 	"github.com/ObstinateM/lazydev/internal/workspace"
 )
 
 // Config returns what a service receives from its workspace, and which config
-// gives each value.
-func (e *Engine) Config(id, name string) (api.Config, error) {
+// gives each value. The secrets have a mask, unless reveal is true: that is for a
+// person who asked to see them, this time.
+func (e *Engine) Config(id, name string, reveal bool) (api.Config, error) {
 	target, err := e.selection(id, []string{name}, true)
 	if err != nil {
 		return api.Config{}, err
 	}
 	service := target.services[0]
-	e.askGit(target.services)
+	e.askGit(target.services, target.plan.Locals...)
 	status := e.supervisor.Status(service.ID)
-	running, received := map[string]string{}, []files.File(nil)
-	if status.State.Active() {
-		running, received = values(status.Spec.Env), status.Spec.Files
-	}
+	was := started{spec: status.Spec, running: status.State.Active(), reveal: reveal}
+	running := was.values("")
 	own := service.Using
 	from := func(set bool) string {
 		if set {
@@ -48,7 +47,7 @@ func (e *Engine) Config(id, name string) (api.Config, error) {
 		config.Settings = append(config.Settings, setting)
 	}
 	for _, v := range variables(target.plan, service) {
-		variable := v.view(running)
+		variable := was.view("", v)
 		variable.From = from(slices.Contains(own.Variables, v.name))
 		config.Variables = append(config.Variables, variable)
 	}
@@ -65,10 +64,15 @@ func (e *Engine) Config(id, name string) (api.Config, error) {
 		}
 		variable := api.Variable{Name: name, From: absent[name]}
 		if value, found := running[name]; found {
-			variable.Running = &value
+			now := ""
+			if target.plan.Secret(name) {
+				now = secret.Mask
+			}
+			variable.Running, variable.Secret = was.shown("", name, value, now)
+			variable.Changed = true
 		}
 		config.Removed = append(config.Removed, variable)
 	}
-	config.Files = e.configFiles(target.plan, service, from(slices.Contains(own.Keys, "files")), received)
+	config.Files = e.configFiles(target.plan, service, from(slices.Contains(own.Keys, "files")), was)
 	return config, nil
 }

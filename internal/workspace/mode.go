@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/ObstinateM/lazydev/internal/secret"
 )
 
 // The modes that every service has. The other ones are the names of its
@@ -119,7 +121,7 @@ func (d *decoder) remote(node *yaml.Node, what string) Address {
 	}
 	u, err := url.Parse(field.Value)
 	if err != nil || u.Scheme == "" || u.Hostname() == "" || !validPort(u.Port()) {
-		d.fail(node, "%s must be a full address, such as https://billing.example.com, not %q", what, field.Value)
+		d.fail(node, "%s must be a full address, such as https://billing.example.com, not %q", what, secret.Address(field.Value))
 		return Address{}
 	}
 	port := u.Port()

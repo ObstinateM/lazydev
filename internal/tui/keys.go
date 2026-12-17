@@ -71,6 +71,9 @@ func (m *model) bindings() []section {
 	if panel.logs() != nil {
 		local = append(local, searchKey)
 	}
+	if c, shown := m.tab().(*config); shown {
+		local = append(local, c.keys()...)
+	}
 	return []section{
 		{panel.title, local},
 		{"Global", globalKeys()},

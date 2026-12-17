@@ -27,12 +27,17 @@ type config struct {
 	// answer is nil until the daemon has answered about this service.
 	answer *api.Config
 	err    error
+	// reveal is true while the user looks at the secrets. Nothing keeps it: it
+	// ends with the first look at something else. visible is true once the answer
+	// has them.
+	reveal, visible bool
 }
 
 type question struct {
 	client             *client.Client
 	workspace, service string
 	revision           int
+	reveal             bool
 }
 
 // filesInterval is how long what the tab says about files may be old. A
@@ -48,7 +53,10 @@ func configTab() tab {
 func (c *config) watch(m *model, open bool) tea.Cmd {
 	ws, _ := m.workspace()
 	service, found := m.service()
-	now := question{m.link.client, ws.ID, service.Name, m.revision}
+	if !open || !found || m.popup() != nil || ws.ID != c.asked.workspace || service.Name != c.asked.service {
+		c.hide()
+	}
+	now := question{m.link.client, ws.ID, service.Name, m.revision, c.reveal}
 	if !open {
 		c.again = time.Now()
 		return nil
@@ -63,10 +71,14 @@ func (c *config) watch(m *model, open bool) tea.Cmd {
 	c.asked, c.again = now, time.Time{}
 	ctx := m.ctx
 	return func() tea.Msg {
-		answer, err := now.client.Config(ctx, now.workspace, now.service)
+		ask := now.client.Config
+		if now.reveal {
+			ask = now.client.Reveal
+		}
+		answer, err := ask(ctx, now.workspace, now.service)
 		return update(func(*model) tea.Cmd {
 			if c.asked == now {
-				c.answer, c.err = &answer, err
+				c.answer, c.err, c.visible = &answer, err, now.reveal && err == nil
 				if err != nil || len(answer.Files) > 0 {
 					c.again = time.Now().Add(filesInterval)
 				}
@@ -74,6 +86,65 @@ func (c *config) watch(m *model, open bool) tea.Cmd {
 			return nil
 		})
 	}
+}
+
+// keys also work from the list of the services, like those of the logs.
+func (c *config) keys() []binding {
+	label := func(*model) string {
+		switch {
+		case c.reveal:
+			return "Hide the secrets"
+		case c.hides():
+			return "Show the secrets"
+		}
+		return ""
+	}
+	keys := []string{"v"}
+	if c.reveal {
+		keys = append(keys, "esc")
+	}
+	return []binding{{
+		keys: keys, label: "Show or hide the secrets", now: label, hint: true,
+		off: func(*model) string {
+			if !c.reveal && !c.hides() {
+				return "nothing is hidden here"
+			}
+			return ""
+		},
+		run: func(*model) tea.Cmd {
+			if c.reveal {
+				c.hide()
+			} else {
+				c.reveal = true
+			}
+			return nil
+		},
+	}}
+}
+
+// hides tells whether a value has a mask.
+func (c *config) hides() bool {
+	if c.answer == nil {
+		return false
+	}
+	secret := func(v api.Variable) bool { return v.Secret }
+	return slices.ContainsFunc(slices.Concat(c.answer.Variables, c.answer.Removed), secret) ||
+		slices.ContainsFunc(c.answer.Files, func(f api.ConfigFile) bool { return slices.ContainsFunc(f.Values, secret) })
+}
+
+// hide forgets an answer with secrets, also one that is still on its way.
+func (c *config) hide() {
+	if c.reveal {
+		c.reveal, c.visible, c.answer, c.err, c.asked = false, false, nil, nil, question{}
+	}
+}
+
+func (c *config) draw(m *model, width, height int) content {
+	drawn := c.page.draw(m, width, height)
+	if c.visible {
+		drawn.note = span{"The secrets are visible", m.theme.busy}
+	}
+	return drawn
 }
 
 func (c *config) text(m *model, width int) []string {
@@ -187,6 +258,12 @@ func (r *values) variable(v api.Variable, why string) {
 	}
 	if v.Source != v.Value && v.Source != v.Name {
 		r.add("", "", span{"from " + visible(v.Source), r.muted})
+	}
+	if v.Secret && v.Running != nil && *v.Running == v.Value {
+		if v.Changed && why != "" { // two masks look the same
+			r.add("", "", span{"runs with another value" + why, r.busy})
+		}
+		return
 	}
 	r.old(v.Running, why)
 }

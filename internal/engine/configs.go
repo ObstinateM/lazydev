@@ -16,7 +16,7 @@ import (
 // engine works as if configs did not exist.
 func newPlan(ws *workspace.Workspace, chosen choices.Workspace) plan {
 	now := *ws
-	p := plan{Workspace: &now, choices: chosen, templates: newTemplates()}
+	p := plan{Workspace: &now, choices: chosen, templates: newTemplates(), environment: func(string) api.Environment { return nil }}
 	if chosen.Preset == "" {
 		p.fallback = ws.DefaultPreset()
 	}
