@@ -26,7 +26,7 @@ The integration environment is one more process of this demo, so nothing leaves 
 
 - Node.js 24.15 or later, or 22.22.3 or later, with npm
 - Docker, for Postgres
-- the `lazydev` command. At the root of this repository: `go build ./cmd/lazydev`, then `export PATH="$PWD:$PATH"`
+- the `lazydev` command: see [Install](../../README.md#install), or at the root of this repository: `go build ./cmd/lazydev`, then `export PATH="$PWD:$PATH"`
 
 ## Step by step
 
