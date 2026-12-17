@@ -26,6 +26,27 @@ func (a *app) complete(root *cobra.Command) {
 		}
 	}
 	all := func(*workspace.Service) bool { return true }
+	// Most commands take no file, so a shell offers none, unless one is set below.
+	var quiet func(*cobra.Command)
+	quiet = func(command *cobra.Command) {
+		command.ValidArgsFunction = cobra.NoFileCompletions
+		for _, child := range command.Commands() {
+			quiet(child)
+		}
+	}
+	quiet(root)
+	on("validate", func(_ *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		if len(args) > 0 {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		return []string{"yaml", "yml"}, cobra.ShellCompDirectiveFilterFileExt
+	})
+	on("render", a.offer(func(ws *workspace.Workspace, args []string) []string {
+		if len(args) > 0 {
+			return nil
+		}
+		return serviceNames(ws, all)
+	}))
 	for _, path := range []string{"up", "down", "restart", "status", "logs", "files"} {
 		on(path, a.offer(func(ws *workspace.Workspace, args []string) []string {
 			return slices.DeleteFunc(serviceNames(ws, all), func(name string) bool { return slices.Contains(args, name) })
@@ -80,6 +101,14 @@ func (a *app) complete(root *cobra.Command) {
 		}
 		return nil
 	}))
+	if logs, _, err := root.Find([]string{"logs"}); err == nil {
+		_ = logs.RegisterFlagCompletionFunc("tail", cobra.FixedCompletions([]string{"all"}, cobra.ShellCompDirectiveNoFileComp))
+		for _, name := range []string{"grep", "since"} {
+			if logs.Flags().Lookup(name) != nil {
+				_ = logs.RegisterFlagCompletionFunc(name, cobra.NoFileCompletions)
+			}
+		}
+	}
 	_ = root.MarkPersistentFlagFilename("file", "yaml", "yml")
 	_ = root.RegisterFlagCompletionFunc("workspace", func(*cobra.Command, []string, string) ([]cobra.Completion, cobra.ShellCompDirective) {
 		return workspaceChoices(), cobra.ShellCompDirectiveNoFileComp

@@ -26,9 +26,14 @@ presets:
 // complete asks for the words that a shell would offer after these arguments.
 func (term *terminal) complete(args ...string) string {
 	term.t.Helper()
-	out := term.must(append([]string{"__complete"}, args...)...)
-	words, _, _ := strings.Cut(out, "\n:")
-	return strings.ReplaceAll(strings.TrimSpace(words), "\n", " ")
+	var words []string
+	for line := range strings.Lines(term.must(append([]string{"__complete"}, args...)...)) {
+		if strings.HasPrefix(line, ":") {
+			break
+		}
+		words = append(words, strings.TrimSuffix(line, "\n"))
+	}
+	return strings.Join(words, " ")
 }
 
 func TestCompletion(t *testing.T) {
@@ -48,6 +53,13 @@ func TestCompletion(t *testing.T) {
 		{[]string{"up", "--preset", ""}, "front-only"},
 		{[]string{"db", "reset", ""}, "orders-db"},
 		{[]string{"files", "restore", "orders", ""}, ".env"},
+		{[]string{"render", ""}, "orders billing orders-db"},
+		{[]string{"render", "orders", ""}, ""},
+		{[]string{"validate", ""}, "yaml yml"},
+		{[]string{"logs", "--tail", ""}, "all"},
+		{[]string{"logs", "--grep", ""}, ""},
+		{[]string{"guide", ""}, ""},
+		{[]string{"ls", ""}, ""},
 	} {
 		if got := term.complete(test.args...); got != test.want {
 			t.Errorf("lazydev %s<tab> offers %q, want %q", strings.Join(test.args, " "), got, test.want)

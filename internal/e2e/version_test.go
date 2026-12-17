@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -61,7 +62,7 @@ func (term *terminal) mustWith(program string, args ...string) (stdout, stderr s
 
 func TestVersionOfARelease(t *testing.T) {
 	t.Parallel()
-	term := newTerminal(t, "")
+	term := newTerminal(t, twoServices)
 	program := release(t, "v0.2.0")
 	out, _ := term.mustWith(program, "version")
 	want := regexp.MustCompile(`^lazydev v0\.2\.0\ncommit  0123456789ab\nbuilt   with go1\.\S+ for \w+/\w+\ndaemon  not running\n$`)
@@ -71,8 +72,20 @@ func TestVersionOfARelease(t *testing.T) {
 	if out, _ := term.mustWith(program, "--version"); out != "lazydev version v0.2.0\n" {
 		t.Errorf("--version: %q", out)
 	}
-	if _, err := term.command("daemon", "status").Output(); err != nil {
-		t.Fatal(err)
+	out, _ = term.mustWith(program, "version", "--json")
+	var answer struct {
+		Version, Commit string
+		Daemon          *struct{ Version, Order string }
+	}
+	if err := json.Unmarshal([]byte(out), &answer); err != nil || answer.Version != "v0.2.0" ||
+		answer.Commit != "0123456789abcdef0123456789abcdef01234567" || answer.Daemon != nil {
+		t.Errorf("version --json: %v\n%s", err, out)
+	}
+	term.mustWith(program, "up")
+	out, _ = term.mustWith(release(t, "v0.1.0"), "version", "--json")
+	if err := json.Unmarshal([]byte(out), &answer); err != nil || answer.Daemon == nil ||
+		answer.Daemon.Version != "v0.2.0" || answer.Daemon.Order != "newer" {
+		t.Errorf("version --json with a daemon: %v\n%s", err, out)
 	}
 }
 
@@ -109,12 +122,12 @@ func TestOlderDaemonInAScript(t *testing.T) {
 	}
 
 	_, said, code := term.runWith(newer, "daemon", "restart")
-	if code != 1 || !strings.Contains(said, "Nothing was done: add --yes") {
+	if code != 6 || !strings.Contains(said, "Nothing was done: add --yes") {
 		t.Errorf("restart without --yes: code %d\n%s", code, said)
 	}
-	_, said = term.mustWith(newer, "daemon", "restart", "--yes")
-	if !strings.Contains(said, "The daemon runs v0.2.0 now.") || !strings.Contains(said, "orders, web in shop started again.") {
-		t.Errorf("restart says:\n%s", said)
+	out, _ = term.mustWith(newer, "daemon", "restart", "--yes")
+	if !strings.Contains(out, "The daemon runs v0.2.0 now.") || !strings.Contains(out, "orders, web in shop started again.") {
+		t.Errorf("restart says:\n%s", out)
 	}
 	if out, _ := term.mustWith(newer, "version"); !strings.Contains(out, "daemon  v0.2.0, pid") {
 		t.Errorf("version after the restart:\n%s", out)
