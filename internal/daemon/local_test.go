@@ -154,7 +154,7 @@ func TestASecretIsNotWrittenInAFileThatGitTracks(t *testing.T) {
 	// Somebody adds it to git again while the service runs. A restart would write
 	// it, so the service goes on as it is.
 	p.git("update-index", "--no-skip-worktree", "secret.env")
-	if warnings := p.warnings(); !strings.Contains(warnings, "orders: A SECRET CAN END UP IN A COMMIT. LazyDev wrote TOKEN in secret.env, and git tracks it") {
+	if warnings := p.warnings(); !strings.Contains(warnings, "orders: A SECRET CAN END UP IN A COMMIT. LazyDev wrote TOKEN in secret.env, and git tracks it. Take it out of git with git rm --cached") {
 		t.Errorf("the warnings are %s", warnings)
 	}
 	result, err := p.c.Restart(t.Context(), p.ws.ID, "orders")

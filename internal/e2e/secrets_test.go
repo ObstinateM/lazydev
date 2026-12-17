@@ -64,7 +64,7 @@ func TestLocalFileAndSecretsFromTheCommandLine(t *testing.T) {
 	out := term.must("config", "orders")
 	contains(out, "shop "+filepath.Join(term.dir, "lazydev.yaml")+"\nLocal file: "+local, "\n* debug LEVEL\n",
 		"\nVARIABLE VALUE CONFIG IN THE FILE\n",
-		"\nAPI_KEY ******** default ********\n",
+		"\nAPI_KEY ******** default\n",
 		"\nDATABASE_URL postgres://app:********@localhost:5432/orders default postgres://app:${env.LAZY_PASSWORD}@localhost:5432/orders\n",
 		"\nEXTRA ******** default ${env.LAZY_EXTRA:-********}\n", "\nLEVEL debug debug\n",
 		"\nout/.env", "\nURL ******** default ${env.LAZY_PASSWORD}\n",

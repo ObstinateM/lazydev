@@ -298,12 +298,13 @@ func (e *Engine) fileWarnings(p plan, s *workspace.Service) []string {
 		names, state := joinNames(targets[target]), e.gitState(status.Path)
 		switch {
 		case names != "" && (state == git.Tracked || state == git.Untracked):
-			does := "tracks it"
+			// .gitignore alone does nothing for a file that git already follows.
+			does, advice := "tracks it", "Take it out of git with git rm --cached and add it to .gitignore"
 			if state == git.Untracked {
-				does = "does not ignore it"
+				does, advice = "does not ignore it", "Add it to .gitignore"
 			}
 			all = append(all, fmt.Sprintf("%s: A SECRET CAN END UP IN A COMMIT. LazyDev wrote %s in %s, and git %s. "+
-				"Add the file to .gitignore before you commit anything", s.Name, names, target, does))
+				"%s before you commit anything", s.Name, names, target, does, advice))
 		case state == git.Tracked:
 			all = append(all, fmt.Sprintf("%s: LazyDev writes %s, which git tracks, so its values can end up in a commit. "+
 				`To put the original back before that: lazydev files restore %[1]s`, s.Name, target))

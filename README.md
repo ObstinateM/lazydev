@@ -278,6 +278,8 @@ The values change with each mode, so they should not end up in a commit. When gi
 - tell git not to look at your changes, with `git update-index --skip-worktree <file>`. The warning stops too;
 - run `lazydev files restore` before you commit.
 
+**A file that receives a [secret](#what-is-hidden) is another matter.** When git tracks it, LazyDev does not write it and the service does not start, because the next `git commit -a` would take the secret. Use one of the first two ways above. When git does not track the file and does not ignore it either, LazyDev writes it, with a stronger warning. A new file with a secret can only be read by you.
+
 ### The keys of set
 
 For a `.env` file, a key is the name of a variable. For JSON and YAML, it is a path:
@@ -334,7 +336,7 @@ services:
 
 ```sh
 lazydev config                    # the config of each service
-lazydev config orders             # the configs of orders, and what they change
+lazydev config orders             # the configs of orders, and what it receives
 lazydev config orders debug       # choose one
 lazydev config orders --default   # back to the config of the file
 lazydev config --default          # the same for every service
@@ -467,6 +469,82 @@ An image with `data` restarts like any other service when its own definition or 
 
 An image without `data` would come back empty. LazyDev cannot know whether it is a database or a mere web server, so a switch neither restarts it nor stops it as useless. It shows as `outdated`, and the command says why. `on_change: restart` in the file allows it, for an image that holds nothing. Choosing another mode for that very service still stops it.
 
+## Your own file and secrets
+
+`lazydev.yaml` is for the whole team, in git. A `lazydev.local.yaml` beside it is for you: your paths, your secrets, what you prefer. Every part of it is optional, and it wins over the shared file:
+
+```yaml
+# lazydev.yaml
+name: shop
+secrets: [API_KEY]
+services:
+  orders:
+    path: apps/orders
+    command: pnpm start:dev
+    port: 3001
+    env:
+      LOG_LEVEL: info
+      API_KEY: ""
+      DATABASE_URL: "postgres://app:${env.DB_PASSWORD}@localhost:5432/orders"
+```
+
+```yaml
+# lazydev.local.yaml
+services:
+  orders:
+    path: ~/work/orders-v2
+    port: 3101
+    env: { LOG_LEVEL: debug, API_KEY: my-own-key }
+```
+
+Add `*.local.yaml` to your `.gitignore`. As long as git can see the local file, `lazydev status` and the terminal UI show a warning.
+
+- **Maps are merged, lists are replaced.** Above, `DATABASE_URL` stays. An `include` or a `depends_on` in the local file has to repeat what it keeps. `secrets` is the exception: the two lists add up, so that nobody shows a secret of the team by accident.
+- **It may contain anything that the shared file may**, such as a service of your own, a `preset:` or a mode. `null` removes what the shared file has: `services: { mailer: null }`. Under `configs`, a variable that is `null` keeps the meaning that it has [there](#named-configs).
+- **Each shared file has its own local file**, with its name: `databases.local.yaml` beside `databases.yaml`. It also counts in the workspaces that include `databases.yaml`, so change a service of an included file there.
+- **Paths** are relative to the folder of both files.
+- **Mistakes** show the file that they come from, with the line. When the shared file is only wrong because of yours, the message says so.
+- **It is not a workspace.** LazyDev does not list it and does not open it alone. It follows its changes like those of the shared file.
+
+### Variables of your environment
+
+`${env.NAME}` reads a variable of your terminal, and `${env.NAME:-fallback}` has a value for when it is not set. As in a shell, `:-` also replaces an empty variable. Without it, an empty variable is an empty value, and one that is not set is an error: the command names the variable and every place that needs it, and starts nothing at all.
+
+```
+$ lazydev up
+lazydev.yaml:12:21: variable DATABASE_URL of orders needs DB_PASSWORD, which is not set in your environment
+Nothing was started. Set it in this terminal, or write a default value in the file: ${env.DB_PASSWORD:-value}
+```
+
+It works in `env`, in the `env` of a seed, and in `content` and `set` of [files](#config-files). A template reads it too. It does not work in `port`, `path`, `remotes`, `command` and the other keys: where a service is must not depend on the terminal that looks at it. Write your own value in the local file instead, as `port: 3101` above. A service cannot have the name `env`.
+
+Several terminals can have different values. A service keeps those of the terminal that started it, until its next start: looking at it from another terminal changes nothing and does not make it `outdated`. For what does not run, LazyDev shows the values of the terminal that used the workspace last. They stay in the memory of the daemon, and it does not write them to the disk.
+
+### What is hidden
+
+Wherever LazyDev shows a configuration, `********` takes the place of:
+
+- what comes from `${env.NAME}`, its default value too. The rest stays readable: `postgres://app:********@localhost:5432/orders`;
+- the whole value of a variable, or of a key of `set`, whose name is under `secrets`;
+- the password in any address, such as `https://me:********@example.com`.
+
+The daemon does it, so neither the terminal UI, nor `--json`, nor the messages, nor its own log have the value. The number of stars says nothing about the length. **A password that you write in the local file is only hidden when `secrets` has the name of its variable.**
+
+To see the values, ask each time:
+
+```sh
+lazydev config orders            # what orders receives
+lazydev config orders --reveal   # the same, with the secrets
+```
+
+In the terminal UI, `v` does it in the Config tab. They are hidden again as soon as you look at something else.
+
+The program itself gets the real values, so some places have them by nature:
+
+- **The logs.** What a service prints is its own output. LazyDev also puts `********` there, for the secrets that it knows and that have 8 characters or more: hiding a short one such as `dev` would damage every line that has this word. It does so before it writes the line. It is a help and not a guarantee, because a program can print a secret in another form. The values of `HOME`, `PATH`, `USER` and the like stay readable in the logs, or no path would be.
+- **The generated files**, and the copies that LazyDev keeps of them. See [Files that git tracks](#files-that-git-tracks).
+- **A container.** `docker inspect` shows its variables.
+
 ## Share services between workspaces
 
 A workspace can include others. A team then describes its databases and its services once, and each project takes what it needs:
@@ -570,6 +648,8 @@ Each name has a colour, which is the same in the terminal UI and in `lazydev log
 
 **Colours.** Services write to a pipe, not to a terminal, and most tools then turn their colours off. So LazyDev sets `FORCE_COLOR=1` and `CLICOLOR_FORCE=1`, which most tools of Node.js and many others follow. It sets neither as soon as your terminal or `env` has `NO_COLOR`, `FORCE_COLOR`, `CLICOLOR_FORCE` or `CLICOLOR=0`. To turn the colours of one service off, write `env: { NO_COLOR: 1 }`. Some tools have a variable of their own, such as `CARGO_TERM_COLOR: always` or `SPRING_OUTPUT_ANSI_ENABLED: always`. LazyDev also sets `PYTHONUNBUFFERED=1`, unless you did, because Python otherwise keeps its lines for a while. A Docker image gets none of these variables.
 
+**Secrets.** Those that LazyDev knows show as `********`, also on the disk, with [some limits](#what-is-hidden).
+
 **Control sequences.** Colours and styles stay. Everything else that acts on a terminal is taken out: cursor moves, screen clears, window titles, links. A progress bar that rewrites its line leaves its last state only. `lazydev logs` prints colours on a terminal, and plain text to a file or a pipe.
 
 ## Terminal UI
@@ -583,8 +663,9 @@ Each name has a colour, which is the same in the terminal UI and in `lazydev log
 | `m` | Choose where the selected service runs, or go back to the modes of the file. The menu says what would start, restart and stop |
 | `c` | The same for the config of the selected service |
 | `p` | The same with a preset for the whole workspace |
+| `v` | In the Config tab, show the [secrets](#what-is-hidden), or hide them again |
 | `D` | Destroy the data of the selected database, after a confirmation |
-| `e` | Edit the workspace file in `$EDITOR`, or the included file that defines the selected service or that has a mistake |
+| `e` | Edit the workspace file in `$EDITOR`, or the included file that defines the selected service, or the file that has a mistake |
 | `ctrl+r` | Go to a recent workspace. Type to filter by name, state or path |
 | `d` | In Workspaces, remove the selected one from the list. Its file and its data stay |
 | `S` | In Workspaces, stop the services of every workspace |
@@ -604,7 +685,7 @@ In a project, its workspace is selected. Elsewhere, what runs comes first. Movin
 
 The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns by 12 lines.
 
-The Services and Databases panels show the mode of each service, and `outdated` when a restart would give it something new. `restarts soon`, `new files soon` and `stops soon` announce what the [switch](#switch-while-everything-runs) under way will do. In a narrow panel, `local` is the first thing to go. A config that is not the one of the file comes after the mode, as `+debug`. The Config tab has the variables that the service receives from the file, with their final value, and the [files](#config-files) that LazyDev writes for it. For a service with configs, it also has the other keys that a config can change, and says which config gives each value.
+The Services and Databases panels show the mode of each service, and `outdated` when a restart would give it something new. `restarts soon`, `new files soon` and `stops soon` announce what the [switch](#switch-while-everything-runs) under way will do. In a narrow panel, `local` is the first thing to go. A config that is not the one of the file comes after the mode, as `+debug`. The Config tab has the variables that the service receives from the file, with their final value, and the [files](#config-files) that LazyDev writes for it. For a service with configs, it also has the other keys that a config can change, and says which config gives each value. Secrets are hidden, and `v` shows them until you look at something else.
 
 | Symbol | State |
 | --- | --- |
@@ -732,7 +813,7 @@ The containers and the volumes have names that begin with `lazydev-` and carry l
 
 ## Variables and tool versions
 
-A service gets the environment of the terminal that starts it. After a change of `PATH` or of a variable, `lazydev restart` in that terminal is enough. The terminal UI gives the environment of the terminal where it was opened: open it again after a change. What `env` sets in the file wins. Only `COLUMNS`, `LINES` and the names that begin with `LAZYDEV_` are left out, because they describe the terminal and LazyDev itself.
+A service gets the environment of the terminal that starts it. After a change of `PATH` or of a variable, `lazydev restart` in that terminal is enough. The terminal UI gives the environment of the terminal where it was opened: open it again after a change. What `env` sets in the file wins. Only `COLUMNS`, `LINES` and the names that begin with `LAZYDEV_` are left out, because they describe the terminal and LazyDev itself. To put a variable of your terminal in a value of the file, see [Variables of your environment](#variables-of-your-environment).
 
 When the version of a tool depends on the folder, as with mise or direnv, say how to get it with `shell`. It is a prefix for the commands:
 
@@ -757,7 +838,7 @@ The whole command runs inside the prefix, in the folder of the service. What `en
 
 The first command starts a daemon, one per user, which owns the services. They keep running when the terminal closes. Stopping a service stops every process that it started: first with SIGTERM, then by force after 10 seconds. If the daemon crashes, the next command starts a new one, which stops the processes and the containers left behind.
 
-The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state, the list of recent workspaces, the originals of the [files](#config-files) that LazyDev changed and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. What the services print is written there, in the `logs` folder. The daemon has a log of its own, `daemon.log`, limited to 1 MB plus the 1 MB before it in `daemon.log.1`.
+The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state, the list of recent workspaces, the originals of the [files](#config-files) that LazyDev changed and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. What the services print is written there, in the `logs` folder. The daemon has a log of its own, `daemon.log`, limited to 1 MB plus the 1 MB before it in `daemon.log.1`. Only you can read this folder and each file in it: the daemon checks it at every start, also for the files of an older version.
 
 ## Status for scripts
 
@@ -773,6 +854,7 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `opened_at` | When the workspace was last opened, or `null`. |
 | `warnings` | A list of texts about what may surprise. |
 | `includes` | The files that it includes, directly or not, each with its `id`, `name` and `file`. |
+| `local_files` | The paths of the [local files](#your-own-file-and-secrets) that complete it. |
 | `preset`, `preset_modified` | The name of the preset in force, or `""`, and whether some mode or config differs from it. |
 | `default_preset` | The one that the file sets with `preset`, or `""`. |
 | `presets` | Those of the file, each with its `name` and its `changes`: what choosing it now would do. |
@@ -835,6 +917,8 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `remote` | It is not on this machine, and the others use its `url`. |
 | `off` | Its mode is `off`, so nothing runs. |
 | `skipped` | The task does not run, because it would use something remote. What needs it starts without it. |
+
+The values are not there. `lazydev config orders --json` has them, with `********` for the secrets unless you add `--reveal`. `lazydev config --help` describes its fields.
 
 ## Logs for scripts
 

@@ -75,39 +75,41 @@ func configName(service api.Service) string {
 	return service.Config
 }
 
-// printConfigs shows the config of each service, or all those of the only one
-// that was asked for.
-func printConfigs(w io.Writer, ws api.Workspace, services []string) error {
+// printConfigs shows the config of each service.
+func printConfigs(w io.Writer, ws api.Workspace, _ []string) error {
 	printTitle(w, ws)
 	table := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
-	if len(services) == 1 {
-		fmt.Fprintln(table, "  CONFIG\tCHANGES")
-		for _, config := range ws.Services[0].Configs {
-			mark := " "
-			if config.Name == ws.Services[0].Config {
-				mark = "*"
+	fmt.Fprintln(table, "SERVICE\tCONFIG\tCHANGES\tOTHER CONFIGS")
+	for _, service := range ws.Services {
+		var changes, others []string
+		for _, config := range service.Configs {
+			if config.Name == service.Config {
+				changes = config.Changes
+			} else {
+				others = append(others, config.Name)
 			}
-			fmt.Fprintf(table, "%s %s\t%s\n", mark, config.Name, list(config.Changes))
 		}
-	} else {
-		fmt.Fprintln(table, "SERVICE\tCONFIG\tCHANGES\tOTHER CONFIGS")
-		for _, service := range ws.Services {
-			var changes, others []string
-			for _, config := range service.Configs {
-				if config.Name == service.Config {
-					changes = config.Changes
-				} else {
-					others = append(others, config.Name)
-				}
-			}
-			fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", service.Name, configName(service), list(changes), list(others))
-		}
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", service.Name, configName(service), list(changes), list(others))
 	}
 	if err := table.Flush(); err != nil {
 		return err
 	}
 	printWarnings(w, ws)
 	return nil
+}
+
+// printChoices shows the configs that one service can have.
+func printChoices(w io.Writer, service api.Service) error {
+	table := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
+	fmt.Fprintln(table, "  CONFIG\tCHANGES")
+	for _, config := range service.Configs {
+		mark := " "
+		if config.Name == service.Config {
+			mark = "*"
+		}
+		fmt.Fprintf(table, "%s %s\t%s\n", mark, config.Name, list(config.Changes))
+	}
+	return table.Flush()
 }
 
 func list(names []string) string {

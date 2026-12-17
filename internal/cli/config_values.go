@@ -40,13 +40,11 @@ func withValues(command *cobra.Command, a *app) *cobra.Command {
 		case byDefault || len(args) != 1:
 			return choose(cmd, args)
 		}
-		if !*asJSON {
-			if err := choose(cmd, args); err != nil {
-				return err
-			}
-		}
 		c, ws, err := a.open(cmd.Context())
 		if err != nil {
+			return err
+		}
+		if ws, err = c.Workspace(cmd.Context(), ws.ID, args...); err != nil {
 			return err
 		}
 		ask := c.Config
@@ -63,7 +61,16 @@ func withValues(command *cobra.Command, a *app) *cobra.Command {
 			encoder.SetEscapeHTML(false)
 			return encoder.Encode(config)
 		}
-		return printValues(cmd.OutOrStdout(), config, *reveal)
+		printInvalid(cmd.ErrOrStderr(), ws)
+		printTitle(cmd.OutOrStdout(), ws)
+		if err := printChoices(cmd.OutOrStdout(), ws.Services[0]); err != nil {
+			return err
+		}
+		if err := printValues(cmd.OutOrStdout(), config, *reveal); err != nil {
+			return err
+		}
+		printWarnings(cmd.OutOrStdout(), ws)
+		return nil
 	}
 	return command
 }
@@ -86,7 +93,7 @@ func printValues(w io.Writer, config api.Config, revealed bool) error {
 			if v.Error != "" {
 				value = "no value: " + v.Error
 			}
-			if source == v.Value && !v.Secret || source == v.Name || revealed && source == v.Value {
+			if source == v.Value {
 				source = ""
 			}
 			fmt.Fprintln(t, strings.TrimRight(strings.Join([]string{printable(v.Name), value, v.From, printable(source)}, "\t"), "\t"))
