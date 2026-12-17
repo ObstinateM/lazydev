@@ -61,8 +61,10 @@ type service struct {
 	action sync.Mutex
 	// life is the current start, or the last one. It belongs to action.
 	life *life
-	// status belongs to mu.
-	status Status
+	// status belongs to mu, and so does removedAt: when the last container of the
+	// service was removed.
+	status    Status
+	removedAt time.Time
 }
 
 // New returns a Supervisor. Call Recover before anything else.
