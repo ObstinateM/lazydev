@@ -933,6 +933,7 @@ After an upgrade of LazyDev, `lazydev schema > lazydev.schema.json` updates it.
 | Logs tab | `lazydev logs orders --follow` |
 | `/`, `n`, `N` in the logs | `lazydev logs orders --grep text` |
 | Config tab | `lazydev config orders`, and `lazydev render orders` for the final values |
+| `v` in the Config tab | `lazydev config orders --reveal`, `lazydev render orders --reveal` |
 | Files of the Config tab | `lazydev files`, `lazydev files restore orders` |
 
 ## Status for scripts
