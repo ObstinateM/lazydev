@@ -17,7 +17,7 @@ const (
 	// downloadLimit is how long an image may take. A stop ends it at any time.
 	downloadLimit = time.Hour
 	// followGrace is how long the docker command that follows a container has to
-	// end after it.
+	// end after it, or the other way round.
 	followGrace = 5 * time.Second
 	// releaseLimit is how long Docker has to release the port of a container that
 	// is gone. It takes some milliseconds, or seconds when Docker is busy.
@@ -88,6 +88,11 @@ func (c *container) Result() (exit process.Exit, reason string, err error) {
 		return exit, "", c.stopError
 	}
 	state, err := c.docker.State(context.Background(), c.id)
+	if err == nil && state.Running {
+		// Docker takes the logs away from a container that somebody removes while
+		// it still runs.
+		state, err = c.docker.Wait(context.Background(), c.id, followGrace)
+	}
 	switch {
 	case err != nil:
 		reason = "the container is lost: " + err.Error()
@@ -96,9 +101,13 @@ func (c *container) Result() (exit process.Exit, reason string, err error) {
 	default:
 		exit.Code = state.ExitCode
 	}
-	err = c.supervisor.removeContainer(c.docker, c.owner)
-	if errors.Is(err, docker.ErrNotRunning) {
+	found, err := c.supervisor.removeContainer(c.docker, c.owner)
+	switch {
+	case errors.Is(err, docker.ErrNotRunning):
 		return exit, "Docker stopped, and the container with it", nil
+	case err == nil && !found:
+		reason = "the container was removed outside LazyDev"
+		c.supervisor.released(c.owner.Service)
 	}
 	c.awaitPort()
 	return exit, reason, err
@@ -166,7 +175,7 @@ func (s *Supervisor) launchContainer(ctx context.Context, spec Spec) (*launched,
 		return fail(err)
 	}
 	abandon := func(err error) (*launched, error) {
-		if stuck := s.removeContainer(d, owner); stuck != nil && !errors.Is(stuck, docker.ErrNotRunning) {
+		if _, stuck := s.removeContainer(d, owner); stuck != nil && !errors.Is(stuck, docker.ErrNotRunning) {
 			err = &stuckError{fmt.Errorf("%w, and its container cannot be removed: %w", err, stuck)}
 		}
 		return fail(err)
@@ -251,13 +260,18 @@ func (s *Supervisor) awaitRelease(ctx context.Context, spec Spec) error {
 func (s *Supervisor) remove(ctx context.Context, d *docker.Docker, owner docker.Owner) (found bool, err error) {
 	found, err = d.Remove(ctx, owner, s.options.StopGrace)
 	if found {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if service := s.services[owner.Service]; service != nil {
-			service.removedAt = time.Now()
-		}
+		s.released(owner.Service)
 	}
 	return found, err
+}
+
+// released keeps the time when the container of a service went away.
+func (s *Supervisor) released(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if service := s.services[id]; service != nil {
+		service.removedAt = time.Now()
+	}
 }
 
 // removedAt is when the last container of a service went away, as far as this
@@ -270,11 +284,11 @@ func (s *Supervisor) removedAt(id string) time.Time {
 
 // removeContainer stops and removes the container of a service. The record
 // stays after an error, so that the next start, stop or daemon tries again.
-func (s *Supervisor) removeContainer(d *docker.Docker, owner docker.Owner) error {
-	if _, err := s.remove(context.Background(), d, owner); err != nil {
-		return err
+func (s *Supervisor) removeContainer(d *docker.Docker, owner docker.Owner) (found bool, err error) {
+	if found, err = s.remove(context.Background(), d, owner); err != nil {
+		return found, err
 	}
-	return s.records.remove(containerRecord(owner.Service))
+	return found, s.records.remove(containerRecord(owner.Service))
 }
 
 // removeLeft removes the container that a service may have left when Docker

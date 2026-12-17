@@ -53,7 +53,7 @@ func (s *Supervisor) removeData(spec Spec) error {
 		return err
 	}
 	// A container that a crash left would still hold the volumes.
-	if err := s.removeContainer(d, s.owner(spec)); err != nil {
+	if _, err := s.removeContainer(d, s.owner(spec)); err != nil {
 		return err
 	}
 	volumes := s.owner(spec).Volumes(spec.Image.Data)
