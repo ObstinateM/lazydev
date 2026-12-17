@@ -28,12 +28,12 @@ func TestTwoWorkspacesShareAService(t *testing.T) {
 	out := term.must("-f", "shop.yaml", "up")
 	line(t, out, "SERVICE", "UPTIME", "FROM")
 	line(t, out, "db", "running", "databases")
-	if strings.Contains(out, "it too") {
+	if strings.Contains(out, "also used") {
 		t.Errorf("nobody else uses db:\n%s", out)
 	}
 	line(t, term.must("-f", "blog.yaml", "status"), "db", "running for shop", "databases")
 
-	expect(t, term.must("-f", "blog.yaml", "up"), "db: shop uses it too")
+	expect(t, term.must("-f", "blog.yaml", "up"), "also used by shop: db")
 	list := term.must("ls")
 	line(t, list, "shop", "running", "2/2")
 	line(t, list, "blog", "running", "2/2")
@@ -48,7 +48,7 @@ func TestTwoWorkspacesShareAService(t *testing.T) {
 	term.must("-f", "shop.yaml", "up")
 	out = term.must("-f", "shop.yaml", "restart")
 	expect(t, out, "db: not restarted, because blog uses it too. To restart it for all: lazydev restart db")
-	if strings.Contains(out, "\ndb: blog uses it too\n") {
+	if strings.Contains(out, "also used") {
 		t.Errorf("the same thing is told twice:\n%s", out)
 	}
 	out = term.must("-f", "shop.yaml", "down")

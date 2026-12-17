@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -51,8 +52,10 @@ func serviceInfo(t theme, ws api.Workspace, service api.Service, width int) []st
 	if others := ws.Others(service); len(others) > 0 && ws.Uses(service) {
 		add("Runs for", span{workspaceNames(service.UsedBy), t.plain})
 	}
-	if len(service.SharedWith) > 0 {
-		add("Also in", span{workspaceNames(service.SharedWith), t.plain})
+	if idle := slices.DeleteFunc(slices.Clone(service.SharedWith), func(ws api.WorkspaceRef) bool {
+		return slices.Contains(service.UsedBy, ws)
+	}); len(idle) > 0 {
+		add("Also in", span{workspaceNames(idle), t.plain})
 	}
 	mode := t.mode(service)
 	switch {

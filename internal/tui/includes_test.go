@@ -87,7 +87,7 @@ func TestAServiceThatRunsForAnotherWorkspace(t *testing.T) {
 	// It is up, and space makes it one of this workspace too.
 	screen.Press("2", "j", "]", "]")
 	screen.ExpectLine("State", "● running for shop")
-	screen.ExpectLine("Also in", "shop")
+	screen.ExpectNo("Also in")
 	screen.Press("space")
 	screen.ExpectLine("blog", "1/2")
 	screen.ExpectLine("State", "● running")
@@ -103,6 +103,8 @@ func TestAServiceThatRunsForAnotherWorkspace(t *testing.T) {
 	if state := s.state(shop, "db"); state != api.StateRunning {
 		t.Errorf("db is %s", state)
 	}
+	s.down(shop)
+	screen.ExpectLine("Also in", "shop")
 }
 
 func TestStopAWorkspaceWhoseServiceRunsForAnother(t *testing.T) {

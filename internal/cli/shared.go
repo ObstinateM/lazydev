@@ -48,18 +48,22 @@ func workspaceNames(all []api.WorkspaceRef) string {
 // printShared says under the table which services other workspaces use too. The
 // kept ones have a message of their own.
 func printShared(w io.Writer, ws api.Workspace, kept []api.Kept) {
-	before := "\n"
+	shared := map[string][]string{}
+	var users []string
 	for _, service := range ws.Services {
-		others := ws.Others(service)
+		others := workspaceNames(ws.Others(service))
 		told := slices.ContainsFunc(kept, func(k api.Kept) bool { return k.Service == service.Name })
-		if len(others) == 0 || !ws.Uses(service) || told {
+		if others == "" || !ws.Uses(service) || told {
 			continue
 		}
-		use := "uses"
-		if len(others) > 1 {
-			use = "use"
+		if shared[others] == nil {
+			users = append(users, others)
 		}
-		fmt.Fprintf(w, "%s%s: %s %s it too\n", before, service.Name, workspaceNames(others), use)
+		shared[others] = append(shared[others], service.Name)
+	}
+	before := "\n"
+	for _, others := range users {
+		fmt.Fprintf(w, "%salso used by %s: %s\n", before, others, strings.Join(shared[others], ", "))
 		before = ""
 	}
 }
