@@ -127,8 +127,10 @@ func (e *Engine) Explain(result api.ActionResult) api.ActionResult {
 		}
 		service := result.Workspace.Services[at]
 		// The message of a seed has what the seed printed. Without a start, the
-		// lines are those of another run.
-		if service.StartedAt == nil || service.Seed != nil && service.Seed.Error != "" {
+		// lines are those of another run. A service that waits for others has
+		// nothing to say about it.
+		waits := f.Code == api.FailureNotReady && (service.Next != "" || service.State == api.StateWaiting)
+		if service.StartedAt == nil || service.Seed != nil && service.Seed.Error != "" || waits {
 			continue
 		}
 		f.Logs = append(f.Logs, e.lastLines(service.ID)...)

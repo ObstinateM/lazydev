@@ -20,6 +20,12 @@ var habits = map[string]string{
 	"url": "http", "src": "template", "source": "template", "dest": "target", "apps": "services",
 }
 
+// valueHabits are values of other tools, with the one that has their meaning
+// here.
+var valueHabits = map[string]string{
+	"always": onFailure, "unless-stopped": onFailure, "on_failure": onFailure, "never": "no", "job": task, "oneshot": task,
+}
+
 // near completes the last problem with the known name that is closest to what
 // the file has.
 func (d *decoder) near(typed string, known []string) {

@@ -121,15 +121,16 @@ func choiceOfPreset(name string) choice {
 }
 
 func noPreset(p plan, name string) error {
-	message := p.Name + " has no presets, add them under presets in the file"
+	failure := &api.Error{Code: api.CodePresetNotFound, Message: p.Name + " has no presets, add them under presets in the file"}
 	if len(p.Presets) > 0 {
 		names := make([]string, len(p.Presets))
 		for i, preset := range p.Presets {
 			names[i] = preset.Name
 		}
-		message = fmt.Sprintf("%s has no preset %q, it has: %s", p.Name, name, joinNames(names))
+		failure.Message = fmt.Sprintf("%s has no preset %q, it has: %s", p.Name, name, joinNames(names))
+		failure.Hint = meant(name, names)
 	}
-	return &api.Error{Code: api.CodePresetNotFound, Message: message}
+	return failure
 }
 
 // viewPresets says which preset is in force, and what each one would change.

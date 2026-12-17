@@ -80,10 +80,10 @@ func TestCheckWarnsAboutThisMachine(t *testing.T) {
 		t.Fatalf("%+v, %v", ws, err)
 	}
 	got := strings.Join(lines(dir, warnings), "\n")
-	if want := `lazydev.yaml:2: the folder apps/ordres of service "orders" does not exist [orders]
+	if want := `lazydev.yaml:2: the folder apps/ordres of service "orders" does not exist [apps/orders]
 lazydev.yaml:3: services "orders" and "billing" have the same port 3001, so they cannot both run on this machine
 lazydev.yaml:4: the folder other/place of service "web" does not exist
-lazydev.yaml:5: the folder apps/order of seed of service "db" does not exist [orders]`; got != want {
+lazydev.yaml:5: the folder apps/order of seed of service "db" does not exist [apps/orders]`; got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }

@@ -862,12 +862,18 @@ Without a terminal, LazyDev shows no colour, no animation and asks no question. 
 
 ```
 $ lazydev up --wait
-orders: ended with exit code 1
-  | starting
+shop  /src/shop/lazydev.yaml
+
+SERVICE   MODE    STATE                    PORT    PID     UPTIME
+billing   local   running                  41601   81537   13s
+orders    local   failed                   41602   -       -
+web       local   running without orders   41603   81539   11s
+orders: ended with exit code 1 before it was ready
   | Error: BILLING_URL is required
-web: not started, because orders failed
 To read more: lazydev logs orders
 ```
+
+The table goes to the standard output, the failures and the hint to the standard error.
 
 `--timeout 2m` sets how long to wait, 90 seconds by default, and implies `--wait`. When the time is over, the command ends with code 5, says what each service still waits for, and the services go on starting.
 

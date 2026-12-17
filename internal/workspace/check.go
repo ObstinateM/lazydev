@@ -71,7 +71,7 @@ func (c *checker) service(s *Service) {
 		if errors.As(err, &problems) {
 			c.problems = append(c.problems, problems...)
 		} else if err != nil {
-			c.warn(f.Template.Pos, nearby(path), "%v", err)
+			c.warn(f.Template.Pos, nearby(path, path), "%v", err)
 		}
 	}
 }
@@ -88,20 +88,24 @@ func (c *checker) folder(s *Service, label string) bool {
 	if err == nil {
 		c.warn(s.Path.Pos, "", "the path %s of %s is not a folder", s.Path.Value, label)
 	} else {
-		c.warn(s.Path.Pos, nearby(s.Dir), "the folder %s of %s does not exist", s.Path.Value, label)
+		c.warn(s.Path.Pos, nearby(s.Path.Value, s.Dir), "the folder %s of %s does not exist", s.Path.Value, label)
 	}
 	return false
 }
 
-// nearby returns the name that the last part of a missing path was probably
-// meant for.
-func nearby(path string) string {
+// nearby returns the path that a missing one was probably meant to be, written
+// as the file writes it, or "". Only its last name is looked at.
+func nearby(written, path string) string {
 	entries, _ := os.ReadDir(filepath.Dir(path))
 	names := make([]string, len(entries))
 	for i, entry := range entries {
 		names[i] = entry.Name()
 	}
-	return suggest.Nearest(filepath.Base(path), names)
+	name := suggest.Nearest(filepath.Base(path), names)
+	if name == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(written), name)
 }
 
 // ports finds the services that take the same one. They can be right, when their

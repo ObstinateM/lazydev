@@ -17,6 +17,7 @@ import (
 	"github.com/ObstinateM/lazydev/internal/home"
 	"github.com/ObstinateM/lazydev/internal/output"
 	"github.com/ObstinateM/lazydev/internal/recents"
+	"github.com/ObstinateM/lazydev/internal/suggest"
 	"github.com/ObstinateM/lazydev/internal/supervisor"
 	"github.com/ObstinateM/lazydev/internal/workspace"
 )
@@ -224,6 +225,14 @@ func (e *Engine) selection(id string, names []string, withRemoved bool) (selecti
 	return selection{plan: p, services: chosen, problem: o.problem, listed: o.listed}, err
 }
 
+// meant is the hint of an error about a name that does not exist, or "".
+func meant(typed string, known []string) string {
+	if near := suggest.Nearest(typed, known); near != "" {
+		return fmt.Sprintf("Did you mean %q?", near)
+	}
+	return ""
+}
+
 // choose keeps the order of the file, and refuses the request as a whole when
 // a name is unknown.
 func choose(workspaceName string, all []*workspace.Service, names []string) ([]*workspace.Service, error) {
@@ -239,6 +248,7 @@ func choose(workspaceName string, all []*workspace.Service, names []string) ([]*
 			return nil, &api.Error{
 				Code:    api.CodeServiceNotFound,
 				Message: fmt.Sprintf("no service named %q in %s, which has: %s", name, workspaceName, joinNames(known)),
+				Hint:    meant(name, known),
 			}
 		}
 	}

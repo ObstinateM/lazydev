@@ -133,7 +133,7 @@ func choiceOfMode(names []string, mode string) choice {
 		for _, s := range target.services {
 			if mode != "" && !slices.Contains(s.Modes(), mode) {
 				return choices.Workspace{}, &api.Error{Code: api.CodeModeNotFound, Message: fmt.Sprintf(
-					"%s has no mode %q, it has: %s", s.Name, mode, strings.Join(s.Modes(), ", "))}
+					"%s has no mode %q, it has: %s", s.Name, mode, strings.Join(s.Modes(), ", ")), Hint: meant(mode, s.Modes())}
 			}
 		}
 		return target.plan.change(names, func(choice *choices.Service) *string { return &choice.Mode }, mode), nil

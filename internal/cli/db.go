@@ -61,10 +61,10 @@ because it would lose its data: stop it there first.`,
 				default:
 					return usage("%s is remote (%s), and LazyDev only empties a database that runs on this machine", name, service.Mode)
 				}
-				what := ""
-				if data := service.Data; len(data) > 0 {
-					what = " (" + strings.Join(data, ", ") + ")"
+				if len(service.Data) == 0 {
+					return usage("%s has no data in the workspace file, so LazyDev keeps nothing that it could empty", name)
 				}
+				what := " (" + strings.Join(service.Data, ", ") + ")"
 				shared := ""
 				if len(service.SharedWith) > 0 {
 					shared = " It is the same data in " + workspaceNames(service.SharedWith) + "."

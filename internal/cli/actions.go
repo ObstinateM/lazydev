@@ -146,7 +146,12 @@ func (a *app) printResult(cmd *cobra.Command, result api.ActionResult, named boo
 	if err := printWorkspace(cmd.OutOrStdout(), result.Workspace); err != nil {
 		return err
 	}
-	printNotes(cmd.OutOrStdout(), result.Workspace, false)
+	// The failures come with their own lines.
+	others := result.Workspace
+	others.Services = slices.DeleteFunc(slices.Clone(others.Services), func(s api.Service) bool {
+		return slices.ContainsFunc(result.Failures, func(f api.Failure) bool { return f.Service == s.Name })
+	})
+	printNotes(cmd.OutOrStdout(), others, false)
 	printSteps(cmd.OutOrStdout(), result)
 	printSkipped(cmd.OutOrStdout(), result.Workspace, result.Failures)
 	printShared(cmd.OutOrStdout(), result.Workspace, result.Kept)

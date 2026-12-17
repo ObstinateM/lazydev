@@ -47,7 +47,7 @@ func choiceOfConfig(names []string, config string) choice {
 		for _, s := range target.services {
 			if config != "" && s.With(config) == nil {
 				return choices.Workspace{}, &api.Error{Code: api.CodeConfigNotFound, Message: fmt.Sprintf(
-					"%s has no config %q, it has: %s", s.Name, config, strings.Join(s.ConfigNames(), ", "))}
+					"%s has no config %q, it has: %s", s.Name, config, strings.Join(s.ConfigNames(), ", ")), Hint: meant(config, s.ConfigNames())}
 			}
 		}
 		return target.plan.change(names, func(choice *choices.Service) *string { return &choice.Config }, config), nil
