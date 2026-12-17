@@ -101,9 +101,11 @@ func TestSearchNearALine(t *testing.T) {
 	command := strings.ReplaceAll(numbered(10000, 6), `\n`, `\\n`) + "; sleep 1000"
 	ws := open(t, c, fmt.Sprintf("services: { a: { command: \"%[1]s\" }, b: { command: \"%[1]s\" } }\n", command))
 	launch(t, c, ws)
-	testkit.WaitFor(t, "the last lines", func() bool {
-		return strings.Count(texts(logs(t, c, ws, api.LogQuery{Limit: 10000}).Lines), "010000") == 2
-	})
+	for _, service := range []string{"a", "b"} {
+		testkit.WaitFor(t, "the last line of "+service, func() bool {
+			return texts(logs(t, c, ws, api.LogQuery{Services: []string{service}, Limit: 1}).Lines) == "010000"
+		})
+	}
 	// Each line has one match, but the last ones which have two.
 	var all []api.LogMatch
 	total := 0
