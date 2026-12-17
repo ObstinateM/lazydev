@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/ObstinateM/lazydev/internal/secret"
 )
 
 const (
@@ -79,14 +81,17 @@ type Run struct {
 	journal *journal
 	seq     uint64
 	source  string
+	secrets secret.Values
 	outputs [2]*stream
 }
 
 // Open starts a new run of a service. source says what runs when it is not the
-// service itself, in one word. It cannot fail: a service must not stop because
-// its output cannot be kept, so the log of the daemon gets the reason.
-func (s *Store) Open(service, source string) *Run {
-	r := &Run{journal: s.journal(service), source: source}
+// service itself, in one word. The secrets are hidden before a line goes to the
+// disk, so nothing that reads the logs can show them. It cannot fail: a service
+// must not stop because its output cannot be kept, so the log of the daemon gets
+// the reason.
+func (s *Store) Open(service, source string, secrets secret.Values) *Run {
+	r := &Run{journal: s.journal(service), source: source, secrets: secrets}
 	for i, kind := range []Kind{Output, Errors} {
 		r.outputs[i] = &stream{run: r, kind: kind}
 	}
@@ -105,7 +110,7 @@ func (r *Run) Errors() io.Writer { return r.outputs[1] }
 func (r *Run) End(how string) {
 	var c cleaner
 	c.feed([]byte(strings.Join(strings.Fields(how), " ")), func([]byte, bool) {})
-	r.journal.end(r, ansi.Strip(string(c.current())))
+	r.journal.end(r, r.secrets.Hide(ansi.Strip(string(c.current()))))
 }
 
 // stream is one of the two outputs of a run.
@@ -131,6 +136,6 @@ func (s *stream) Write(output []byte) (int, error) {
 func (s *stream) line(text []byte, cut bool) Line {
 	return Line{
 		Service: s.run.journal.service, Time: s.changed, Run: s.run.seq, Source: s.run.source,
-		Kind: s.kind, Cut: cut, Text: string(text),
+		Kind: s.kind, Cut: cut, Text: s.run.secrets.Hide(string(text)),
 	}
 }

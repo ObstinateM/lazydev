@@ -86,6 +86,11 @@ func (e *Engine) planOf(o *opened) plan { return e.planWith(o, o.definition, o.c
 func (e *Engine) planWith(o *opened, ws *workspace.Workspace, chosen choices.Workspace, taken map[string]bool) plan {
 	p := newPlan(ws, chosen)
 	p.taken, p.shared = map[string]bool{}, map[string]bool{}
+	latest := o.latest
+	if latest == nil {
+		latest = e.latest
+	}
+	p.environment = func(service string) api.Environment { return e.environmentOf(service, latest) }
 	running := e.running(o)
 	for _, s := range ws.Services {
 		if e.usages[s.ID] == nil {

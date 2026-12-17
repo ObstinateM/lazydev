@@ -114,12 +114,15 @@ func (s *Supervisor) fillAgain(ctx context.Context, request seedRequest, started
 	stuck := (*stuckError)(nil)
 	switch {
 	case errors.As(err, &stuck):
-		request.result <- err
+		request.result <- errors.New(request.seed.Secrets.Hide(err.Error()))
 		return err
 	case done || err != nil:
 		s.update(started.id, open)
 	default:
 		err = errors.New("the seed was stopped before its end")
+	}
+	if err != nil {
+		err = errors.New(request.seed.Secrets.Hide(err.Error()))
 	}
 	request.result <- err
 	return nil
@@ -168,7 +171,7 @@ func (s *Supervisor) fill(ctx context.Context, seed *Seed, started *launched) (d
 // runSeed runs the command of a seed until its end, or until the end of the
 // context. Nothing is left of it after.
 func (s *Supervisor) runSeed(ctx context.Context, service string, seed *Seed) (done bool, err error) {
-	printed := s.options.Output.Open(service, api.LogSourceSeed)
+	printed := s.options.Output.Open(service, api.LogSourceSeed, seed.Secrets)
 	if err := checkFolder(seed.Dir); err != nil {
 		printed.End(notStarted(err))
 		return false, &seedError{"the seed did not start", err.Error()}

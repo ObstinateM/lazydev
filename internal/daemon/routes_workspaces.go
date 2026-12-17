@@ -34,7 +34,8 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 	}))
 
 	mux.HandleFunc("GET /v1/workspaces/{id}/services/{service}/config", s.answer(func(r *http.Request) (any, error) {
-		return s.engine.Config(r.PathValue("id"), r.PathValue("service"))
+		reveal := r.URL.Query().Get("reveal") == "true"
+		return s.engine.Config(r.PathValue("id"), r.PathValue("service"), reveal)
 	}))
 	mux.HandleFunc("GET /v1/workspaces/{id}/services/{service}/options", s.answer(func(r *http.Request) (any, error) {
 		return s.engine.Options(r.PathValue("id"), r.PathValue("service"))

@@ -121,7 +121,7 @@ func (s *Supervisor) owner(spec Spec) docker.Owner {
 // context ends it stops between two steps, never in the middle of one that
 // changes something.
 func (s *Supervisor) launchContainer(ctx context.Context, spec Spec) (*launched, error) {
-	printed := s.options.Output.Open(spec.ID, "")
+	printed := s.options.Output.Open(spec.ID, "", spec.Secrets)
 	fail := func(err error) (*launched, error) {
 		printed.End(notStarted(err))
 		return nil, err

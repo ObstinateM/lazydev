@@ -99,7 +99,12 @@ func (s *Supervisor) until(ctx context.Context, condition func() bool) error {
 // update changes the state of a service and tells everybody who waits for it.
 func (s *Supervisor) update(id string, change func(*Status)) {
 	s.mu.Lock()
-	change(&s.services[id].status)
+	status := &s.services[id].status
+	change(status)
+	// These may repeat what a program said.
+	for _, text := range []*string{&status.Error, &status.NotReady, &status.Seed.Error} {
+		*text = status.Spec.Secrets.Hide(*text)
+	}
 	close(s.changed)
 	s.changed = make(chan struct{})
 	s.mu.Unlock()

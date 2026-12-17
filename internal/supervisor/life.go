@@ -78,7 +78,7 @@ func (s *Supervisor) live(l *life) {
 		delay := s.options.RestartDelay << row
 		row++
 		restarts++
-		s.options.Log.Info("a service starts again soon", "service", spec.Label, "reason", result.logged(), "delay", delay)
+		s.options.Log.Info("a service starts again soon", "service", spec.Label, "reason", spec.Secrets.Hide(result.logged()), "delay", delay)
 		s.update(spec.ID, func(status *Status) {
 			status.State, status.Error = api.StateRestarting, result.explain()
 			status.Restarts, status.RestartAt = restarts, time.Now().Add(delay)
@@ -94,7 +94,7 @@ func (s *Supervisor) live(l *life) {
 // conclude shows how a life ended by itself.
 func (s *Supervisor) conclude(spec Spec, result *result) {
 	if result.state == api.StateFailed {
-		s.options.Log.Warn("a service failed", "service", spec.Label, "reason", result.logged())
+		s.options.Log.Warn("a service failed", "service", spec.Label, "reason", spec.Secrets.Hide(result.logged()))
 	}
 	s.update(spec.ID, func(status *Status) {
 		status.State, status.Ready, status.Error = result.state, result.ready, result.reason

@@ -49,7 +49,7 @@ func (e *Engine) viewService(p plan, s *workspace.Service, shared sharing) api.S
 	view := api.Service{
 		ID:         s.ID,
 		Name:       s.Name,
-		File:       s.Pos.File,
+		File:       s.File,
 		Origin:     s.Origin,
 		UsedBy:     []api.WorkspaceRef{},
 		SharedWith: shared.with,

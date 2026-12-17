@@ -34,8 +34,10 @@ func (c *Client) Daemon(ctx context.Context) (api.Daemon, error) {
 	return call[api.Daemon](ctx, c, http.MethodGet, "/v1/daemon", nil)
 }
 
-// Open reads a workspace file and returns its state.
+// Open reads a workspace file and returns its state. What does not run is shown
+// with the environment of this process.
 func (c *Client) Open(ctx context.Context, request api.OpenRequest) (api.Workspace, error) {
+	request.Env = os.Environ()
 	return call[api.Workspace](ctx, c, http.MethodPost, "/v1/workspaces", request)
 }
 
@@ -115,9 +117,20 @@ func (c *Client) Options(ctx context.Context, id, service string) (api.Options, 
 	return call[api.Options](ctx, c, http.MethodGet, path, nil)
 }
 
-// Config returns what a service receives from its workspace.
+// Config returns what a service receives from its workspace, with a mask for the
+// secrets.
 func (c *Client) Config(ctx context.Context, id, service string) (api.Config, error) {
-	path := "/v1/workspaces/" + url.PathEscape(id) + "/services/" + url.PathEscape(service) + "/config"
+	return c.config(ctx, id, service, "")
+}
+
+// Reveal is Config with the secrets. Only call it when a person asks to see
+// them.
+func (c *Client) Reveal(ctx context.Context, id, service string) (api.Config, error) {
+	return c.config(ctx, id, service, "?reveal=true")
+}
+
+func (c *Client) config(ctx context.Context, id, service, query string) (api.Config, error) {
+	path := "/v1/workspaces/" + url.PathEscape(id) + "/services/" + url.PathEscape(service) + "/config" + query
 	return call[api.Config](ctx, c, http.MethodGet, path, nil)
 }
 

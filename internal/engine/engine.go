@@ -47,11 +47,14 @@ type Engine struct {
 	opened map[string]*opened
 	// usages says who needs each service, by its id.
 	usages map[string]*usage
-	// git has what git does with the generated files, by path.
+	// git has what git does with the generated files and the local ones, by path.
 	git map[string]git.State
 	// followers carry out the switches. None begins once closing is true.
 	followers sync.WaitGroup
 	closing   bool
+	// latest is the environment of the last client of all, for a workspace that
+	// none has opened.
+	latest api.Environment
 }
 
 // opened is a workspace known to the daemon.
@@ -71,6 +74,9 @@ type opened struct {
 	// taken has the services that already ran for another workspace when this one
 	// started, by id. It uses them as they are until it stops.
 	taken map[string]bool
+	// latest is the environment of the last client that opened the workspace or
+	// started something in it. It stays in memory.
+	latest api.Environment
 	// problem is why the current content of the file was refused, or nil.
 	problem error
 	// wishes is what the user started, and switching is what the choices made
