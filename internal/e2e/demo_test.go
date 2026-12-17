@@ -41,8 +41,10 @@ func TestDemo(t *testing.T) {
 	t.Parallel()
 	d := newDemo(t)
 
-	d.must("up")
-	d.settle()
+	if out := d.must("validate"); !strings.HasPrefix(out, "lazydev.yaml is valid.") {
+		t.Errorf("validate prints:\n%s", out)
+	}
+	d.must("up", "--wait", "--timeout", "3m")
 	d.expectPage(map[string]string{"Catalog": "local", "Orders": "local", "Billing": "local"}, "invoice LOC-3")
 	if got := d.count(); got != "3" {
 		t.Errorf("the seed gave %s orders", got)
@@ -55,8 +57,7 @@ func TestDemo(t *testing.T) {
 	// Billing leaves this machine. Orders calls it from a file, the page through
 	// the proxy of its dev server, and nobody else uses it.
 	before := d.processes()
-	d.must("mode", "billing", "integration")
-	d.settle()
+	d.must("mode", "billing", "integration", "--wait")
 	d.expectPage(map[string]string{"Catalog": "local", "Orders": "local", "Billing": "integration"}, "invoice INT-4")
 	d.expectRestarts(before, "orders", "web")
 	if billing := d.status()["billing"]; billing.State != api.StateRemote {
@@ -64,8 +65,7 @@ func TestDemo(t *testing.T) {
 	}
 
 	before = d.processes()
-	d.must("config", "catalog", "sale")
-	d.settle()
+	d.must("config", "catalog", "sale", "--wait")
 	d.expectPage(map[string]string{"Catalog": "local"}, "Sale: 20 % off")
 	d.expectRestarts(before, "catalog")
 
@@ -81,8 +81,7 @@ func TestDemo(t *testing.T) {
 
 	// The data stays, and the seed does not come back.
 	d.must("down")
-	d.must("up")
-	d.settle()
+	d.must("up", "--wait")
 	if got := d.count(); got != "4" {
 		t.Errorf("%s orders after down and up", got)
 	}
@@ -91,8 +90,7 @@ func TestDemo(t *testing.T) {
 	}
 
 	// Only the page runs here, and the database is not needed any more.
-	d.must("preset", "front-only")
-	d.settle()
+	d.must("preset", "front-only", "--wait")
 	d.expectPage(map[string]string{"Catalog": "integration", "Orders": "integration", "Billing": "integration"}, "Umbrella")
 	for name, service := range d.status() {
 		if want := map[string]bool{"web": true, "fake-integration": true}[name]; want != (service.State == api.StateRunning) {
@@ -184,27 +182,6 @@ func (d *demo) choosePorts() {
 		local += fmt.Sprintf("  %s: { port: %d, remotes: { integration: %s/%[1]s } }\n", service, d.ports[service], integration)
 	}
 	testkit.Write(d.t, filepath.Join(d.dir, "lazydev.local.yaml"), local)
-}
-
-// settle waits until the services that run here are ready, and the switch
-// under way is over.
-func (d *demo) settle() {
-	d.t.Helper()
-	var waiting []string
-	testkit.WaitFor(d.t, "the services to settle", func() bool {
-		waiting = nil
-		for name, service := range d.status() {
-			switch {
-			case service.Next != "":
-			case service.State == api.StateRunning && service.Ready:
-				continue
-			case slices.Contains([]api.State{api.StateRemote, api.StateStopped}, service.State):
-				continue
-			}
-			waiting = append(waiting, name+" "+string(service.State))
-		}
-		return len(waiting) == 0
-	})
 }
 
 // processes returns what identifies the run of each service.

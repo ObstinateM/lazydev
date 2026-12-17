@@ -34,19 +34,21 @@ The integration environment is one more process of this demo, so nothing leaves 
 
 ```sh
 cd examples/shop
-npm ci          # once, it installs Angular and the Postgres client here
-lazydev up
-lazydev status
+npm ci                             # once, it installs Angular and the Postgres client here
+lazydev validate                   # checks the files, starts nothing
+lazydev up --wait --timeout 5m     # ends once everything is ready
 ```
 
-The first start downloads Postgres, then fills it with three orders. Open http://localhost:14200 once `web` is `running`. The three panels are green and say `local`.
+The first start downloads Postgres, then fills it with three orders. Then open http://localhost:14200: the three panels are green and say `local`.
+
+Without `--wait`, `lazydev up` gives the terminal back after 2 seconds and the start goes on, which `lazydev status` follows. When a service fails, `--wait` ends with code 4 and shows its last lines.
 
 `lazydev` alone opens the terminal UI, which does the same as the commands below. Keep it next to the browser. `m` switches a service, `c` chooses its config, `p` a preset, and `?` lists the keys.
 
 ### 2. Send billing to integration
 
 ```sh
-lazydev mode billing integration
+lazydev mode billing integration --wait
 ```
 
 The Billing panel turns violet and says `integration`. The invoice numbers of the orders change from `LOC-3` to `INT-3`, because `orders` calls billing too.
@@ -59,7 +61,7 @@ orders: restarted, for config.json
 billing: stopped, because it is remote (integration) now
 ```
 
-`lazydev mode billing --default` brings it back.
+`lazydev mode billing --default --wait` brings it back.
 
 ### 3. Keep the data
 
@@ -67,7 +69,7 @@ Press Order in the page, then:
 
 ```sh
 lazydev down
-lazydev up
+lazydev up --wait
 ```
 
 Your order is still there. The script that gave the first three orders did not run again, because the database is not new any more. To start from a new one: `lazydev db reset orders-db --yes`.
@@ -75,29 +77,30 @@ Your order is still there. The script that gave the first three orders did not r
 ### 4. Choose another config
 
 ```sh
-lazydev config catalog sale      # 20 % off, in config.json
-lazydev config orders debug      # prints each SQL query
-lazydev logs orders --follow
+lazydev config catalog sale --wait     # 20 % off, in config.json
+lazydev config orders debug --wait     # prints each SQL query
+lazydev logs orders --tail 20
 ```
 
-`lazydev config --default` forgets both choices.
+`lazydev config --default --wait` forgets both choices.
 
 ### 5. Choose a preset
 
 A preset sets the mode and the config of every service at once:
 
 ```sh
-lazydev preset                   # the presets, and what each would change now
-lazydev preset front-only
+lazydev preset                        # the presets, and what each would change now
+lazydev preset front-only --wait
 ```
 
-Only the page runs here now, next to the fake integration environment. The database stopped, because nothing on this machine needs it. `debug-orders` runs `orders` here with its `debug` config, the rest in integration. `lazydev preset --default` brings back the choices of the file.
+Only the page runs here now, next to the fake integration environment. The database stopped, because nothing on this machine needs it. `debug-orders` runs `orders` here with its `debug` config, the rest in integration. `lazydev preset --default --wait` brings back the choices of the file.
 
 ### 6. Make it yours
 
 ```sh
 cp lazydev.local.yaml.example lazydev.local.yaml
-lazydev restart
+lazydev validate
+lazydev restart --wait
 ```
 
 `lazydev.local.yaml` changes the shop for you only, and git ignores it. The example moves the page to port 14300, makes `front-only` your default preset, and gives `orders` its debug logs.
