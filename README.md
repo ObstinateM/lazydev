@@ -272,7 +272,7 @@ lazydev files restore orders .env       # one of them
 
 ### Files that git tracks
 
-The values change with each mode, so they should not end up in a commit. When git tracks the target, LazyDev writes it all the same, and `lazydev status` and the terminal UI show a warning. They also do for a new file that `.gitignore` does not name. You can:
+The values change with each mode, so they should not end up in a commit. When git tracks the target, LazyDev writes it all the same, and warns you: in the terminal UI, with `lazydev files`, and after the commands that write files, such as `up`, `restart` and `mode`. It also does for a new file that `.gitignore` does not name. The warning has one line per service, whatever its number of files. You can:
 
 - take the file out of git and name it in `.gitignore`. `git rm --cached` does not delete it from your disk, but a pull deletes it for your colleagues;
 - tell git not to look at your changes, with `git update-index --skip-worktree <file>`. The warning stops too;
@@ -945,6 +945,7 @@ After an upgrade of LazyDev, `lazydev schema > lazydev.schema.json` updates it.
 | `personal` | `true` for a file of `~/.config/lazydev`. |
 | `opened_at` | When the workspace was last opened, or `null`. |
 | `warnings` | A list of texts about what may surprise. |
+| `git_warnings` | Which files that LazyDev writes git may put in a commit, one text per service at most. |
 | `includes` | The files that it includes, directly or not, each with its `id`, `name` and `file`. |
 | `local_files` | The paths of the [local files](#your-own-file-and-secrets) that complete it. |
 | `preset`, `preset_modified` | The name of the preset in force, or `""`, and whether some mode or config differs from it. |
