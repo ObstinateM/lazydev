@@ -53,9 +53,13 @@ other/shop.yaml:3:37: service "web" depends on "order", which does not exist. Th
 	if code != 3 || stdout != "" || stderr != want {
 		t.Errorf("code %d\n%s\nwant\n%s", code, stdout+stderr, want)
 	}
-	got, code := term.validate("-f", "other/shop.yaml")
+	// The file is written as in the problems, without the link that leads to it.
+	if err := os.Symlink(filepath.Join(term.dir, "other"), filepath.Join(term.dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	got, code := term.validate("-f", "link/shop.yaml")
 	if code != 3 || got.Error == nil || got.Error.Code != "invalid_workspace" || len(got.Error.Problems) != 3 ||
-		got.Error.Problems[2].Suggestion != "orders" || got.Error.Problems[2].Line != 3 {
+		got.Error.Problems[2].Suggestion != "orders" || got.Error.Problems[2].Line != 3 || got.File != got.Error.Problems[0].File {
 		t.Errorf("code %d, %+v", code, got)
 	}
 

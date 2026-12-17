@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -86,7 +87,7 @@ func (a *app) check(cmd *cobra.Command, args []string) (checked, error) {
 	if err != nil {
 		return checked{}, err
 	}
-	answer := checked{File: file, Services: []string{}, Warnings: []api.Problem{}}
+	answer := checked{File: resolved(file), Services: []string{}, Warnings: []api.Problem{}}
 	ws, warnings, err := workspace.Check(file, content)
 	if len(warnings) > 0 {
 		answer.Warnings = workspace.Public(warnings).Problems
@@ -103,6 +104,18 @@ func (a *app) check(cmd *cobra.Command, args []string) (checked, error) {
 		answer.Services = append(answer.Services, s.Name)
 	}
 	return answer, nil
+}
+
+// resolved writes a path as the problems do, without links, also for a file that
+// does not exist.
+func resolved(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		return filepath.Join(dir, filepath.Base(path))
+	}
+	return path
 }
 
 // source returns the file to check, with its content when it comes from the
