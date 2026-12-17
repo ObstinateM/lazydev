@@ -45,9 +45,13 @@ type model struct {
 	workspacesPanel *panel
 	focus           focus
 	// back is where esc returns, the last one first.
-	back   []focus
-	zoom   zoom
+	back []focus
+	zoom zoom
+	// full gives the whole screen to the main panel until it loses the focus.
+	full   bool
 	popups []popup
+	// prompt is the text that the user types, or nil.
+	prompt *prompt
 
 	// notice is a short remark about the last key.
 	notice string
@@ -99,12 +103,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case update:
 		cmd = msg(m)
 	case tea.KeyPressMsg:
-		if p, ok := m.popup().(typist); !ok || !p.typed(m, msg) {
+		if t := m.typist(); t == nil || !t.typed(m, msg) {
 			cmd = m.press(msg.String())
 		}
 	case tea.PasteMsg:
-		if p, ok := m.popup().(typist); ok {
-			p.paste(m, msg.Content)
+		if t := m.typist(); t != nil {
+			t.paste(m, msg.Content)
 		}
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
@@ -173,6 +177,7 @@ func (m *model) panel() *panel { return m.panels[m.focus.side] }
 // jump gives the focus to a box. Esc does not come back from it.
 func (m *model) jump(to focus) tea.Cmd {
 	m.focus, m.back = to, nil
+	m.full = m.full && to.main
 	return nil
 }
 
@@ -183,8 +188,12 @@ func (m *model) goIn(to focus) tea.Cmd {
 	return nil
 }
 
-// leave undoes goIn, or leaves the main panel.
+// leave ends the full screen, undoes goIn, or leaves the main panel.
 func (m *model) leave() tea.Cmd {
+	if m.full {
+		m.full = false
+		return nil
+	}
 	if last := len(m.back) - 1; last >= 0 {
 		m.focus, m.back = m.back[last], slices.Clip(m.back[:last])
 		return nil
@@ -216,6 +225,10 @@ func (m *model) status() span {
 		return span{string(m.link.state), m.theme.bad}
 	case len(m.jobs) > 0:
 		return span{m.jobs[len(m.jobs)-1].label + "...", m.theme.busy}
+	case m.focus.main:
+		if l, ok := m.tab().(*logs); ok && l.search != nil {
+			return l.search.status(m.theme)
+		}
 	}
 	return span{}
 }

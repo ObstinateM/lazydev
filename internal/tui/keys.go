@@ -30,24 +30,46 @@ type section struct {
 	bindings []binding
 }
 
-// sections returns the keys in use now, the most specific first: when two of
-// them want the same key, the first wins. A popup hides all but its own.
+// sections returns the keys in use now. When two bindings want the same one,
+// the first has it, so that the hints and the menu only say what is true.
 func (m *model) sections() []section {
+	sections, taken := m.bindings(), map[string]bool{}
+	for i, s := range sections {
+		sections[i].bindings = nil
+		for _, b := range s.bindings {
+			b.keys = slices.DeleteFunc(slices.Clone(b.keys), func(key string) bool { return taken[key] })
+			for _, key := range b.keys {
+				taken[key] = true
+			}
+			if len(b.keys) > 0 {
+				sections[i].bindings = append(sections[i].bindings, b)
+			}
+		}
+	}
+	return sections
+}
+
+// bindings are those of the focused box, the most specific first. A popup hides
+// all but its own.
+func (m *model) bindings() []section {
 	if p := m.popup(); p != nil {
 		return []section{{"", p.keys(m)}, {"", []binding{quitKey}}}
 	}
 	panel := m.panel()
 	if m.focus.main {
 		return []section{
-			{m.tab().title(), append(m.tab().keys(), mainKeys...)},
-			{panel.title, panel.keys},
+			{m.tab().title(), slices.Concat(m.tab().keys(), m.fullKeys(), mainKeys)},
+			{panel.title, m.rowKeys()},
 			{"Global", globalKeys()},
 			{"Navigation", append(m.jumpKeys(), scrollKeys...)},
 		}
 	}
-	local := panel.keys
+	local := slices.Clone(m.rowKeys())
 	if panel.enter.run != nil {
-		local = append(slices.Clone(local), panel.enter)
+		local = append(local, panel.enter)
+	}
+	if panel.logs() != nil {
+		local = append(local, searchKey)
 	}
 	return []section{
 		{panel.title, local},
@@ -200,6 +222,9 @@ func keyNames(keys []string) string {
 // version. When the hints are too long, the last one stays, because it leads
 // to all the others.
 func (m *model) drawHints(width int) string {
+	if m.prompt != nil {
+		return m.prompt.draw(m.theme, width)
+	}
 	status, version := m.status(), m.options.Version
 	if status.text != "" {
 		status.text += " "

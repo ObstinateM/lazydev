@@ -50,7 +50,7 @@ func TestStartInOrder(t *testing.T) {
 	if _, err := shop.client.Down(t.Context(), shop.workspace().ID, "db"); err != nil {
 		t.Fatal(err)
 	}
-	screen.Press("<")
+	screen.Press("<", "j")
 	screen.ExpectLine("● web", "without db")
 	screen.ExpectLine("State", "● running without db")
 }

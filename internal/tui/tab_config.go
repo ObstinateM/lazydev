@@ -65,6 +65,8 @@ func (c *config) text(m *model, width int) []string {
 	t := m.theme
 	service, found := m.service()
 	switch {
+	case m.onAll():
+		return m.allConfig(width)
 	case !found:
 		return t.nothing(width, "Nothing is selected.")
 	case c.err != nil:

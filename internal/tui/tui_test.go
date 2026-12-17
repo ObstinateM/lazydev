@@ -60,8 +60,17 @@ func (s *shop) startWith(request api.OpenRequest, width, height int) *testkit.Sc
 	}), width, height)
 }
 
-// open starts the UI and waits for the workspace.
+// open starts the UI, waits for the workspace and goes to its first service,
+// which is after the row of all of them.
 func (s *shop) open(width, height int) *testkit.Screen {
+	s.t.Helper()
+	screen := s.openOnAll(width, height)
+	screen.Press("j")
+	return screen
+}
+
+// openOnAll stays on the row that is selected at first.
+func (s *shop) openOnAll(width, height int) *testkit.Screen {
 	s.t.Helper()
 	screen := s.start(width, height)
 	screen.ExpectLine("shop", "/")

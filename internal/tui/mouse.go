@@ -6,7 +6,7 @@ import tea "charm.land/bubbletea/v2"
 const wheelStep = 2
 
 func (m *model) click(x, y int) tea.Cmd {
-	m.notice = ""
+	m.notice, m.prompt = "", nil
 	if p := m.popup(); p != nil {
 		b, area := m.place(p)
 		switch {

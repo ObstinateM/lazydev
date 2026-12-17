@@ -15,10 +15,12 @@ import (
 
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
 	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/client"
+	"github.com/ObstinateM/lazydev/internal/nametag"
 )
 
 // defaultTail is how many lines logs prints when nobody says how many.
@@ -63,21 +65,24 @@ With --json, each line is one object. Every field is always present:
 			if err != nil {
 				return err
 			}
+			shown := ws.Services
 			if len(services) > 0 {
 				// The state is not used, but an unknown name is an error.
-				if ws, err = c.Workspace(cmd.Context(), ws.ID, services...); err != nil {
+				some, err := c.Workspace(cmd.Context(), ws.ID, services...)
+				if err != nil {
 					return err
 				}
+				shown = some.Services
 			}
 			query.Services = services
 			p := &logPrinter{out: cmd.OutOrStdout(), json: asJSON}
 			if !asJSON {
 				// It takes the colours out when the output is not a terminal.
-				p.out = colorprofile.NewWriter(cmd.OutOrStdout(), os.Environ())
-				if len(ws.Services) > 1 {
-					for _, service := range ws.Services {
-						p.names = max(p.names, len(service.Name))
-					}
+				out := colorprofile.NewWriter(cmd.OutOrStdout(), os.Environ())
+				p.out = out
+				if len(shown) > 1 {
+					p.names = nameTags(ws.Services, shown, cmd.OutOrStdout())
+					p.profile = out.Profile
 				}
 			}
 			past, err := p.past(cmd.Context(), c, ws.ID, query, all, func() {
@@ -149,8 +154,28 @@ func parseSince(text string) (time.Time, error) {
 type logPrinter struct {
 	out  io.Writer
 	json bool
-	// names is the width of the service names before each line, or 0 for none.
-	names int
+	// names are shown before each line, unless there are none.
+	names   nametag.Tags
+	profile colorprofile.Profile
+}
+
+// nameTags returns the names to show. On a terminal a long one is cut, as in the
+// terminal UI. A file or another program gets it whole.
+func nameTags(all, shown []api.Service, out any) nametag.Tags {
+	names := func(services []api.Service) []string {
+		list := make([]string, len(services))
+		for i, service := range services {
+			list[i] = service.Name
+		}
+		return list
+	}
+	limit := 0
+	if file, ok := out.(*os.File); ok {
+		if width, _, err := term.GetSize(file.Fd()); err == nil && width > 0 {
+			limit = nametag.Limit(width)
+		}
+	}
+	return nametag.New(names(all), names(shown), limit)
 }
 
 // past prints the lines that are there, and returns the page to go on from.
@@ -240,8 +265,9 @@ func (p *logPrinter) print(lines []api.LogLine) error {
 			}
 			continue
 		}
-		if p.names > 0 {
-			fmt.Fprintf(&out, "%-*s | ", p.names, line.Service)
+		if p.names.Width > 0 {
+			tag := p.names.Of(line.Service)
+			out.WriteString(tag.Style(p.profile).Render(tag.Label) + " | ")
 		}
 		out.WriteString(describeLine(line))
 		out.WriteByte('\n')
@@ -257,7 +283,7 @@ func describeLine(line api.LogLine) string {
 	}
 	what := line.Text
 	if line.Type == api.LogStart {
-		what = strings.TrimSpace("started " + line.Text)
+		what = strings.TrimSpace(api.LogStarted + " " + line.Text)
 	}
 	return fmt.Sprintf("\x1b[2m--- %s, %s ---\x1b[m", what, line.Time.Local().Format("2006-01-02 15:04:05"))
 }

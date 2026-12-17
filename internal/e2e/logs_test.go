@@ -262,3 +262,59 @@ func TestDaemonLogHasALimit(t *testing.T) {
 		}
 	}
 }
+
+// colours returns the colour of each service name at the beginning of a line.
+func colours(t *testing.T, output string) map[string]string {
+	t.Helper()
+	found := map[string]string{}
+	for line := range strings.Lines(output) {
+		match := regexp.MustCompile(`^\x1b\[(?:0;)?([0-9;]+)m([\w-]+) *\x1b\[0?m \| `).FindStringSubmatch(line)
+		if match == nil {
+			t.Fatalf("no coloured name in %q", line)
+		}
+		if before, seen := found[match[2]]; seen && before != match[1] {
+			t.Errorf("%s changes from %s to %s", match[2], before, match[1])
+		}
+		found[match[2]] = match[1]
+	}
+	return found
+}
+
+// Without a name, the lines of all the services come together.
+func TestLogsOfAllServices(t *testing.T) {
+	t.Parallel()
+	const yaml = "services:\n  orders: { command: echo one }\n  web: { command: echo two }\n  mailer: { command: echo three }\n  late: { command: echo never }\n"
+	term := newTerminal(t, yaml)
+	for _, service := range []string{"web", "orders", "mailer"} {
+		term.must("up", service)
+		testkit.WaitFor(t, service+" to end", func() bool { return term.status()[service].State == api.StateExited })
+	}
+	// No colour goes into a pipe.
+	const want = "web    | --- started, DATE ---\nweb    | two\nweb    | --- ended with exit code 0, DATE ---\n" +
+		"orders | --- started, DATE ---\norders | one\norders | --- ended with exit code 0, DATE ---\n" +
+		"mailer | --- started, DATE ---\nmailer | three\nmailer | --- ended with exit code 0, DATE ---\n"
+	if got := term.logs(); got != want {
+		t.Errorf("logs:\n%s", got)
+	}
+
+	term.env = []string{"CLICOLOR_FORCE=1", "TERM=xterm-256color", "COLORTERM="}
+	found := colours(t, term.logs())
+	if len(found) != 3 || found["orders"] == found["web"] || found["orders"] == found["mailer"] || found["web"] == found["mailer"] {
+		t.Errorf("the colours must differ: %v", found)
+	}
+	// They depend on nothing but the file: not on the folder, the home or the
+	// services that are shown. A service added at the end changes none.
+	other := newTerminal(t, yaml+"  added: { command: echo four }\n")
+	other.env = term.env
+	other.run("up")
+	testkit.WaitFor(t, "all to end", func() bool {
+		return !slices.ContainsFunc(slices.Collect(maps.Values(other.status())), func(s api.Service) bool { return s.State != api.StateExited })
+	})
+	for _, args := range [][]string{nil, {"web", "mailer"}} {
+		for name, colour := range colours(t, other.logs(args...)) {
+			if before, seen := found[name]; seen && before != colour {
+				t.Errorf("logs %v: %s has the colour %s, and %s before", args, name, colour, before)
+			}
+		}
+	}
+}

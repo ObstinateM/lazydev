@@ -56,6 +56,10 @@ const (
 	LogEnd    LogType = "end"
 )
 
+// LogStarted is what clients show for a LogStart, whose text may be empty. A
+// search finds it too.
+const LogStarted = "started"
+
 // LogPage is a part of the logs, the oldest line first.
 //
 // A line can be shown alone. It ends with the colours of the terminal, and each

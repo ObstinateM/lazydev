@@ -12,6 +12,9 @@ import (
 // infoTab describes the selected service.
 func infoTab() tab {
 	return &page{name: "Info", text: func(m *model, width int) []string {
+		if m.onAll() {
+			return m.allInfo(width)
+		}
 		service, found := m.service()
 		if !found {
 			return m.theme.nothing(width, "Nothing is selected.")

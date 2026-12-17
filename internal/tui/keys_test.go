@@ -37,8 +37,8 @@ func TestKeysReachEveryPanel(t *testing.T) {
 func TestSelectionStopsAtTheEnds(t *testing.T) {
 	screen := newShop(t, twoServices+"  late: { command: sleep 1000 }\n").open(120, 35)
 	for _, step := range []struct{ key, want string }{
-		{"k", "1 of 3"}, {"j", "2 of 3"}, {"down", "3 of 3"}, {"j", "3 of 3"}, {"up", "2 of 3"},
-		{"<", "1 of 3"}, {">", "3 of 3"}, {"home", "1 of 3"}, {".", "3 of 3"}, {",", "1 of 3"},
+		{"k", "1 of 4"}, {"k", "1 of 4"}, {"j", "2 of 4"}, {"down", "3 of 4"}, {">", "4 of 4"}, {"j", "4 of 4"}, {"up", "3 of 4"},
+		{"<", "1 of 4"}, {"end", "4 of 4"}, {"home", "1 of 4"}, {".", "4 of 4"}, {",", "1 of 4"},
 	} {
 		screen.Press(step.key)
 		if !strings.Contains(screen.Text(), step.want) {

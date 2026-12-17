@@ -73,7 +73,7 @@ func TestUISurvivesACrashOfTheDaemon(t *testing.T) {
 	screen.Expect("Daemon lost", "ended unexpectedly")
 	screen.Press("esc")
 	screen.ExpectLine("○ orders")
-	screen.Press("space")
+	screen.Press("j", "space")
 	screen.ExpectLine("● orders")
 	screen.ExpectLine("shop", "1/2")
 	// The logs go on after those that the first daemon wrote.

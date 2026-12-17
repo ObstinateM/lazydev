@@ -29,6 +29,11 @@ type theme struct {
 	good lipgloss.Style
 	busy lipgloss.Style
 	bad  lipgloss.Style
+	// match is for what a search found, and current for the one of them that the
+	// user is on. They are yellow and cyan as in LazyGit, but their colours are
+	// fixed: in many light palettes, the black of the 16 colours is a grey that
+	// nobody can read on them.
+	match, current lipgloss.Style
 	// away is for what is not on this machine, changed for what a config sets.
 	away    lipgloss.Style
 	changed lipgloss.Style
@@ -36,6 +41,8 @@ type theme struct {
 	// selected marks the row that keys act on, parked the same row while the
 	// focus is elsewhere.
 	selected, parked mark
+
+	profile colorprofile.Profile
 }
 
 // mark is what a selected row adds to the style of its text.
@@ -65,7 +72,12 @@ func (m mark) on(style lipgloss.Style) lipgloss.Style {
 
 func newTheme(dark bool, profile colorprofile.Profile) theme {
 	plain := lipgloss.NewStyle()
+	// fixed is one of the 256 colours, or of the 16 when there are no others.
+	fixed := func(basic color.Color, number string) color.Color {
+		return lipgloss.Complete(profile)(basic, lipgloss.Color(number), lipgloss.Color(number))
+	}
 	t := theme{
+		profile:  profile,
 		plain:    plain,
 		strong:   plain.Bold(true),
 		muted:    plain.Faint(true),
@@ -78,6 +90,8 @@ func newTheme(dark bool, profile colorprofile.Profile) theme {
 		busy:     plain.Foreground(lipgloss.Yellow),
 		bad:      plain.Foreground(lipgloss.Red),
 		away:     plain.Foreground(lipgloss.Magenta),
+		match:    plain.Foreground(fixed(lipgloss.Black, "16")).Background(fixed(lipgloss.Yellow, "220")),
+		current:  plain.Foreground(fixed(lipgloss.Black, "16")).Background(fixed(lipgloss.Cyan, "45")),
 		changed:  plain.Foreground(lipgloss.Cyan),
 		selected: mark{bold: true, background: lipgloss.Blue, flat: true},
 		parked:   mark{bold: true, background: lipgloss.Color("#4d4d4d")},
@@ -90,6 +104,8 @@ func newTheme(dark bool, profile colorprofile.Profile) theme {
 		t.selected = mark{bold: true, reverse: true, flat: true}
 		t.parked = mark{bold: true}
 		t.tab = plain.Underline(true)
+		t.match = plain.Underline(true)
+		t.current = plain.Bold(true).Reverse(true)
 	}
 	return t
 }

@@ -35,7 +35,7 @@ func (m *model) layout() layout {
 	l := layout{side: make([]rect, len(m.panels)), hints: rect{0, height, m.width, 1}}
 	left := (m.width + 1) / 3
 	switch {
-	case m.zoom != zoomNone && m.focus.main:
+	case m.alone():
 		left = 0
 	case m.zoom == zoomFull:
 		left = m.width
@@ -45,7 +45,7 @@ func (m *model) layout() layout {
 	if left < m.width {
 		l.main = rect{left, 0, m.width - left, height}
 	}
-	if m.zoom != zoomNone {
+	if m.zoom != zoomNone || m.alone() {
 		if left > 0 {
 			l.side[m.focus.side] = rect{0, 0, left, height}
 		}

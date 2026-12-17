@@ -19,9 +19,10 @@ type box struct {
 	// titles has one title, or the names of the tabs. open is the current one.
 	titles []string
 	open   int
-	// hint is at the other end of the top border.
-	hint   string
-	footer string
+	// hint is at the other end of the top border, and subject takes its place.
+	hint    string
+	subject []span
+	footer  string
 	// note takes the place of the footer, with a style of its own.
 	note span
 	// lines are the visible ones. Those that are too long are cut.
@@ -62,11 +63,15 @@ func (b box) draw(t theme, area rect) string {
 	titles := ansi.Truncate(b.drawTitles(t, border), max(0, width-lipgloss.Width(b.prefix())), "")
 	out.WriteString(border.Render("╭" + b.prefix()))
 	out.WriteString(titles)
-	rest := line(width - lipgloss.Width(b.prefix()) - lipgloss.Width(titles))
-	if end := b.hint + line(hintMargin); b.hint != "" && lipgloss.Width(end) < lipgloss.Width(rest) {
-		rest = line(lipgloss.Width(rest)-lipgloss.Width(end)) + end
+	rest := width - lipgloss.Width(b.prefix()) - lipgloss.Width(titles)
+	end, margin := border.Render(b.hint), hintMargin
+	if len(b.subject) > 0 {
+		end, margin = " "+drawSpans(b.subject, mark{})+" ", 1
 	}
-	out.WriteString(border.Render(rest + "╮"))
+	if size := lipgloss.Width(end); size == 0 || size+margin >= rest {
+		end, margin = "", 0
+	}
+	out.WriteString(border.Render(line(rest-lipgloss.Width(end)-margin)) + end + border.Render(line(margin)+"╮"))
 
 	first, last := thumb(b.offset, b.total, height)
 	for i := range height {

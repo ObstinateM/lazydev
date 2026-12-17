@@ -16,11 +16,20 @@ type filter struct {
 	text   string
 }
 
-// typist is a popup that takes text.
+// typist is what takes the text that the user types: a popup or the prompt.
 type typist interface {
 	// typed tells whether the key was text. The others do what keys says.
 	typed(m *model, key tea.KeyPressMsg) bool
 	paste(m *model, text string)
+}
+
+// typist returns the one that is open, or nil.
+func (m *model) typist() typist {
+	if m.prompt != nil && m.popup() == nil {
+		return m.prompt
+	}
+	t, _ := m.popup().(typist)
+	return t
 }
 
 // openFilteredMenu shows a menu that the user can narrow by typing.
@@ -34,28 +43,34 @@ func (p *menu) typed(m *model, key tea.KeyPressMsg) bool {
 	if p.filter == nil {
 		return false
 	}
-	name, text := key.String(), key.Text
-	if name == "space" {
-		text = " "
-	}
+	name := key.String()
 	bound := slices.ContainsFunc(p.keys(m), func(b binding) bool { return slices.Contains(b.keys, name) })
-	letters := []rune(p.filter.text)
-	switch {
-	case text != "" && (p.filter.typing || !bound):
-		p.narrow(m, p.filter.text+text)
-	case !p.filter.typing:
-		return false
-	case name == "backspace":
-		p.narrow(m, string(letters[:max(0, len(letters)-1)]))
-	case name == "ctrl+w" || name == "alt+backspace":
-		words := strings.TrimRightFunc(p.filter.text, unicode.IsSpace)
-		p.narrow(m, words[:strings.LastIndexFunc(words, unicode.IsSpace)+1])
-	case name == "ctrl+u":
-		p.narrow(m, "")
-	default:
+	if !p.filter.typing && (bound || key.Text == "") {
 		return false
 	}
-	return true
+	text, typed := typeIn(p.filter.text, key)
+	if typed {
+		p.narrow(m, text)
+	}
+	return typed
+}
+
+// typeIn changes a text as a key asks, and tells whether the key is one for
+// this: a character, or one that deletes some.
+func typeIn(text string, key tea.KeyPressMsg) (string, bool) {
+	switch key.String() {
+	case "space":
+		return text + " ", true
+	case "backspace":
+		letters := []rune(text)
+		return string(letters[:max(0, len(letters)-1)]), true
+	case "ctrl+w", "alt+backspace":
+		words := strings.TrimRightFunc(text, unicode.IsSpace)
+		return words[:strings.LastIndexFunc(words, unicode.IsSpace)+1], true
+	case "ctrl+u":
+		return "", true
+	}
+	return text + key.Text, key.Text != ""
 }
 
 // paste takes the text on one line, whatever it has.

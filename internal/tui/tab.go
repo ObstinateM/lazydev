@@ -158,7 +158,7 @@ func (m *model) drawMain(area rect) string {
 
 func (m *model) mainBox() box {
 	tabs, open := m.tabs()
-	b := box{number: "0", open: open, focused: m.focus.main && m.popup() == nil}
+	b := box{number: "0", open: open, subject: m.fullTitle(), focused: m.focus.main && m.popup() == nil}
 	for _, t := range tabs {
 		b.titles = append(b.titles, t.title())
 	}

@@ -5,23 +5,27 @@ import (
 	"errors"
 	"io"
 	"slices"
-	"time"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/client"
+	"github.com/ObstinateM/lazydev/internal/nametag"
 )
 
 // maxRows is how many rows of the screen a logs tab keeps. It loads the others
 // again when the user goes there, so the length of the logs does not matter.
-const maxRows = 10000
+// Those that are less than nearRows from the screen stay in any case.
+const maxRows, nearRows = 10000, 500
 
-// logs shows what the selected service prints. It has a part of the logs
-// without any hole in it. While it follows, a stream adds the new lines at the
-// end. Once the user scrolls up, the stream stops and the text stays still:
-// more lines are loaded when the user comes near one of the ends.
+// logs shows what the selected service prints, or all of them together. It has a
+// part of the logs without any hole in it. While it follows, a stream adds the
+// new lines at the end. Once the user scrolls up, the stream stops and the text
+// stays still: more lines are loaded when the user comes near one of the ends.
 type logs struct {
+	// errand is the stream or the page on its way.
+	errand
 	// about says whose logs these are, and which daemon gave them.
 	about logSubject
 	lines []logLine
@@ -30,8 +34,15 @@ type logs struct {
 	rows  []string
 	width int
 	top   int
-	// unfinished has the rows of the last lines, which have no end yet.
-	unfinished []string
+	// unfinished has the last lines, which have no end yet, and their rows.
+	unfinished     []logLine
+	unfinishedRows []string
+	// names are in front of the lines when they come from several services. full
+	// is the width with them.
+	names nametag.Tags
+	full  int
+	// place keeps what the user was reading when the width changes.
+	place *logPlace
 
 	// loaded is true after the first answer.
 	loaded bool
@@ -44,27 +55,37 @@ type logs struct {
 	cursor uint64
 	// wish is where the user wants to go. The next watch does it.
 	wish logWish
-
-	// turn changes when the answers on their way are no longer wanted.
-	turn int
-	// busy is true while a stream is open or a page is on its way, and cancel
-	// ends it.
-	busy   bool
-	cancel context.CancelFunc
-	// err is why the last request failed. Another one goes out after retry.
-	err   error
-	retry time.Time
+	// search is nil when there is none.
+	search *logSearch
 }
 
+// logSubject is one service, or all those of the workspace. These are then in
+// all, because the lines of a new one may belong between those that are here.
 type logSubject struct {
-	client             *client.Client
-	workspace, service string
+	client                  *client.Client
+	workspace, service, all string
+}
+
+// services are the names for a request, which takes none for all of them.
+func (s logSubject) services() []string {
+	if s.service == "" {
+		return nil
+	}
+	return []string{s.service}
 }
 
 type logLine struct {
 	api.LogLine
 	// rows is how many rows the line takes.
 	rows int
+}
+
+// logPlace is the first row on the screen: one of those that a line had at some
+// width. It stays the same until the user moves, so that another width and back
+// changes nothing.
+type logPlace struct {
+	line       uint64
+	row, width int
 }
 
 type logWish int
@@ -80,10 +101,13 @@ const (
 
 func logsTab() tab { return &logs{} }
 
-func (l *logs) title() string   { return "Logs" }
-func (l *logs) keys() []binding { return nil }
+func (l *logs) title() string { return "Logs" }
 
 func (l *logs) scroll(_ *model, delta int) {
+	l.place = nil
+	if l.search != nil {
+		l.search.coming = false
+	}
 	switch {
 	case delta <= -far:
 		l.wish = goFirst
@@ -98,11 +122,23 @@ func (l *logs) scroll(_ *model, delta int) {
 	}
 }
 
+// logSubject is what the logs tab of the current panel is about.
+func (m *model) logSubject() (logSubject, bool) {
+	ws, _ := m.workspace()
+	if m.onAll() {
+		return logSubject{client: m.link.client, workspace: ws.ID, all: m.allNames()}, true
+	}
+	service, found := m.service()
+	return logSubject{client: m.link.client, workspace: ws.ID, service: service.Name}, found
+}
+
+func (l *logs) count() int { return len(l.rows) + len(l.unfinishedRows) }
+
 func (l *logs) draw(m *model, width, height int) content {
 	t := m.theme
-	total := len(l.rows) + len(l.unfinished)
+	total := l.count()
 	if total == 0 {
-		_, found := m.service()
+		_, found := m.logSubject()
 		switch {
 		case !found:
 			return content{lines: t.nothing(width, "Nothing is selected.")}
@@ -110,18 +146,22 @@ func (l *logs) draw(m *model, width, height int) content {
 			return content{lines: t.nothing(width, "Cannot read the logs.", "", l.err.Error())}
 		case !l.loaded:
 			return content{}
+		case m.onAll():
+			return content{lines: t.nothing(width, "No logs yet.", "",
+				"What the services and the databases print will be here, and stay after they end.")}
 		}
 		return content{lines: t.nothing(width, "No logs yet.", "",
 			"What the service prints will be here, and stay after it ends.")}
 	}
 	c := content{offset: max(0, min(l.top, total-height)), total: total}
-	for i := c.offset; i < min(total, c.offset+height); i++ {
-		if i < len(l.rows) {
-			c.lines = append(c.lines, l.rows[i])
-		} else {
-			c.lines = append(c.lines, l.unfinished[i-len(l.rows)])
+	l.visit(c.offset, c.offset+height, func(line logLine, row int, rows []string) {
+		if found := l.search.matches(line.LogLine); len(found.all) > 0 {
+			rows = t.logRows(line.LogLine, l.width, found)
 		}
-	}
+		for i := max(0, c.offset-row); i < min(len(rows), c.offset+height-row); i++ {
+			c.lines = append(c.lines, l.prefix(t, line.Service, i == 0)+rows[i])
+		}
+	})
 	if l.paused {
 		c.note = span{"Paused, scroll to the end to follow", t.busy}
 		if m.focus.main {
@@ -131,24 +171,70 @@ func (l *logs) draw(m *model, width, height int) content {
 	return c
 }
 
+// prefix is the name of the service. The other rows of a long line only have
+// its colour.
+func (l *logs) prefix(t theme, service string, first bool) string {
+	if l.names.Width == 0 {
+		return ""
+	}
+	tag := l.names.Of(service)
+	if !first {
+		tag.Label = strings.Repeat(" ", l.names.Width)
+	}
+	return tag.Style(t.profile).Render(tag.Label+" │") + " "
+}
+
+// prefixGap is what prefix adds to the name.
+const prefixGap = 3
+
+// visit gives the lines that have a row between two places, with the place of
+// their first one.
+func (l *logs) visit(from, to int, visit func(line logLine, row int, rows []string)) {
+	row := 0
+	for _, part := range []struct {
+		lines []logLine
+		rows  []string
+	}{{l.lines, l.rows}, {l.unfinished, l.unfinishedRows}} {
+		start := row
+		for _, line := range part.lines {
+			if row >= to {
+				return
+			}
+			if row+line.rows > from {
+				visit(line, row, part.rows[row-start:row-start+line.rows])
+			}
+			row += line.rows
+		}
+	}
+}
+
 // watch does what the last message calls for: it starts or stops a stream,
 // fulfils the wish of the user, and loads the lines that come next.
 func (l *logs) watch(m *model, open bool) tea.Cmd {
 	area := m.layout().main
 	width, height := area.w-2, area.h-2
-	ws, _ := m.workspace()
-	service, found := m.service()
+	about, found := m.logSubject()
 	if !open || !found || m.link.state != online || width < 1 || height < 1 {
 		l.stop()
+		if l.search != nil {
+			l.search.stop()
+		}
 		return nil
 	}
-	if about := (logSubject{m.link.client, ws.ID, service.Name}); about != l.about {
+	if about != l.about {
 		l.stop()
-		*l = logs{about: about, width: width, turn: l.turn}
+		l.endSearch()
+		*l = logs{about: about, errand: errand{turn: l.errand.turn}}
 	}
 	l.resize(m.theme, width)
+	if !l.paused && l.wish == stay {
+		l.top = max(0, l.count()-height)
+	}
+	return tea.Batch(l.watchSearch(m), l.watchLines(m, height))
+}
 
-	end := max(0, len(l.rows)+len(l.unfinished)-height)
+func (l *logs) watchLines(m *model, height int) tea.Cmd {
+	end := max(0, l.count()-height)
 	wish := l.wish
 	l.wish = stay
 	switch {
@@ -187,7 +273,7 @@ func (l *logs) watch(m *model, open bool) tea.Cmd {
 	l.top = max(lowest, min(l.top, highest))
 
 	switch {
-	case l.busy || time.Now().Before(l.retry):
+	case !l.free():
 		return nil
 	case !l.paused:
 		return l.follow(m)
@@ -216,96 +302,23 @@ func (l *logs) pause() {
 	}
 }
 
-// stop forgets the stream or the page on its way. The lines stay, and the next
-// request goes on from them.
-func (l *logs) stop() {
-	if l.busy {
-		l.cancel()
-		l.busy = false
-		l.turn++
-	}
-}
-
-// start returns the context of a new request, and a function that tells
-// whether its answer is still wanted.
-func (l *logs) start(m *model) (ctx context.Context, wanted func() bool) {
-	l.stop()
-	l.turn++
-	l.busy = true
-	ctx, l.cancel = context.WithCancel(m.ctx)
-	turn := l.turn
-	return ctx, func() bool { return turn == l.turn }
-}
-
-func (l *logs) failed(err error) {
-	l.stop()
-	l.err, l.retry = err, time.Now().Add(time.Second)
-}
-
 // read asks for one page.
 func (l *logs) read(m *model, query api.LogQuery, use func(page api.LogPage)) tea.Cmd {
-	ctx, wanted := l.start(m)
 	about := l.about
-	query.Services = []string{about.service}
-	return func() tea.Msg {
-		page, err := about.client.Logs(ctx, about.workspace, query)
-		return update(func(*model) tea.Cmd {
-			switch {
-			case !wanted():
-			case err != nil:
-				l.failed(err)
-			default:
-				l.stop()
-				l.err = nil
-				use(page)
-			}
-			return nil
-		})
-	}
+	query.Services = about.services()
+	return fetch(&l.errand, m.ctx, func(ctx context.Context) (api.LogPage, error) {
+		return about.client.Logs(ctx, about.workspace, query)
+	}, func(_ *model, page api.LogPage) { use(page) })
 }
 
-// follow opens a stream from the last line on.
+// follow opens a stream from the last line on. The daemon sends at most 20
+// pages per second, whatever the services print, and skips what does not fit.
+// So the UI always has time for the keys.
 func (l *logs) follow(m *model) tea.Cmd {
-	ctx, wanted := l.start(m)
-	about := l.about
-	query := api.LogQuery{Services: []string{about.service}, After: l.cursor}
-	return func() tea.Msg {
-		stream, err := about.client.FollowLogs(ctx, about.workspace, query)
-		return update(func(*model) tea.Cmd {
-			switch {
-			case err == nil && wanted():
-				return l.next(stream, wanted)
-			case err == nil:
-				stream.Close()
-			case wanted():
-				l.failed(err)
-			}
-			return nil
-		})
-	}
-}
-
-// next waits for a page of the stream. The daemon sends at most 20 of them per
-// second, whatever the service prints, and skips what does not fit. So the UI
-// always has time for the keys.
-func (l *logs) next(stream *client.LogStream, wanted func() bool) tea.Cmd {
-	return func() tea.Msg {
-		page, err := stream.Next()
-		return update(func(m *model) tea.Cmd {
-			switch {
-			case !wanted():
-				stream.Close()
-				return nil
-			case err != nil:
-				stream.Close()
-				l.failed(err)
-				return nil
-			}
-			l.err = nil
-			l.append(m.theme, page)
-			return l.next(stream, wanted)
-		})
-	}
+	about, query := l.about, api.LogQuery{Services: l.about.services(), After: l.cursor}
+	return listenTo(&l.errand, m.ctx, func(ctx context.Context) (*client.LogStream, error) {
+		return about.client.FollowLogs(ctx, about.workspace, query)
+	}, func(m *model, page api.LogPage) { l.append(m.theme, page) })
 }
 
 // replace shows a page instead of what was there.
@@ -330,10 +343,13 @@ func (l *logs) append(t theme, page api.LogPage) {
 func (l *logs) add(t theme, page api.LogPage) {
 	l.loaded, l.cursor = true, page.Cursor
 	l.lines, l.rows = l.cut(t, l.lines, l.rows, page.Lines)
-	_, l.unfinished = l.cut(t, nil, nil, page.Unfinished)
+	l.unfinished, l.unfinishedRows = l.cut(t, nil, nil, page.Unfinished)
 	// The oldest lines make room.
 	count, rows := 0, 0
 	for len(l.rows)-rows > maxRows && count < len(l.lines)-1 {
+		if l.paused && rows+l.lines[count].rows > l.top-nearRows {
+			break
+		}
 		rows += l.lines[count].rows
 		count++
 	}
@@ -354,36 +370,57 @@ func (l *logs) prepend(t theme, page api.LogPage) {
 	// The last lines make room. They are loaded again on the way back.
 	for len(l.rows) > maxRows && len(l.lines) > 1 {
 		last := len(l.lines) - 1
-		l.rows = l.rows[:len(l.rows)-l.lines[last].rows]
-		l.lines = l.lines[:last]
-		l.cursor, l.newer, l.unfinished = l.lines[last-1].Seq, true, nil
+		rest := len(l.rows) - l.lines[last].rows
+		if rest < l.top+nearRows {
+			break
+		}
+		l.lines, l.rows = l.lines[:last], l.rows[:rest]
+		l.cursor, l.newer = l.lines[last-1].Seq, true
+		l.unfinished, l.unfinishedRows = nil, nil
 	}
 }
 
-// resize cuts the lines again for another width. The first visible line stays
-// the first.
-func (l *logs) resize(t theme, width int) {
-	if width == l.width {
+// resize cuts the lines again for another width. What is at the top of the
+// screen stays there.
+func (l *logs) resize(t theme, full int) {
+	if full == l.full {
 		return
 	}
-	l.width = width
-	first, rows := 0, 0
-	for first < len(l.lines) && rows+l.lines[first].rows <= l.top {
-		rows += l.lines[first].rows
-		first++
+	place := l.place
+	if place == nil {
+		l.visit(l.top, l.top+1, func(line logLine, row int, _ []string) {
+			if place = (&logPlace{line.Seq, max(0, l.top-row), l.width}); line.Seq == 0 {
+				place.line = beyond
+			}
+		})
 	}
-	lines := make([]api.LogLine, len(l.lines))
-	for i, line := range l.lines {
-		lines[i] = line.LogLine
+	l.full, l.width, l.names = full, full, nametag.Tags{}
+	if l.about.all != "" {
+		names := strings.Fields(l.about.all)
+		l.names = nametag.New(names, names, nametag.Limit(full))
+		l.width -= l.names.Width + prefixGap
 	}
-	l.lines, l.rows = l.cut(t, nil, nil, lines)
-	l.unfinished = nil // they come again with the next page
-	l.top = 0
-	for _, line := range l.lines[:first] {
-		l.top += line.rows
+	again := func(lines []logLine) ([]logLine, []string) {
+		plain := make([]api.LogLine, len(lines))
+		for i, line := range lines {
+			plain[i] = line.LogLine
+		}
+		return l.cut(t, nil, nil, plain)
 	}
+	l.lines, l.rows = again(l.lines)
+	l.unfinished, l.unfinishedRows = again(l.unfinished)
 	if !l.paused {
-		l.stop()
+		return
+	}
+	if l.place = place; place != nil {
+		l.top = 0
+		for _, line := range l.lines {
+			if line.Seq >= place.line {
+				l.top += min(place.row*place.width/l.width, line.rows-1)
+				break
+			}
+			l.top += line.rows
+		}
 	}
 }
 
@@ -391,7 +428,7 @@ func (l *logs) resize(t theme, width int) {
 func (l *logs) cut(t theme, lines []logLine, rows []string, more []api.LogLine) ([]logLine, []string) {
 	for _, line := range more {
 		before := len(rows)
-		rows = append(rows, t.logRows(line, l.width)...)
+		rows = append(rows, t.logRows(line, l.width, matches{})...)
 		lines = append(lines, logLine{line, len(rows) - before})
 	}
 	return lines, rows
