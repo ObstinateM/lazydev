@@ -128,6 +128,7 @@ presets: { demo: { web: { config: debug } } }
 	for _, args := range []string{
 		"up", "status", "status web", "mode", "mode web", "mode web local", "config", "config web", "config web debug", "preset", "preset demo",
 		"restart web", "logs", "files", "files restore", "ls", "down", "down --all", "daemon status", "forget", "daemon stop", "daemon status", "daemon stop",
+		"validate", "schema", "guide", "render web", "init -f other.yaml", "up --wait web", "restart --timeout 1m",
 	} {
 		stdout, stderr, code := term.run(append(strings.Fields(args), "--json")...)
 		if code != 0 || stderr != "" {
