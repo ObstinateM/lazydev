@@ -15,7 +15,7 @@ func TestFullScreen(t *testing.T) {
 		testkit.WaitFor(t, "the pause", func() bool { return strings.Contains(screen.Text(), "Paused") })
 		before := screen.Text()
 		screen.Press(keys[0])
-		screen.ExpectNo("[1]", "[2]", "[3]")
+		screen.ExpectNo("[1]", "[2]")
 		// The name of the service has no other place.
 		screen.ExpectLine("[0]─Logs - Config - Info", "● orders  2 of 3")
 		checkFrames(t, screen)
@@ -40,9 +40,9 @@ func TestFullScreen(t *testing.T) {
 	screen.ExpectNo("Paused", "[2]")
 	// A number leaves the full screen for the panel.
 	screen.Press("2")
-	screen.Expect("[1]", "[2]", "[3]")
+	screen.Expect("[1]", "[2]")
 	// The other tabs have it too.
-	screen.Press("]", "]", "0", "+")
+	screen.Press("0", "]", "]", "+")
 	screen.ExpectLine("Name", "orders")
 	screen.ExpectNo("[2]")
 	screen.Press("esc")
@@ -81,18 +81,20 @@ func TestFullScreenWithLongLines(t *testing.T) {
 	}
 }
 
-// In full screen, the services follow each other, the databases too.
+// In full screen, the services follow each other, tab after tab.
 func TestOtherServicesInFullScreen(t *testing.T) {
 	t.Setenv("PATH", testkit.FakeDocker(t, pulling))
-	shop := newShop(t, "  orders: { command: 'echo from orders; sleep 1000' }\n  db: { image: postgres:18 }\n  web: { command: 'echo from web; sleep 1000' }\n")
+	shop := newShop(t, "  orders: { command: 'echo from orders; sleep 1000' }\n  db: { image: postgres:18 }\n"+
+		"  migrate: { command: 'echo from migrate', type: task }\n  web: { command: 'echo from web; sleep 1000' }\n")
 	shop.up("orders", "web")
 	screen := shop.openOnAll(100, 20)
 	screen.Press("enter", "enter")
-	screen.ExpectLine("≡ All  1 of 4")
+	screen.ExpectLine("≡ All  1 of 5")
 	screen.ExpectLine("Previous service: <left> | Next service: <right>")
 	for _, step := range []struct{ key, title, text string }{
-		{"right", "● orders  2 of 4", "from orders"}, {"l", "● web  3 of 4", "from web"}, {"tab", "○ db  4 of 4", "No logs yet"},
-		{"l", "≡ All  1 of 4", "orders │ from orders"}, {"left", "○ db  4 of 4", "No logs yet"}, {"h", "● web  3 of 4", "from web"},
+		{"right", "● orders  2 of 5", "from orders"}, {"l", "● web  3 of 5", "from web"}, {"tab", "○ db  4 of 5", "No logs yet"},
+		{"l", "○ migrate  5 of 5", "No logs yet"}, {"l", "≡ All  1 of 5", "orders  │ from orders"},
+		{"left", "○ migrate  5 of 5", "No logs yet"}, {"h", "○ db  4 of 5", "No logs yet"}, {"h", "● web  3 of 5", "from web"},
 	} {
 		screen.Press(step.key)
 		screen.ExpectLine(step.title)
@@ -105,11 +107,13 @@ func TestOtherServicesInFullScreen(t *testing.T) {
 	screen.Press("h")
 	screen.ExpectLine("Name", "web")
 	screen.Press("[", "[")
-	// Esc comes back by the same way, with the service that was on the screen.
+	// Esc comes back by the same way, with the service that was on the screen,
+	// in its tab.
 	screen.Press("l", "esc")
-	screen.ExpectLine("[3]")
+	screen.ExpectLine("[2]─Apps - Infra - Tasks")
+	screen.ExpectLine("○ db")
 	screen.Press("esc")
-	if got := focused(t, screen.Styled()); got != "[3]" {
+	if got := focused(t, screen.Styled()); got != "[2]" {
 		t.Errorf("the focus is on %q", got)
 	}
 }

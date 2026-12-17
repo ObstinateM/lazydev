@@ -32,7 +32,7 @@ func TestTheConfigTabHidesTheSecrets(t *testing.T) {
 	shop.up()
 	screen := shop.open(130, 40)
 	screen.ExpectLine("token ********")
-	screen.Press("]")
+	screen.Press("0", "]", "esc")
 	masked := func() {
 		t.Helper()
 		screen.ExpectLine("TOKEN", "********")
@@ -88,7 +88,7 @@ func TestAChangedSecretSaysSo(t *testing.T) {
 	shop := newShop(t, withSecrets)
 	shop.up("orders")
 	screen := shop.open(130, 40)
-	screen.Press("]")
+	screen.Press("0", "]", "esc")
 	screen.ExpectLine("TOKEN", "********")
 	shop.write(strings.Replace(withSecrets, `"${env.LAZY_TOKEN}"`, `"${env.LAZY_OTHER:-another}"`, 1))
 	screen.ExpectLine("runs with another value until a restart")
@@ -100,7 +100,7 @@ func TestAChangedSecretSaysSo(t *testing.T) {
 
 func TestNothingToReveal(t *testing.T) {
 	screen := newShop(t, "  web: { command: sleep 1000, env: { LEVEL: info } }\n").open(130, 40)
-	screen.Press("]")
+	screen.Press("0", "]", "esc")
 	screen.ExpectLine("LEVEL", "info")
 	screen.ExpectNo("secrets: v")
 	screen.Press("v")
@@ -161,7 +161,7 @@ func TestALateAnswerIsNotKept(t *testing.T) {
 	through, asked, release, answered := slowly(t, shop.home)
 	shop.home = through
 	screen := shop.open(130, 40)
-	screen.Press("]")
+	screen.Press("0", "]", "esc")
 	screen.ExpectLine("TOKEN", "********")
 
 	screen.Press("v")
@@ -170,11 +170,11 @@ func TestALateAnswerIsNotKept(t *testing.T) {
 	if strings.Contains(screen.Text(), "The secrets are visible") {
 		t.Errorf("the secrets are still hidden:\n%s", screen.Text())
 	}
-	screen.Press("]")
+	screen.Press("0", "]", "esc")
 	release <- struct{}{}
 	<-answered
 	screen.ExpectLine("Command", "echo")
-	screen.Press("0", "2", "0", "2", "[")
+	screen.Press("0", "2", "0", "2", "0", "[", "esc")
 	if strings.Contains(screen.Text(), theSecret) {
 		t.Errorf("the secret shows without its key:\n%s", screen.Text())
 	}

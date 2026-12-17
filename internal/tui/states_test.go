@@ -20,14 +20,16 @@ func TestStartInOrder(t *testing.T) {
   db: { command: "until test -s open; do sleep 0.01; done; %s", port: %d }
 `, testkit.Helper(t, "listen", port), port))
 	screen := shop.open(120, 35)
-	screen.Press("]", "]", "R")
+	screen.Press("0", "]", "]", "esc", "R")
 
 	screen.ExpectLine("◌ web", "needs db, migrate")
-	screen.ExpectLine("◌ migrate", "needs db")
 	screen.ExpectLine("◔ db", "starting")
 	screen.ExpectLine("State", "◌ waiting for db, migrate")
 	screen.ExpectLine("Depends on", "migrate")
 	screen.ExpectLine("Ready", "no")
+	screen.Press("[")
+	screen.ExpectLine("◌ migrate", "needs db")
+	screen.Press("]")
 	screen.Expect("Restarting shop...")
 	screen.Press(">")
 	screen.ExpectLine("Name", "db")
@@ -36,14 +38,14 @@ func TestStartInOrder(t *testing.T) {
 	testkit.Write(t, filepath.Join(shop.dir, "migrated"), "yes")
 	testkit.Write(t, filepath.Join(shop.dir, "open"), "yes")
 	screen.ExpectLine("● db", fmt.Sprintf(":%d", port))
-	screen.ExpectLine("✓ migrate", "done")
 	screen.ExpectLine("● web")
 	screen.ExpectLine("Ready", "yes")
 	screen.ExpectLine("Depends on", "-")
 	screen.ExpectNo("Restarting shop...")
 	// A task that succeeded is up, as a service that runs.
 	screen.ExpectLine("● shop", "3/3")
-	screen.Press("k")
+	screen.Press("[")
+	screen.ExpectLine("✓ migrate", "done")
 	screen.ExpectLine("Type", "task")
 	screen.ExpectLine("State", "✓ done")
 
@@ -51,7 +53,7 @@ func TestStartInOrder(t *testing.T) {
 	if _, err := shop.client.Down(t.Context(), shop.workspace().ID, "db"); err != nil {
 		t.Fatal(err)
 	}
-	screen.Press("<", "j")
+	screen.Press("]", "<", "j")
 	screen.ExpectLine("● web", "without db")
 	screen.ExpectLine("State", "● running without db")
 }
@@ -82,7 +84,7 @@ func TestFailuresOfAStart(t *testing.T) {
 	screen.ExpectLine("✗ web", "failed")
 	screen.ExpectNo("exit 7")
 	screen.ExpectLine("✗ db", "exit 4")
-	screen.Press("]", "]", "j")
+	screen.Press("0", "]", "]", "esc", "j")
 	screen.ExpectLine("Error", "ended with exit code 4 before it was ready")
 	screen.ExpectLine("Last exit code", "4")
 }
@@ -92,7 +94,7 @@ func TestAutomaticRestart(t *testing.T) {
 		options.RestartDelay = 30 * time.Second
 	})
 	screen := shop.open(120, 35)
-	screen.Press("]", "]", "space")
+	screen.Press("0", "]", "]", "esc", "space")
 	// The count starts at 30s. A slow machine may show the first screen a second
 	// later.
 	screen.ExpectLine("△ api", "again in ")

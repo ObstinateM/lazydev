@@ -169,7 +169,7 @@ func TestMovingShowsTheServicesOfEachWorkspace(t *testing.T) {
 	screen.ExpectLine("Name", "perso")
 	screen.ExpectNo("shop-api")
 	screen.Press("j")
-	screen.Expect("Invalid file", `unknown key "comand"`, "Press e to edit the file", "No services")
+	screen.Expect("Invalid file", `unknown key "comand"`, "Press e to edit the file", "Services that run a command go here")
 	screen.ExpectLine("○ wrong", "invalid file")
 	screen.ExpectLine("Edit file: e | Keybindings: ?")
 	screen.ExpectNo("Start all: <space>", "<enter>", "Restart all")
@@ -182,7 +182,7 @@ func TestMovingShowsTheServicesOfEachWorkspace(t *testing.T) {
 	}
 }
 
-// Going into a workspace leads to a panel that has something.
+// Going into a workspace leads to a tab that has something.
 func TestWorkspaceWithOnlyDatabases(t *testing.T) {
 	s := newStreet(t)
 	s.open(testkit.Write(t, filepath.Join(s.dir, "data/lazydev.yaml"), "name: data\nservices: { db: { image: postgres:18 } }\n"))
@@ -190,10 +190,11 @@ func TestWorkspaceWithOnlyDatabases(t *testing.T) {
 	screen := s.start("elsewhere", 120, 35)
 	screen.ExpectLine("○ shop-api")
 	screen.Press("j", "enter")
-	screen.ExpectLine("○ db")
 	for _, keys := range [][]string{nil, {"ctrl+r", "enter", "ctrl+r", "enter"}} {
 		screen.Press(keys...)
-		testkit.WaitFor(t, "the focus on the databases", func() bool { return focused(t, screen.Styled()) == "[3]" })
+		testkit.WaitFor(t, "the focus on the databases", func() bool {
+			return focused(t, screen.Styled()) == "[2]" && screen.Line("○ db") != "" && screen.Line("○ shop-api") == ""
+		})
 	}
 }
 
@@ -504,7 +505,7 @@ func TestFirstUse(t *testing.T) {
 	testkit.Write(t, filepath.Join(folder, "lazydev.yaml"), strings.Join(example, "\n")+"\n")
 	screen.ExpectLine("○ shop", "0/2")
 	screen.ExpectNo("Getting started", "Invalid file")
-	screen.Press("enter", "]", "]", "j")
+	screen.Press("enter", "0", "]", "]", "esc", "j")
 	screen.ExpectLine("Name", "api")
 	screen.ExpectLine("Port", "3000")
 	checkFrames(t, screen)

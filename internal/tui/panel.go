@@ -15,9 +15,10 @@ type panel struct {
 	title string
 	// weight is the part of the height that the panel takes.
 	weight int
-	rows   func(m *model) []row
-	// empty is shown when there are no rows.
-	empty func(m *model) string
+	// views are what the panel can show, one at a time, see view. A panel
+	// without tabs has one.
+	views []*view
+	shown int
 	// keys act on the selected row. They also work from the main panel, which
 	// shows that row.
 	keys []binding
@@ -30,35 +31,44 @@ type panel struct {
 	// panel that decides what the others show.
 	steady bool
 
-	list list
+	// list is the one of the shown view.
+	list *list
 }
 
 func panelNumber(index int) string { return strconv.Itoa(index + 1) }
 
 // drawPanel returns a panel of the left.
 func (m *model) drawPanel(index int, area rect) string {
-	p, t := m.panels[index], m.theme
-	focused := index == m.focus.side && !m.focus.main && m.popup() == nil
+	p, t, b := m.panels[index], m.theme, m.sideBox(index)
 	selected := mark{}
 	switch {
-	case focused:
+	case b.focused:
 		selected = t.selected
 	case index == m.focus.side || p.steady:
 		selected = t.parked
 	}
 
 	rows := m.withMarkSigns(p, p.rows(m))
-	b := box{
-		number: panelNumber(index), titles: []string{p.title}, focused: focused,
-		footer: p.list.footer(rows), total: len(rows),
-	}
+	b.footer, b.total = p.list.footer(rows), len(rows)
 	b.lines = p.list.draw(t, m.fade(rows), area.w-2, area.h-2, selected)
 	b.offset = p.list.offset
 	if len(rows) == 0 {
-		b.lines = []string{t.muted.Render(p.empty(m))}
+		b.lines = paragraph(t.muted, p.empty(m), area.w-2)
 	}
 	return b.draw(t, area)
 }
+
+// sideBox is the frame of a panel of the left, which the mouse uses too.
+func (m *model) sideBox(index int) box {
+	p := m.panels[index]
+	return box{
+		number: panelNumber(index), titles: m.viewTitles(p), open: p.shown,
+		focused: index == m.focus.side && !m.focus.main && m.popup() == nil,
+	}
+}
+
+func (p *panel) rows(m *model) []row   { return p.views[p.shown].rows(m) }
+func (p *panel) empty(m *model) string { return p.views[p.shown].empty(m) }
 
 // fade mutes the rows while the daemon is away: they show the last known
 // state, which may be wrong by now.

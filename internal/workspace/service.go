@@ -31,6 +31,7 @@ var serviceKeys = []key[Service]{
 	{"type", func(d *decoder, s *Service, v *yaml.Node) { s.Type = d.choice(v, s.what("type"), "service", task) }},
 	{"depends_on", decodeDependsOn},
 	{"allow_remote", func(d *decoder, s *Service, v *yaml.Node) { s.AllowRemote = d.boolean(v, s.what("allow_remote")) }},
+	{"infra", func(d *decoder, s *Service, v *yaml.Node) { s.Infra = d.boolean(v, s.what("infra")) }},
 	{"ready", decodeReady},
 	{"restart", func(d *decoder, s *Service, v *yaml.Node) {
 		s.Restart = d.choice(v, s.what("restart"), "no", onFailure)
@@ -80,6 +81,7 @@ func (d *decoder) check(s *Service, found map[string]bool) {
 	}
 	d.start(s, found)
 	d.container(s, found)
+	d.infra(s)
 }
 
 // decodeEnv adds variables to those that the definition has from its base.

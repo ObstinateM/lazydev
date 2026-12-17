@@ -19,10 +19,10 @@ func focused(t *testing.T, styled string) string {
 func TestKeysReachEveryPanel(t *testing.T) {
 	screen := newShop(t, twoServices).open(120, 35)
 	for _, step := range []struct{ key, want string }{
-		{"1", "[1]"}, {"2", "[2]"}, {"3", "[3]"}, {"0", "[0]"}, {"esc", "[3]"},
+		{"1", "[1]"}, {"2", "[2]"}, {"3", "[2]"}, {"0", "[0]"}, {"esc", "[2]"},
 		// The panels of the left make a circle.
-		{"l", "[1]"}, {"l", "[2]"}, {"h", "[1]"}, {"h", "[3]"}, {"tab", "[1]"}, {"shift+tab", "[3]"},
-		{"right", "[1]"}, {"left", "[3]"},
+		{"l", "[1]"}, {"l", "[2]"}, {"h", "[1]"}, {"h", "[2]"}, {"tab", "[1]"}, {"shift+tab", "[2]"},
+		{"right", "[1]"}, {"left", "[2]"},
 		// Enter goes in and esc comes back by the same way.
 		{"1", "[1]"}, {"enter", "[2]"}, {"enter", "[0]"}, {"esc", "[2]"}, {"esc", "[2]"},
 		{"0", "[0]"}, {"h", "[2]"},
@@ -50,6 +50,7 @@ func TestSelectionStopsAtTheEnds(t *testing.T) {
 func TestTabsGoRound(t *testing.T) {
 	screen := newShop(t, twoServices).open(120, 35)
 	screen.Expect("No logs yet") // once the daemon answered
+	screen.Press("0")
 	for _, step := range []struct{ key, want string }{
 		{"]", "No variables"}, {"]", "Process id"}, {"]", "No logs yet"},
 		{"[", "Process id"}, {"[", "No variables"},
@@ -93,7 +94,7 @@ func TestHelpRunsTheChosenKey(t *testing.T) {
 
 func TestKeysThatCannotBeUsedSayWhy(t *testing.T) {
 	screen := newShop(t, twoServices).open(120, 35)
-	screen.Press("3", "space")
+	screen.Press("]", "space")
 	screen.ExpectLine("Disabled: no service is selected")
 	screen.Press("2")
 	screen.ExpectNo("Disabled")
@@ -117,16 +118,16 @@ func TestScreenModes(t *testing.T) {
 		checkFrames(t, screen)
 	}
 	screen.Press("+")
-	expect("[2] [0]", "[1] [3]")
+	expect("[2] [0]", "[1]")
 	screen.Press("+")
-	expect("[2]", "[1] [3] [0]")
+	expect("[2]", "[1] [0]")
 	screen.Press("+")
-	expect("[1] [2] [3] [0]", "")
+	expect("[1] [2] [0]", "")
 	screen.Press("_")
-	expect("[2]", "[1] [3] [0]")
+	expect("[2]", "[1] [0]")
 	// An enlarged main panel takes the whole screen.
 	screen.Press("_", "0")
-	expect("[0]", "[1] [2] [3]")
+	expect("[0]", "[1] [2]")
 	screen.Press("esc")
-	expect("[2] [0]", "[1] [3]")
+	expect("[2] [0]", "[1]")
 }

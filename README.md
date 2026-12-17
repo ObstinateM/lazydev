@@ -228,7 +228,7 @@ A command uses the `lazydev.yaml` of the current folder or of the closest parent
 | `m` | `lazydev mode orders`, then `lazydev mode orders integration` |
 | `c` | `lazydev config orders`, then `lazydev config orders debug` |
 | `p` | `lazydev preset`, then `lazydev preset front-only` |
-| `D` in the Databases panel | `lazydev db reset orders-db --yes` |
+| `D` in the Infra tab | `lazydev db reset orders-db --yes` |
 | `S` in the Workspaces panel | `lazydev down --all` |
 | `d` in the Workspaces panel | `lazydev -w shop forget` |
 | `enter` on a workspace, `ctrl+r` | `lazydev -w shop status`, `lazydev ls` |
@@ -248,7 +248,7 @@ A command uses the `lazydev.yaml` of the current folder or of the closest parent
 | --- | --- |
 | `space` | Start or stop the selected service, or the whole workspace on its row and on `All`. With marks, start them when one of them is stopped, and stop them otherwise: the bottom line says which |
 | `r`, `R` | Restart the selected service, or the marked ones, or the whole workspace |
-| `x` | Mark or unmark the selected service. Mark as many as you want, anywhere in the list. Another workspace forgets them |
+| `x` | Mark or unmark the selected service. Mark as many as you want, in every tab. Another workspace forgets them |
 | `esc` | In the list of the services, clear the marks |
 | `s`, `S` | Start or stop the marked services, or the selected one when none is marked, with what they need |
 | `a`, `A` | Start or stop every service of the workspace, from any panel |
@@ -256,15 +256,15 @@ A command uses the `lazydev.yaml` of the current folder or of the closest parent
 | `c` | The same for the config of the selected service |
 | `p` | The same with a preset for the whole workspace |
 | `v` | In the Config tab, show the [secrets](docs/workspace-file.md#what-is-hidden), or hide them again |
-| `D` | Destroy the data of the selected database, after a confirmation |
+| `D` | In the Infra tab, destroy the data of the selected database, after a confirmation |
 | `e` | Edit the workspace file in `$EDITOR`, or the included file that defines the selected service, or the file that has a mistake |
 | `ctrl+r` | Go to a recent workspace. Type to filter by name, state or path |
 | `d` | In Workspaces, remove the selected one from the list. Its file and its data stay |
 | `S` | In Workspaces, stop the services of every workspace |
-| `1` to `3`, `0` | Go to a panel of the left, or to the main one |
+| `1` `2`, `0` | Go to Workspaces or Services, or to the main panel |
 | `h` `l`, left and right, `tab` | Previous or next panel |
 | `j` `k`, up and down | Move or scroll |
-| `[` `]` | Previous or next tab |
+| `[` `]` | Previous or next tab of the focused panel: Apps, Infra and Tasks in Services, Logs, Config and Info in the main panel and from Workspaces |
 | `enter`, `esc` | Go into the selected row, come back |
 | `+` `_` | Enlarge the focused panel, or make it smaller |
 | `enter` or `+` in the main panel | Give it the whole screen, see [All the logs](docs/terminal-ui.md#all-the-logs) |

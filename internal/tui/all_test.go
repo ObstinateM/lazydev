@@ -97,7 +97,7 @@ func TestAllLogs(t *testing.T) {
 	screen.ExpectLine("│second (2)")
 }
 
-// The databases are in another panel, and their lines are here all the same.
+// The databases are in another tab, and their lines are here all the same.
 func TestAllLogsHaveTheDatabases(t *testing.T) {
 	shop := newShopIn(t, testkit.Docker(t), fmt.Sprintf(`  orders: { command: "echo from orders; sleep 1000" }
   orders-db: { image: %s, command: "sh -c 'echo from the database; sleep 1000'" }
@@ -115,13 +115,14 @@ func TestAllRowWithoutServices(t *testing.T) {
 	t.Setenv("PATH", testkit.FakeDocker(t, pulling))
 	shop := newShop(t, "  db: { image: postgres:18 }\n")
 	screen := shop.openOnAll(120, 35)
-	screen.ExpectLine("≡ All")
 	screen.ExpectLine("○ db")
-	screen.Press("2", "space")
+	screen.Press("[")
+	screen.ExpectLine("≡ All")
+	screen.Press("space", "]")
 	screen.ExpectLine("◔ db")
 
 	empty := newShop(t, "  orders: { comand: run }\n").start(120, 35)
-	empty.Expect("Invalid file", "No services")
+	empty.Expect("Invalid file", "Services that run a command go here")
 	empty.ExpectNo("≡ All")
 }
 
@@ -183,7 +184,7 @@ func TestTabsOnTheAllRow(t *testing.T) {
 	shop.up("web")
 	shop.tryUp("mailer")
 	screen := shop.openOnAll(120, 35)
-	screen.Press("]")
+	screen.Press("0", "]")
 	screen.Expect("Each service has its own configuration")
 	screen.Press("]")
 	screen.ExpectLine("Name", "shop")
@@ -191,7 +192,7 @@ func TestTabsOnTheAllRow(t *testing.T) {
 	for _, row := range [][]string{{"│○ orders", "local"}, {"│● web", "local"}, {"│✗ mailer", "local", "exit 3"}} {
 		screen.ExpectLine(row...)
 	}
-	screen.Press("j")
+	screen.Press("esc", "j")
 	screen.ExpectLine("Name", "orders")
 }
 

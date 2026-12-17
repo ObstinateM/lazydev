@@ -28,7 +28,11 @@ func (m *model) click(x, y int) tea.Cmd {
 		if !area.contains(x, y) {
 			continue
 		}
-		list, rows := &m.panels[i].list, m.panels[i].rows(m)
+		p := m.panels[i]
+		if view := m.sideBox(i).titleAt(x - area.x); y == area.y && view >= 0 {
+			p.show(view)
+		}
+		list, rows := p.list, p.rows(m)
 		if index := list.at(y - area.y - 1); y > area.y && y < area.y+area.h-1 && index < len(rows) {
 			list.choose(rows, index, 1)
 		}

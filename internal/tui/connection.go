@@ -170,6 +170,9 @@ func (m *model) connected(found connection) tea.Cmd {
 	m.asked = true
 	m.workspacesPanel.list.selected = found.opened
 	if found.opened != "" {
+		if ws, opened := m.workspace(); opened {
+			m.showFilled(ws)
+		}
 		return listen(found.events)
 	}
 	// Nothing here is a normal place to start from: the list is then what the

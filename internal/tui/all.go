@@ -1,7 +1,13 @@
 package tui
 
-// allServices is the id of the row that stands for every service and database
-// of the workspace. No service can have this name.
+import (
+	"slices"
+
+	"github.com/ObstinateM/lazydev/internal/api"
+)
+
+// allServices is the id of the row that stands for every service of the
+// workspace, whatever its tab. No service can have this name.
 const allServices = "*"
 
 // withAll puts this row before those of the services, unless there is nothing
@@ -18,8 +24,8 @@ func (m *model) onAll() bool { return m.panel().list.selected == allServices }
 // rowKeys are those of the selected row. On the row of all the services, the
 // same keys act on the whole workspace.
 func (m *model) rowKeys() []binding {
-	if !m.onAll() {
-		return m.panel().keys
+	if p := m.panel(); !m.onAll() {
+		return slices.Concat(p.keys, p.views[p.shown].keys)
 	}
 	own := func(what string) func(*model) string {
 		return func(*model) string { return "each service has its own " + what + ", select one" }
@@ -33,11 +39,15 @@ func (m *model) rowKeys() []binding {
 }
 
 // allInfo is the Info tab of the row: the workspace, then a line per service.
-// The databases of a file come after its other services, under the same headline.
+// The services of a file come in the order of the tabs, under the same headline.
 func (m *model) allInfo(width int) []string {
 	lines := append(workspaceTab().(*page).text(m, width), "")
 	ws, _ := m.workspace()
-	rows := m.byOrigin(ws, append(servicesOf(ws, false), servicesOf(ws, true)...))
+	var services []api.Service
+	for _, k := range kinds {
+		services = append(services, servicesIn(ws, k.tab)...)
+	}
+	rows := m.byOrigin(ws, services)
 	return append(lines, (&list{free: true, index: -1}).draw(m.theme, rows, min(width, 60), len(rows), mark{})...)
 }
 

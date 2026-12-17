@@ -110,6 +110,7 @@ After an upgrade of LazyDev, `lazydev schema > lazydev.schema.json` updates it.
 | `services[].shared_with` | The other known workspaces that have this service, whether they run or not. |
 | `services[].started_by` | The workspace whose modes and configs its current run has, or `null`. |
 | `services[].type` | `service`, or `task` for a command that ends. |
+| `services[].tab` | Where the terminal UI shows it: `apps`, `infra` or `tasks`. More may come: show an unknown one with the apps. |
 | `services[].mode`, `services[].default_mode` | `local`, `off` or the name of a remote: the current mode, and the one of the file, with its default preset. |
 | `services[].wanted_mode` | The mode that was chosen here. `mode` is `local` instead while the service runs here for another workspace. |
 | `services[].modes` | Those that can be chosen, each with its `name` and its `url`. |

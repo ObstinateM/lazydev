@@ -80,6 +80,9 @@ type Service struct {
 	Type Field[string]
 	// AllowRemote lets a task run when it uses something remote.
 	AllowRemote Field[bool]
+	// Infra puts the service with the infrastructure, or with the apps when it
+	// is false. See IsInfra.
+	Infra Field[bool]
 	// DependsOn has the names of services of the same workspace.
 	DependsOn []Field[string]
 	// Serves tells whether another service has this one in its depends_on, with

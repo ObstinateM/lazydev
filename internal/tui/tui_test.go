@@ -117,11 +117,11 @@ func (s *shop) tryUp(services ...string) {
 
 func TestFirstScreen(t *testing.T) {
 	screen := newShop(t, twoServices).open(120, 35)
-	screen.Expect("[1]─Workspaces", "[2]─Services", "[3]─Databases", "[0]─Logs - Config - Info")
+	screen.Expect("[1]─Workspaces", "[2]─Apps - Infra - Tasks", "[0]─Logs - Config - Info")
 	screen.ExpectLine("○ orders")
 	screen.ExpectLine("○ web")
 	// What has nothing to show yet says so.
-	screen.Expect("No databases", "No logs yet")
+	screen.Expect("No logs yet")
 	screen.ExpectLine("Start/stop: <space>", "Keybindings: ?", "v1.2.3")
 }
 
@@ -173,7 +173,7 @@ func TestStartReadsTheFileAgain(t *testing.T) {
 	shop.write("  orders: { command: sleep 1000 }\n")
 	screen.Press("space")
 	screen.ExpectLine("● orders")
-	screen.Press("]", "]")
+	screen.Press("0", "]", "]", "esc")
 	for _, key := range []string{"r", "R"} {
 		command := "sleep 1000 # " + key
 		shop.write("  orders: { command: '" + command + "' }\n")
@@ -214,7 +214,7 @@ func TestSlowStop(t *testing.T) {
 	screen.ExpectLine("Stopping slow...")
 	screen.Press("space")
 	screen.ExpectLine("Disabled: slow is stopping")
-	screen.Press("j", "]", "]")
+	screen.Press("j", "0", "]", "]", "esc")
 	screen.ExpectLine("Command", "sleep 1000")
 	screen.ExpectLine("○ slow")
 	screen.ExpectNo("Stopping slow...")
@@ -244,7 +244,7 @@ func TestErrorsOfTheDaemonAreShown(t *testing.T) {
 	screen.Press("esc")
 	screen.ExpectNo("Starting second failed")
 	// The reason stays in the Info tab.
-	screen.Press("[")
+	screen.Press("0", "[")
 	screen.ExpectLine("Error", taken)
 }
 
@@ -290,7 +290,7 @@ func TestInfoTab(t *testing.T) {
 	shop.tryUp("mailer")
 	screen := shop.open(200, 35)
 
-	screen.Press("]", "]")
+	screen.Press("0", "]", "]", "esc")
 	web := shop.service("web")
 	screen.ExpectLine("State", "● running")
 	screen.ExpectLine("Type", "service")

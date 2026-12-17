@@ -87,7 +87,7 @@ func TestUIAnswersAQuestionWithoutADaemon(t *testing.T) {
 	term.must("status")
 	screen := term.uiWith("/nowhere/lazydev", term.dir)
 	screen.ExpectLine("○ db")
-	screen.Press("3", "D")
+	screen.Press("D")
 	screen.Expect("This destroys all the data of db")
 	kill(t, term.daemonPID())
 	screen.Expect("Daemon lost")

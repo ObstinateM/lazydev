@@ -12,28 +12,102 @@ import (
 	"github.com/ObstinateM/lazydev/internal/api"
 )
 
-// servicesPanel lists the services that run a command of this machine, after a
-// row for everything.
+// servicesPanel lists the services of the selected workspace, in a tab for each
+// kind that the daemon tells.
 func servicesPanel() *panel {
-	return &panel{
+	p := &panel{
 		title:  "Services",
-		weight: 2,
-		rows:   func(m *model) []row { return m.withAll(m.serviceRows(false)) },
-		empty:  func(*model) string { return "No services" },
+		weight: 3,
 		keys:   serviceKeys(),
 		enter:  enterMain,
 		tabs:   serviceTabs(),
 	}
+	for _, k := range kinds {
+		v := &view{
+			name:  k.name,
+			rows:  func(m *model) []row { return m.serviceRows(k.tab) },
+			empty: func(*model) string { return k.empty },
+			alert: func(m *model) span { return m.failures(k.tab) },
+		}
+		if k.tab == api.TabInfra {
+			v.keys = []binding{emptyKey()}
+		}
+		p.views = append(p.views, v)
+	}
+	return p
 }
 
-// serviceRows has the services that run an image, or the others.
-func (m *model) serviceRows(image bool) []row {
+// kind is a tab of the Services panel. An empty one says what goes there.
+type kind struct {
+	tab         api.Tab
+	name, empty string
+}
+
+// kinds are in the order of the tabs.
+var kinds = []kind{
+	{api.TabApps, "Apps", "Services that run a command go here"},
+	{api.TabInfra, "Infra", "Images and infra: true go here"},
+	{api.TabTasks, "Tasks", "Services with type: task go here"},
+}
+
+// serviceRows has the services of a tab. The apps come after a row for
+// everything.
+func (m *model) serviceRows(tab api.Tab) []row {
 	ws, _ := m.workspace()
-	return m.byOrigin(ws, servicesOf(ws, image))
+	rows := m.byOrigin(ws, servicesIn(ws, tab))
+	if tab != api.TabApps {
+		return rows
+	}
+	all := m.withAll(rows)
+	if len(rows) == 0 && len(all) > 0 {
+		all = append(all, row{left: []span{{kinds[0].empty, m.theme.muted}}})
+	}
+	return all
 }
 
-func servicesOf(ws api.Workspace, image bool) []api.Service {
-	return slices.DeleteFunc(slices.Clone(ws.Services), func(s api.Service) bool { return (s.Image != "") != image })
+func servicesIn(ws api.Workspace, tab api.Tab) []api.Service {
+	return slices.DeleteFunc(slices.Clone(ws.Services), func(s api.Service) bool { return tabOf(s) != tab })
+}
+
+// tabOf is the tab of a service. One that this version does not know goes with
+// the apps, so that nothing is out of reach.
+func tabOf(s api.Service) api.Tab {
+	if slices.ContainsFunc(kinds, func(k kind) bool { return k.tab == s.Tab }) {
+		return s.Tab
+	}
+	return api.TabApps
+}
+
+// failures is what the title of a hidden tab says when some of its services
+// failed: the symbol, and how many.
+func (m *model) failures(tab api.Tab) span {
+	ws, _ := m.workspace()
+	count := 0
+	for _, service := range servicesIn(ws, tab) {
+		if service.State == api.StateFailed && ws.Uses(service) {
+			count++
+		}
+	}
+	if count == 0 {
+		return span{}
+	}
+	symbol := m.theme.state(api.StateFailed)
+	return span{symbol.text + strconv.Itoa(count), symbol.style}
+}
+
+// showFilled shows the first tab that has services, when the shown one has
+// none. It is for a workspace that you go into.
+func (m *model) showFilled(ws api.Workspace) {
+	p := m.servicesPanel
+	if len(servicesIn(ws, kinds[p.shown].tab)) > 0 {
+		return
+	}
+	for i, k := range kinds {
+		if len(servicesIn(ws, k.tab)) > 0 {
+			p.show(i)
+			return
+		}
+	}
 }
 
 // enterMain goes from a row to the main panel, which shows it.

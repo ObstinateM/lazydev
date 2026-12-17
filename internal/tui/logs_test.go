@@ -178,7 +178,7 @@ func TestLogsOfTheSelectedService(t *testing.T) {
 	screen.Press("k")
 	screen.Expect("line 50.")
 	// Another tab, then back.
-	screen.Press("]")
+	screen.Press("0", "]")
 	screen.ExpectNo("line 50.")
 	shop.printUntil(60)
 	screen.Press("[")

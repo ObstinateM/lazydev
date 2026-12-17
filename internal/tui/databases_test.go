@@ -22,7 +22,7 @@ case "$1 $2" in
 esac
 `
 
-func TestDatabasesPanel(t *testing.T) {
+func TestInfraTab(t *testing.T) {
 	t.Setenv("PATH", testkit.FakeDocker(t, pulling))
 	port := testkit.FreePort(t)
 	shop := newShop(t, fmt.Sprintf(`  orders: { command: sleep 1000 }
@@ -30,17 +30,19 @@ func TestDatabasesPanel(t *testing.T) {
   cache: { image: redis:8, command: redis-server --save 60 }
 `, port))
 	screen := shop.open(120, 35)
-	// An image has its place in one panel only.
-	screen.ExpectNo("No databases", "No services")
-	screen.Expect("1 of 1", "1 of 2")
-	if lines := strings.Count(screen.Text(), "○ orders-db"); lines != 1 {
-		t.Errorf("orders-db is shown %d times", lines)
-	}
+	// The images have their own tab.
+	screen.ExpectLine("○ orders")
+	screen.ExpectNo("orders-db", "cache")
 	screen.Press("D", "?")
 	screen.Expect("─── Services")
 	screen.ExpectNo("Empty")
 
-	screen.Press("esc", "3", "]", "]")
+	screen.Press("esc", "]")
+	if lines := strings.Count(screen.Text(), "○ orders-db"); lines != 1 {
+		t.Errorf("orders-db is shown %d times", lines)
+	}
+	screen.Expect("1 of 2")
+	screen.Press("0", "]", "]", "esc")
 	screen.ExpectLine("Start/stop: <space>", "Empty: D")
 	screen.ExpectLine("Image", "postgres:18")
 	screen.ExpectLine("Command", "-")
@@ -99,7 +101,8 @@ func TestEmptyADatabase(t *testing.T) {
 	}
 	screen := shop.open(120, 35)
 	screen.ExpectLine("● shop", "2/2")
-	screen.Press("3", "j", "]", "]")
+	// The workspace has nothing but images, so their tab comes first.
+	screen.Press("0", "]", "]", "esc")
 	screen.ExpectLine("Container", shop.service("orders-db").Container)
 	screen.ExpectLine("Uptime", "1s")
 
@@ -133,7 +136,7 @@ func TestEmptyTheDatabaseOfTheQuestion(t *testing.T) {
 	shop.up("second")
 	shop.running("second")
 	screen := shop.open(120, 35)
-	screen.Press("3", "D")
+	screen.Press("k", "D")
 	screen.Expect("all the data of first in shop")
 	shop.write("  second: " + keeper() + "\n")
 	shop.workspace()
@@ -158,7 +161,7 @@ func TestModeOfADatabase(t *testing.T) {
   orders-db: { image: postgres:18, port: `+fmt.Sprint(testkit.FreePort(t))+`, data: /a, remotes: { int: "postgres://db.int.example.com" } }
 `)
 	screen := shop.open(120, 35)
-	screen.Press("3")
+	screen.Press("]")
 	screen.ExpectLine("○ orders-db", "local")
 	screen.ExpectLine("Mode: m", "Empty: D")
 	screen.Press("D")
@@ -174,7 +177,7 @@ func TestModeOfADatabase(t *testing.T) {
 	screen.ExpectLine("Disabled: orders-db is remote, D only empties a local database")
 	screen.Press("space")
 	screen.ExpectLine("Disabled: orders-db is remote, m chooses another mode")
-	screen.Press("]", "]")
+	screen.Press("0", "]", "]", "esc")
 	screen.ExpectLine("Image", "postgres:18")
 	screen.ExpectLine("Mode", "int, and local in the file")
 	screen.ExpectLine("Address", "postgres://db.int.example.com")

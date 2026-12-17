@@ -46,6 +46,8 @@ Sleep 4s
 # orders restarted with the new address, catalog kept its process.
 Up
 Sleep 3.5s
+Type "0"
+Sleep 300ms
 Type "]"
 Sleep 3s
 Type "q"
