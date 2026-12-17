@@ -1,7 +1,7 @@
 package workspace
 
 import (
-	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,6 +22,8 @@ var serviceKeys = []key[Service]{
 	}},
 	{"data", decodeData},
 	{"env", decodeEnv},
+	{"config", func(d *decoder, s *Service, v *yaml.Node) { s.Config = d.text(v, s.what("config")) }},
+	{"configs", func(d *decoder, _ *Service, v *yaml.Node) { d.pending = v }},
 	{"mode", func(d *decoder, s *Service, v *yaml.Node) { s.Mode = d.text(v, s.what("mode")) }},
 	{"remotes", decodeRemotes},
 	{"type", func(d *decoder, s *Service, v *yaml.Node) { s.Type = d.choice(v, s.what("type"), "service", task) }},
@@ -39,7 +41,7 @@ const (
 )
 
 // what names a key of the service in messages.
-func (s *Service) what(key string) string { return fmt.Sprintf("%s of service %q", key, s.Name) }
+func (s *Service) what(key string) string { return key + " of " + s.label() }
 
 func (d *decoder) service(file string, e entry) *Service {
 	s := &Service{
@@ -48,28 +50,54 @@ func (d *decoder) service(file string, e entry) *Service {
 		Pos:  d.pos(e.key),
 		Dir:  filepath.Dir(file),
 	}
-	found := decodeKeys(d, s, e.value, fmt.Sprintf("service %q", s.Name), serviceKeys)
+	s.Using = &Config{Name: Default, Pos: s.Pos, Service: s}
+	d.pending = nil
+	found := decodeKeys(d, s, e.value, s.label(), serviceKeys)
 	if found != nil && !found["command"] && !found["image"] {
-		d.fail(e.key, "service %q has no command and no image", s.Name)
+		d.fail(e.key, "%s has no command and no image", s.label())
 	}
-	d.start(s, found)
 	d.mode(s)
 	if s.Path.IsSet() {
 		s.Dir = resolve(filepath.Dir(file), s.Path.Value)
 	}
-	d.container(s, found)
+	d.check(s, found)
+	d.configs(s, d.pending, found)
 	return s
 }
 
+// check looks at what depends on several keys of a definition.
+func (d *decoder) check(s *Service, found map[string]bool) {
+	d.start(s, found)
+	d.container(s, found)
+}
+
+// decodeEnv adds variables to those that the definition has from its base.
 func decodeEnv(d *decoder, s *Service, value *yaml.Node) {
+	base := s.Env
 	s.Env = map[string]Field[expand.Text]{}
+	maps.Copy(s.Env, base)
 	for _, e := range d.entries(value, s.what("env")) {
 		name := e.key.Value
 		if name == "" || strings.ContainsAny(name, "=\x00") {
 			d.fail(e.key, "%q is not a valid variable name in %s", name, s.what("env"))
 			continue
 		}
-		s.Env[name] = d.expandable(e.value, fmt.Sprintf("variable %s of service %q", name, s.Name))
+		what := s.what("variable " + name)
+		if s.Using.Name == Default {
+			s.Env[name] = d.expandable(e.value, what)
+			continue
+		}
+		s.Using.Variables = append(s.Using.Variables, name)
+		if e.value.ShortTag() != "!!null" {
+			s.Env[name] = d.expandable(e.value, what)
+			continue
+		}
+		delete(s.Env, name)
+		if _, found := base[name]; e.value.Value == "" {
+			d.fail(e.value, `%s has no value, write "" for an empty one, or null to remove it`, what)
+		} else if !found {
+			d.fail(e.value, "%s is %s, which removes a variable, but the service has no %s", what, e.value.Value, name)
+		}
 	}
 }
 

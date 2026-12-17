@@ -36,6 +36,7 @@ const (
 	CodeAmbiguousName     ErrorCode = "ambiguous_name"
 	CodeServiceNotFound   ErrorCode = "service_not_found"
 	CodeModeNotFound      ErrorCode = "mode_not_found"
+	CodeConfigNotFound    ErrorCode = "config_not_found"
 	CodeInvalidWorkspace  ErrorCode = "invalid_workspace"
 	CodeStopping          ErrorCode = "daemon_stopping"
 	CodeInternal          ErrorCode = "internal"

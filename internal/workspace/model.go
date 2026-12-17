@@ -38,6 +38,14 @@ type Service struct {
 	// Container is empty for a service that runs a command of this machine.
 	Container
 
+	// Config is the default config, or not set.
+	Config Field[string]
+	// Configs has Default, then those of the file in its order. Every definition
+	// of the service has them all.
+	Configs []*Config
+	// Using is the config that this definition has.
+	Using *Config
+
 	// Mode is the default mode, or not set.
 	Mode Field[string]
 	// Remotes are in the order of the file.

@@ -24,7 +24,8 @@ type Workspace struct {
 // Service has the choices for one service. An empty one means the default of
 // the file.
 type Service struct {
-	Mode string `json:"mode,omitempty"`
+	Mode   string `json:"mode,omitempty"`
+	Config string `json:"config,omitempty"`
 }
 
 // With returns the choices with those of one service replaced.

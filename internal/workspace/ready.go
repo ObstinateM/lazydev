@@ -32,7 +32,7 @@ var readyKeys = []key[Service]{
 }
 
 func decodeReady(d *decoder, s *Service, value *yaml.Node) {
-	s.Ready.Pos = d.pos(value)
+	s.Ready = Ready{Pos: d.pos(value)}
 	decodeKeys(d, s, value, s.what("ready"), readyKeys)
 	checks := s.Ready.checks()
 	for _, check := range checks[min(1, len(checks)):] {
@@ -48,7 +48,25 @@ func (r Ready) checks() []Field[string] {
 	return all
 }
 
-// start checks what depends on several keys of a service.
+// String returns the checks as a person writes them.
+func (r Ready) String() string {
+	var parts []string
+	if r.HTTP.IsSet() {
+		parts = append(parts, "http: "+r.HTTP.Value)
+	}
+	if r.Log.IsSet() {
+		parts = append(parts, "log: "+r.Log.Value.String())
+	}
+	if r.Command.IsSet() {
+		parts = append(parts, "command: "+r.Command.Value)
+	}
+	if r.Timeout.IsSet() {
+		parts = append(parts, "timeout: "+r.Timeout.Value.String())
+	}
+	return strings.Join(parts, ", ")
+}
+
+// start checks ready with the other keys of a service.
 func (d *decoder) start(s *Service, found map[string]bool) {
 	ready := &s.Ready
 	switch {

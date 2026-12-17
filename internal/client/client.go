@@ -77,6 +77,13 @@ func (c *Client) SetMode(ctx context.Context, id, mode string, services ...strin
 		api.ModeRequest{Services: services, Mode: mode})
 }
 
+// SetConfig chooses the config of services, with "" for the default one of the
+// file. Without services, it brings the whole workspace back to its defaults.
+func (c *Client) SetConfig(ctx context.Context, id, config string, services ...string) (api.ActionResult, error) {
+	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/config",
+		api.ConfigRequest{Services: services, Config: config})
+}
+
 // Config returns what a service receives from its workspace.
 func (c *Client) Config(ctx context.Context, id, service string) (api.Config, error) {
 	path := "/v1/workspaces/" + url.PathEscape(id) + "/services/" + url.PathEscape(service) + "/config"

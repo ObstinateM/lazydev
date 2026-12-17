@@ -26,27 +26,3 @@ type ModeRequest struct {
 	// file.
 	Mode string `json:"mode"`
 }
-
-// Config is what a service receives from its workspace file, with the modes of
-// this moment. It is the only answer with the values of variables, which may be
-// secrets: ask for it when a person wants to see them.
-type Config struct {
-	Service string `json:"service"`
-	// Variables come on top of the environment of the client, by name.
-	Variables []Variable `json:"variables"`
-}
-
-// Variable is one variable of the workspace file.
-type Variable struct {
-	Name string `json:"name"`
-	// Value is the final value, which a start would give now.
-	Value string `json:"value"`
-	// Source is the value as the file writes it, with its references.
-	Source string `json:"source"`
-	// Error says why the variable has no value now. The service cannot start
-	// then. It is empty otherwise.
-	Error string `json:"error"`
-	// Running is the value that the service received when it started, or null
-	// when it does not run or did not receive the variable.
-	Running *string `json:"running"`
-}

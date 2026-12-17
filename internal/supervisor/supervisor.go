@@ -77,8 +77,9 @@ func New(options Options) *Supervisor {
 
 // Start starts the asked services, and the needed ones which the asked ones
 // depend on. It leaves those that run alone, and does not wait for the others.
-// A needed task that already succeeded does not run again, unless it receives
-// other variables now: the migration of another database is another task.
+// A needed task that already succeeded does not run again, unless it has
+// another command or other variables now: the migration of another database is
+// another task.
 func (s *Supervisor) Start(asked, needed []Spec) error {
 	held, release := s.hold(idsOf(asked, needed))
 	defer release()
@@ -161,7 +162,8 @@ func (s *Supervisor) start(held map[string]*service, asked, needed []Spec) error
 			continue
 		}
 		last := s.Status(spec.ID)
-		if done := last.State == api.StateDone && slices.Equal(last.Spec.Env, spec.Env); i < len(asked) || !spec.Task || !done {
+		done := last.State == api.StateDone && last.Spec.Command == spec.Command && slices.Equal(last.Spec.Env, spec.Env)
+		if i < len(asked) || !spec.Task || !done {
 			lives = append(lives, newLife(spec))
 		}
 	}

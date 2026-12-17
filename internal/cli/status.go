@@ -38,9 +38,13 @@ or "" means that there is no value.
     default_mode    the one of the file
     modes           those it can have, a list of name and url
     url             where the others reach it in this mode
-    outdated        what it received and that changed since: variables by name,
-                    or command, path, port, shell, image, container_port,
-                    data and mode
+    config          default, or the name of one of its configs
+    default_config  the one of the file
+    configs         those it can have, a list of name and changes, which are
+                    the names of what the config sets
+    outdated        what changed since its start: variables by name, or
+                    command, path, port, shell, image, container_port, data,
+                    depends_on, ready and mode
     skipped         why a task does not run in the current modes
     state           stopped
                     waiting     for what it needs, see missing
@@ -113,10 +117,15 @@ func printTitle(w io.Writer, ws api.Workspace) { fmt.Fprintf(w, "%s  %s\n\n", ws
 func printWorkspace(w io.Writer, ws api.Workspace) error {
 	printTitle(w, ws)
 	table := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
-	fmt.Fprintln(table, "SERVICE\tMODE\tSTATE\tPORT\tPID\tUPTIME")
+	// Most files have no configs, and their table stays as short as it was.
+	configs := func(string) string { return "" }
+	if slices.ContainsFunc(ws.Services, api.Service.HasConfigs) {
+		configs = func(cell string) string { return cell + "\t" }
+	}
+	fmt.Fprintf(table, "SERVICE\tMODE\t%sSTATE\tPORT\tPID\tUPTIME\n", configs("CONFIG"))
 	for _, service := range ws.Services {
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\n",
-			service.Name, service.Mode, describe(service), number(service.Port), number(service.PID), uptime(service))
+		fmt.Fprintf(table, "%s\t%s\t%s%s\t%s\t%s\t%s\n", service.Name, service.Mode, configs(configName(service)),
+			describe(service), number(service.Port), number(service.PID), uptime(service))
 	}
 	return table.Flush()
 }

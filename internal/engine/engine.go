@@ -53,8 +53,8 @@ type opened struct {
 	removed []*workspace.Service
 	// choices are those of the user, for the definition above or an earlier one.
 	choices choices.Workspace
-	// starting is held while services start or change their mode, so that a start
-	// never uses the modes of a moment ago.
+	// starting is held while services start or the choices change, so that a start
+	// never uses the choices of a moment ago.
 	starting sync.Mutex
 	// problem is why the current content of the file was refused, or nil.
 	problem error
@@ -138,8 +138,8 @@ type listed struct {
 	openedAt time.Time
 }
 
-// hold keeps the other starts and changes of mode of a workspace away, until
-// release is called.
+// hold keeps the other starts and changes of the choices of a workspace away,
+// until release is called.
 func (e *Engine) hold(id string) (release func()) {
 	e.mu.Lock()
 	o := e.opened[id]
@@ -162,14 +162,15 @@ func (e *Engine) selection(id string, names []string, withRemoved bool) (selecti
 			Code: api.CodeWorkspaceNotFound, Message: fmt.Sprintf("no open workspace has the id %q", id),
 		}
 	}
-	all := slices.Clone(o.definition.Services)
-	for _, service := range o.removed {
+	p := newPlan(o.definition, o.choices)
+	all := slices.Clone(p.Services)
+	for _, service := range withConfigs(o.removed, o.choices) {
 		if withRemoved && e.supervisor.Status(service.ID).State.Active() {
 			all = append(all, service)
 		}
 	}
 	chosen, err := choose(o.definition.Name, all, names)
-	return selection{plan{o.definition, o.choices}, chosen, o.problem, o.listed}, err
+	return selection{p, chosen, o.problem, o.listed}, err
 }
 
 // choose keeps the order of the file, and refuses the request as a whole when

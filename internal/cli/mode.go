@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -9,11 +10,11 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/client"
 )
 
 func (a *app) modeCommand() *cobra.Command {
-	var byDefault bool
-	command := &cobra.Command{
+	return a.choice(&cobra.Command{
 		Use:   "mode [service] [mode]",
 		Short: "Choose whether a service runs locally or at a remote address",
 		Long: `Choose where a service runs. Its mode is one of:
@@ -39,39 +40,47 @@ address keep the old one until they restart, and this command names them.
 A task that would use something remote is skipped, so that a migration never
 changes a shared database by accident. "allow_remote: true" in the file lets it
 run.`,
-		Args: cobra.MaximumNArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if byDefault && len(args) == 2 {
-				return fmt.Errorf("choose the mode %s or --default, not both", args[1])
-			}
-			c, ws, err := a.open(cmd.Context())
-			if err != nil {
+	}, "mode", printModes, (*client.Client).SetMode)
+}
+
+// choice completes a command that chooses something for a service, such as its
+// mode. Without a value, the command shows what can be chosen.
+func (a *app) choice(
+	command *cobra.Command, what string, show func(w io.Writer, ws api.Workspace, services []string) error,
+	set func(c *client.Client, ctx context.Context, id, value string, services ...string) (api.ActionResult, error),
+) *cobra.Command {
+	byDefault := command.Flags().Bool("default", false, "go back to the "+what+" of the workspace file")
+	command.Args = cobra.MaximumNArgs(2)
+	command.RunE = func(cmd *cobra.Command, args []string) error {
+		if *byDefault && len(args) == 2 {
+			return fmt.Errorf("choose the %s %s or --default, not both", what, args[1])
+		}
+		c, ws, err := a.open(cmd.Context())
+		if err != nil {
+			return err
+		}
+		services := args[:min(1, len(args))]
+		if len(args) < 2 && !*byDefault {
+			if ws, err = c.Workspace(cmd.Context(), ws.ID, services...); err != nil {
 				return err
 			}
-			services := args[:min(1, len(args))]
-			if len(args) < 2 && !byDefault {
-				if ws, err = c.Workspace(cmd.Context(), ws.ID, services...); err != nil {
-					return err
-				}
-				printInvalid(cmd.ErrOrStderr(), ws)
-				return printModes(cmd.OutOrStdout(), ws)
-			}
-			mode := ""
-			if !byDefault {
-				mode = args[1]
-			}
-			result, err := c.SetMode(cmd.Context(), ws.ID, mode, services...)
-			if err != nil {
-				return err
-			}
-			return printResult(cmd, result)
-		},
+			printInvalid(cmd.ErrOrStderr(), ws)
+			return show(cmd.OutOrStdout(), ws, services)
+		}
+		value := ""
+		if !*byDefault {
+			value = args[1]
+		}
+		result, err := set(c, cmd.Context(), ws.ID, value, services...)
+		if err != nil {
+			return err
+		}
+		return printResult(cmd, result)
 	}
-	command.Flags().BoolVar(&byDefault, "default", false, "go back to the mode of the workspace file")
 	return command
 }
 
-func printModes(w io.Writer, ws api.Workspace) error {
+func printModes(w io.Writer, ws api.Workspace, _ []string) error {
 	printTitle(w, ws)
 	table := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
 	fmt.Fprintln(table, "SERVICE\tMODE\tADDRESS\tOTHER MODES")

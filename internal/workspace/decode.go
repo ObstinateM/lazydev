@@ -18,6 +18,8 @@ type decoder struct {
 	problems Problems
 	// uses has the references of every text.
 	uses []use
+	// pending is the value of configs in the service that is being read.
+	pending *yaml.Node
 }
 
 // key describes one key of a map: its name and how to read its value into T.

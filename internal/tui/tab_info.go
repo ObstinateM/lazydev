@@ -42,6 +42,9 @@ func serviceInfo(t theme, service api.Service, width int) []string {
 		mode.text += ", and " + service.DefaultMode + " in the file"
 	}
 	add("Mode", mode)
+	if service.HasConfigs() {
+		add("Config", t.configInFull(service))
+	}
 	add("Address", t.optional(service.URL))
 	ready := span{"no", t.plain}
 	if service.Ready {
