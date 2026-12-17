@@ -59,11 +59,13 @@ type logs struct {
 	search *logSearch
 }
 
-// logSubject is one service, or all those of the workspace. These are then in
-// all, because the lines of a new one may belong between those that are here.
+// logSubject is one service, or all those of the workspace, without a name. ids
+// tells when it is not about the same ones any more: the lines of a new one may
+// belong between those that are here, and a service that moves to another file
+// is another one.
 type logSubject struct {
 	client                  *client.Client
-	workspace, service, all string
+	workspace, service, ids string
 }
 
 // services are the names for a request, which takes none for all of them.
@@ -126,10 +128,14 @@ func (l *logs) scroll(_ *model, delta int) {
 func (m *model) logSubject() (logSubject, bool) {
 	ws, _ := m.workspace()
 	if m.onAll() {
-		return logSubject{client: m.link.client, workspace: ws.ID, all: m.allNames()}, true
+		ids := make([]string, len(ws.Services))
+		for i, service := range ws.Services {
+			ids[i] = service.ID
+		}
+		return logSubject{client: m.link.client, workspace: ws.ID, ids: strings.Join(ids, " ")}, true
 	}
 	service, found := m.service()
-	return logSubject{client: m.link.client, workspace: ws.ID, service: service.Name}, found
+	return logSubject{client: m.link.client, workspace: ws.ID, service: service.Name, ids: service.ID}, found
 }
 
 func (l *logs) count() int { return len(l.rows) + len(l.unfinishedRows) }
@@ -226,7 +232,7 @@ func (l *logs) watch(m *model, open bool) tea.Cmd {
 		l.endSearch()
 		*l = logs{about: about, errand: errand{turn: l.errand.turn}}
 	}
-	l.resize(m.theme, width)
+	l.resize(m, width)
 	if !l.paused && l.wish == stay {
 		l.top = max(0, l.count()-height)
 	}
@@ -382,7 +388,7 @@ func (l *logs) prepend(t theme, page api.LogPage) {
 
 // resize cuts the lines again for another width. What is at the top of the
 // screen stays there.
-func (l *logs) resize(t theme, full int) {
+func (l *logs) resize(m *model, full int) {
 	if full == l.full {
 		return
 	}
@@ -395,9 +401,9 @@ func (l *logs) resize(t theme, full int) {
 		})
 	}
 	l.full, l.width, l.names = full, full, nametag.Tags{}
-	if l.about.all != "" {
-		names := strings.Fields(l.about.all)
-		l.names = nametag.New(names, names, nametag.Limit(full))
+	if l.about.service == "" {
+		ws, _ := m.workspace()
+		l.names = nametag.New(ws.Services, ws.Services, nametag.Limit(full))
 		l.width -= l.names.Width + prefixGap
 	}
 	again := func(lines []logLine) ([]logLine, []string) {
@@ -405,7 +411,7 @@ func (l *logs) resize(t theme, full int) {
 		for i, line := range lines {
 			plain[i] = line.LogLine
 		}
-		return l.cut(t, nil, nil, plain)
+		return l.cut(m.theme, nil, nil, plain)
 	}
 	l.lines, l.rows = again(l.lines)
 	l.unfinished, l.unfinishedRows = again(l.unfinished)

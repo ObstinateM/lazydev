@@ -29,7 +29,11 @@ func servicesPanel() *panel {
 // serviceRows has the services that run an image, or the others.
 func (m *model) serviceRows(image bool) []row {
 	ws, _ := m.workspace()
-	return m.byOrigin(ws, slices.DeleteFunc(slices.Clone(ws.Services), func(s api.Service) bool { return (s.Image != "") != image }))
+	return m.byOrigin(ws, servicesOf(ws, image))
+}
+
+func servicesOf(ws api.Workspace, image bool) []api.Service {
+	return slices.DeleteFunc(slices.Clone(ws.Services), func(s api.Service) bool { return (s.Image != "") != image })
 }
 
 // enterMain goes from a row to the main panel, which shows it.

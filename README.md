@@ -335,7 +335,7 @@ billing   | invoice 1042 sent
 orders-db | checkpoint complete
 ```
 
-Each name has a colour, which is the same in the terminal UI and in `lazydev logs`, today and on the machine of your colleagues. It depends on the name and on the order of the file, so a service that you add at the end changes no other colour. From the ninth service on, two names may share a colour. A name that is too long for the screen loses its middle, and two names never look the same. In a file or a pipe, the names are whole.
+Each name has a colour, which is the same in the terminal UI and in `lazydev logs`, today and on the machine of your colleagues. It depends on the name and on the order of the file that defines the service, so a service that you add at the end changes no other colour, and an included file changes none of yours. Two names may share a colour when they come from different files, or from the ninth service of a file on. A name that is too long for the screen loses its middle, and two names never look the same. In a file or a pipe, the names are whole.
 
 **What is kept.** LazyDev keeps 20 MB for each service, on disk and not in memory. When they are full, the oldest 2 MB go. A line of more than 64 KB is cut into several.
 

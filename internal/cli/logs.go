@@ -162,20 +162,13 @@ type logPrinter struct {
 // nameTags returns the names to show. On a terminal a long one is cut, as in the
 // terminal UI. A file or another program gets it whole.
 func nameTags(all, shown []api.Service, out any) nametag.Tags {
-	names := func(services []api.Service) []string {
-		list := make([]string, len(services))
-		for i, service := range services {
-			list[i] = service.Name
-		}
-		return list
-	}
 	limit := 0
 	if file, ok := out.(*os.File); ok {
 		if width, _, err := term.GetSize(file.Fd()); err == nil && width > 0 {
 			limit = nametag.Limit(width)
 		}
 	}
-	return nametag.New(names(all), names(shown), limit)
+	return nametag.New(all, shown, limit)
 }
 
 // past prints the lines that are there, and returns the page to go on from.
