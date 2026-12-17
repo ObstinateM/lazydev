@@ -36,20 +36,17 @@ It runs on macOS and Linux, and on Windows through WSL.
 
 LazyDev is one program, `lazydev`, for macOS and Linux, on arm64 and amd64. Windows works through [WSL](https://learn.microsoft.com/windows/wsl/) only: install the Linux version inside it.
 
-**From a release.** Each release has one archive per system, and a file of checksums. The repository is private for now, so download with the [GitHub CLI](https://cli.github.com), logged in with an account that can read it:
+**From a release.** Each release has one archive per system, and a file of checksums:
 
 ```sh
-gh release download --repo ObstinateM/lazydev --pattern lazydev_darwin_arm64.tar.gz --pattern checksums.txt
+curl -fsSLO https://github.com/ObstinateM/lazydev/releases/latest/download/lazydev_darwin_arm64.tar.gz
+curl -fsSLO https://github.com/ObstinateM/lazydev/releases/latest/download/checksums.txt
 shasum -a 256 --check --ignore-missing checksums.txt
 tar -xzf lazydev_darwin_arm64.tar.gz lazydev
 mv lazydev ~/.local/bin/      # or any other folder of your PATH
 ```
 
-Choose `darwin` for macOS or `linux`, then `arm64` or `amd64`: `uname -sm` tells which. On Linux, `sha256sum --check --ignore-missing checksums.txt` checks the archive. Once the repository is public, any download works, such as:
-
-```sh
-curl -fsSLO https://github.com/ObstinateM/lazydev/releases/latest/download/lazydev_darwin_arm64.tar.gz
-```
+Choose `darwin` for macOS or `linux`, then `arm64` or `amd64`: `uname -sm` tells which. On Linux, `sha256sum --check --ignore-missing checksums.txt` checks the archive. The [GitHub CLI](https://cli.github.com) downloads the same files: `gh release download --repo ObstinateM/lazydev --pattern lazydev_darwin_arm64.tar.gz --pattern checksums.txt`.
 
 **macOS.** The program is not signed by Apple yet, which is planned. When a browser downloaded it, macOS refuses to open it, because the developer "cannot be verified". Take the mark of the download away, once:
 
@@ -64,8 +61,6 @@ xattr -d com.apple.quarantine ~/.local/bin/lazydev
 ```sh
 go install github.com/ObstinateM/lazydev/cmd/lazydev@latest
 ```
-
-While the repository is private, Go must not ask the public proxy for it, and git needs your access: put `GOPRIVATE=github.com/ObstinateM/lazydev` before the command, and let git clone with your account, for example after `gh auth setup-git`.
 
 `lazydev version` prints the version and the commit of the program, and the version of the daemon.
 
