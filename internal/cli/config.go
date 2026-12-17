@@ -30,7 +30,11 @@ func (a *app) configCommand() *cobra.Command {
 
 LazyDev remembers the choice for this workspace, and does not write it in the
 file. A service that runs keeps its old config until it restarts, and this
-command says so. Where a service runs is another choice: see "lazydev mode".`,
+command says so. Where a service runs is another choice: see "lazydev mode".
+
+The choice is the one of this workspace. A service of an included file that
+another workspace started keeps the config of that one, until you restart the
+service by its name.`,
 	}, "config", printConfigs, (*client.Client).SetConfig)
 }
 

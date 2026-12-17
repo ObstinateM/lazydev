@@ -82,13 +82,13 @@ func TestStatusJSONFields(t *testing.T) {
 		}
 		return ws["services"].([]any)[1].(map[string]any)["state"] == "failed"
 	})
-	if got, want := slices.Sorted(maps.Keys(ws)), []string{"error", "file", "id", "missing", "name", "opened_at", "personal", "services", "warnings"}; !slices.Equal(got, want) {
+	if got, want := slices.Sorted(maps.Keys(ws)), []string{"error", "file", "id", "includes", "missing", "name", "opened_at", "personal", "services", "warnings"}; !slices.Equal(got, want) {
 		t.Errorf("workspace fields = %v, want %v", got, want)
 	}
 	orders, web := ws["services"].([]any)[0].(map[string]any), ws["services"].([]any)[1].(map[string]any)
-	want := []string{"command", "config", "configs", "container", "data", "default_config", "default_mode", "depends_on", "error", "exit_code", "image", "missing", "mode", "modes",
-		"name", "not_ready", "outdated", "path", "pid", "port", "ready", "restart_at", "restarts", "skipped", "started_at", "state",
-		"stopped_at", "type", "url"}
+	want := []string{"command", "config", "configs", "container", "data", "default_config", "default_mode", "depends_on", "error", "exit_code",
+		"file", "id", "image", "missing", "mode", "modes", "name", "not_ready", "origin", "outdated", "path", "pid", "port", "ready",
+		"restart_at", "restarts", "shared_with", "skipped", "started_at", "state", "stopped_at", "type", "url", "used_by", "wanted_mode"}
 	for _, service := range []map[string]any{orders, web} {
 		if got := slices.Sorted(maps.Keys(service)); !slices.Equal(got, want) {
 			t.Errorf("service fields = %v, want %v", got, want)
