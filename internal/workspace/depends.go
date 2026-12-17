@@ -5,8 +5,6 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v4"
-
-	"github.com/ObstinateM/lazydev/internal/graph"
 )
 
 func decodeDependsOn(d *decoder, s *Service, value *yaml.Node) {
@@ -19,6 +17,7 @@ func decodeDependsOn(d *decoder, s *Service, value *yaml.Node) {
 		d.fail(value, "%s must be a list of services, such as [%s], not %s", what, example, kindOf(value))
 		return
 	}
+	s.DependsOn = nil
 	for _, item := range value.Content {
 		item = follow(item)
 		name := d.text(item, "a name in "+what)
@@ -36,39 +35,28 @@ func decodeDependsOn(d *decoder, s *Service, value *yaml.Node) {
 // dependencies checks depends_on once every service is known.
 func (d *decoder) dependencies(ws *Workspace) {
 	names := make([]string, len(ws.Services))
+	needs := map[string][]need{}
 	for i, service := range ws.Services {
 		names[i] = service.Name
 	}
 	for _, service := range ws.Services {
-		for _, need := range service.DependsOn {
-			if !slices.Contains(names, need.Value) {
-				d.add(need.Pos, "service %q depends on %q, which does not exist. The services are: %s",
-					service.Name, need.Value, strings.Join(names, ", "))
+		for _, config := range service.Configs {
+			if config.Name != Default && !slices.Contains(config.Keys, "depends_on") {
+				continue // it has those of the base
+			}
+			for _, name := range config.Service.DependsOn {
+				target := ws.Service(name.Value)
+				if target == nil {
+					d.add(name.Pos, "%s depends on %q, which does not exist. The services are: %s",
+						config.Service.label(), name.Value, strings.Join(names, ", "))
+					continue
+				}
+				needs[service.Name] = append(needs[service.Name], need{name, config.Name})
+				for _, definition := range target.Configs {
+					definition.Service.Serves = true
+				}
 			}
 		}
 	}
-
-	_, cycles := graph.Sort(names, func(name string) []string {
-		var known []string
-		for _, need := range ws.Service(name).DependsOn {
-			if slices.Contains(names, need.Value) {
-				known = append(known, need.Value)
-			}
-		}
-		return known
-	})
-	for _, cycle := range cycles {
-		steps := make([]string, len(cycle)-1)
-		for i := range steps {
-			steps[i] = cycle[i] + " needs " + cycle[i+1]
-		}
-		// The problem is shown on the entry that closes the cycle.
-		last := ws.Service(cycle[len(cycle)-2])
-		closing := slices.IndexFunc(last.DependsOn, func(f Field[string]) bool { return f.Value == cycle[0] })
-		reason := "depends_on makes a cycle"
-		if len(steps) == 1 {
-			reason = "a service cannot depend on itself"
-		}
-		d.add(last.DependsOn[closing].Pos, "%s: %s", reason, strings.Join(steps, ", "))
-	}
+	d.cycles(names, needs)
 }

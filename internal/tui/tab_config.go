@@ -7,6 +7,8 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/client"
@@ -69,36 +71,101 @@ func (c *config) text(m *model, width int) []string {
 		return paragraph(t.bad, c.err.Error(), width)
 	case c.answer == nil: // it comes at once, so a text would only flicker
 		return nil
-	case len(c.answer.Variables) == 0:
+	case len(c.answer.Variables)+len(c.answer.Removed) == 0 && !service.HasConfigs():
 		return t.nothing(width, "No variables.", "",
 			service.Name+" only gets those of the terminal that starts it. Add others under env in the file.")
 	}
+	return t.values(service, *c.answer, width)
+}
 
-	column := 0
-	for _, v := range c.answer.Variables {
-		column = max(column, len(v.Name)+2)
+// values lists what a service receives. With configs, it also has the other
+// keys that they can change, and a column says where each value comes from.
+func (t theme) values(service api.Service, config api.Config, width int) []string {
+	if !service.HasConfigs() {
+		config.Settings = nil // the Info tab has them
 	}
-	column = min(column, width/3)
+	names, origins := 0, 0
+	measure := func(name, from string) {
+		names = max(names, len(name)+2)
+		if service.HasConfigs() {
+			origins = max(origins, len(from)+2)
+		}
+	}
+	for _, s := range config.Settings {
+		measure(s.Name, s.From)
+	}
+	for _, v := range slices.Concat(config.Variables, config.Removed) {
+		measure(v.Name, v.From)
+	}
+	names, origins = min(names, width/3), min(origins, width/4)
+
 	var lines []string
-	for _, v := range c.answer.Variables {
-		add := func(name string, value span) { lines = append(lines, t.entry(name, value, column, width)...) }
+	if service.HasConfigs() {
+		lines = append(t.entry("Config", t.configInFull(service), names, width), "")
+	}
+	add := func(name, from string, value span) {
+		origin := ""
+		if origins > 0 {
+			style := t.muted
+			if from != api.DefaultConfig {
+				style = t.changed
+			}
+			origin = style.Render(ansi.Truncate(from, origins-1, "…"))
+		}
+		lines = append(lines, t.sourced(name, origin, value, names, origins, width)...)
+	}
+	old := func(name string, running *string) {
+		if !slices.Contains(service.Outdated, name) {
+			return
+		}
+		now := "runs without it until a restart"
+		if running != nil {
+			now = "runs with " + visible(*running) + " until a restart"
+		}
+		add("", "", span{now, t.busy})
+	}
+
+	for _, s := range config.Settings {
+		add(s.Name, s.From, t.optional(s.Value))
+		if s.Running != nil && *s.Running == "" {
+			s.Running = nil
+		}
+		old(s.Name, s.Running)
+	}
+	for _, v := range config.Variables {
 		if v.Error != "" {
-			add(v.Name, span{"no value: " + v.Error, t.bad})
+			add(v.Name, v.From, span{"no value: " + v.Error, t.bad})
 		} else {
-			add(v.Name, span{visible(v.Value), t.plain})
+			add(v.Name, v.From, span{visible(v.Value), t.plain})
 		}
 		if v.Source != v.Value {
-			add("", span{"from " + visible(v.Source), t.muted})
+			add("", "", span{"from " + visible(v.Source), t.muted})
 		}
-		if slices.Contains(service.Outdated, v.Name) {
-			now := "runs without it until a restart"
-			if v.Running != nil {
-				now = "runs with " + visible(*v.Running) + " until a restart"
-			}
-			add("", span{now, t.busy})
-		}
+		old(v.Name, v.Running)
+	}
+	for _, v := range config.Removed {
+		add(v.Name, v.From, span{"removed", t.muted})
+		old(v.Name, v.Running)
 	}
 	return lines
+}
+
+// sourced is an entry with a word between its name and its value.
+func (t theme) sourced(name, word string, value span, names, words, width int) []string {
+	head := []string{t.key.Render(name)}
+	if lipgloss.Width(name) >= names {
+		head = append(paragraph(t.key, name, width), "")
+	}
+	pad := func(text string, width int) string {
+		return text + strings.Repeat(" ", max(0, width-lipgloss.Width(text)))
+	}
+	first := pad(pad(head[len(head)-1], names)+word, names+words)
+	lines := wrap(value.text, width-names-words)
+	for i, text := range lines {
+		lines[i] = first + value.style.Render(text)
+		first = strings.Repeat(" ", names+words)
+	}
+	return append(head[:len(head)-1], lines...)
 }
 
 // visible quotes a value that would not show as it is, such as an empty one or

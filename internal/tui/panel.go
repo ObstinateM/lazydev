@@ -67,7 +67,7 @@ func (m *model) fade(rows []row) []row {
 		return rows
 	}
 	for _, r := range rows {
-		for _, spans := range [][]span{r.left, r.right} {
+		for _, spans := range [][]span{r.left, r.tag, r.brief, r.right} {
 			for i := range spans {
 				spans[i].style = m.theme.muted
 			}

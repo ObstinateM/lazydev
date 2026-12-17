@@ -25,15 +25,9 @@ func needs(p plan, name string) []string {
 // order of the file. A service that only serves others, such as a database, is
 // left out when none of these runs here. Here the use of an address counts too.
 func useful(p plan) []*workspace.Service {
-	serves := map[string]bool{}
-	for _, service := range p.Services {
-		for _, need := range declared(service) {
-			serves[need] = true
-		}
-	}
 	var first []string
 	for _, service := range p.Services {
-		if !serves[service.Name] && p.starts(service) {
+		if !service.Serves && p.starts(service) {
 			first = append(first, service.Name)
 		}
 	}

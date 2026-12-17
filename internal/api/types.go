@@ -86,9 +86,16 @@ type Service struct {
 	Modes []Mode `json:"modes"`
 	// URL is where the other services reach this one in its mode, or "".
 	URL string `json:"url"`
-	// Outdated names what a service that runs received, and would not receive
+	// Config is the way the service is set up: default for its base definition,
+	// or the name of one of its configs. DefaultConfig is the one of the file.
+	Config        string `json:"config"`
+	DefaultConfig string `json:"default_config"`
+	// Configs has all those that can be chosen, default first.
+	Configs []NamedConfig `json:"configs"`
+	// Outdated names what a service that runs was started with, and would not be
 	// any more: variables by their name, or command, path, port, shell, image,
-	// container_port, data and mode. A restart applies the new values.
+	// container_port, data, depends_on, ready and mode. A restart applies the
+	// new values.
 	Outdated []string `json:"outdated"`
 	// Skipped says why a task does not run in the current modes: it would run
 	// against something remote. It goes with the state skipped, and is ""

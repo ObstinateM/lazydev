@@ -74,6 +74,7 @@ func (e *Engine) viewService(p plan, s *workspace.Service) api.Service {
 		})
 	}
 	viewMode(p, s, &view)
+	viewConfig(s, &view)
 	return view
 }
 

@@ -14,7 +14,8 @@ import (
 )
 
 // plan is a workspace with the choices of the user: what would run if
-// everything started now. It never changes, so it is safe to keep.
+// everything started now. Its services have the definition of their config. It
+// never changes, so it is safe to keep. Make one with newPlan.
 type plan struct {
 	*workspace.Workspace
 	choices choices.Workspace
@@ -101,84 +102,26 @@ func (e *Engine) SetMode(id string, request api.ModeRequest) (api.ActionResult, 
 		return api.ActionResult{}, &api.Error{Code: api.CodeBadRequest, Message: "name the services that get this mode"}
 	}
 	defer e.hold(id)()
-	target, err := e.selection(id, request.Services, false)
+	now, leaving, err := e.decide(id, request.Services, func(s *workspace.Service) error {
+		if request.Mode == "" || slices.Contains(s.Modes(), request.Mode) {
+			return nil
+		}
+		return &api.Error{Code: api.CodeModeNotFound, Message: fmt.Sprintf(
+			"%s has no mode %q, it has: %s", s.Name, request.Mode, strings.Join(s.Modes(), ", "))}
+	}, func(choice *choices.Service) { choice.Mode = request.Mode })
 	if err != nil {
-		return api.ActionResult{}, err
-	}
-	chosen := target.plan.choices
-	chosen.File = target.plan.File
-	if len(request.Services) == 0 {
-		// Also those of the services that the file does not have now.
-		for name, service := range target.plan.choices.Services {
-			service.Mode = ""
-			chosen = chosen.With(name, service)
-		}
-	}
-	for _, service := range target.services {
-		if request.Mode != "" && !slices.Contains(service.Modes(), request.Mode) {
-			return api.ActionResult{}, &api.Error{Code: api.CodeModeNotFound, Message: fmt.Sprintf(
-				"%s has no mode %q, it has: %s", service.Name, request.Mode, strings.Join(service.Modes(), ", "))}
-		}
-		choice := chosen.Services[service.Name]
-		choice.Mode = request.Mode
-		chosen = chosen.With(service.Name, choice)
-	}
-	if err := e.remember(id, chosen); err != nil {
-		return api.ActionResult{}, err
-	}
-
-	now, err := e.selection(id, nil, true)
-	if err != nil {
-		return api.ActionResult{}, err
-	}
-	for _, service := range target.services {
-		e.log.Info("mode chosen", "service", now.plan.Name+"/"+service.Name, "mode", now.plan.mode(service))
-	}
-	// What waits for a service that leaves must know it before the stop, or it
-	// would fail.
-	var leaving, waiting []*workspace.Service
-	for _, service := range now.plan.Services {
-		switch state := e.supervisor.Status(service.ID).State; {
-		case state != api.StateWaiting && state != api.StateRestarting:
-		case now.plan.starts(service):
-			waiting = append(waiting, service)
-		default:
-			leaving = append(leaving, service)
-		}
-	}
-	if _, err := e.start(e.supervisor.Start, now.plan, waiting, nil); err != nil {
 		return api.ActionResult{}, err
 	}
 	// The stop also forgets a past failure, which says nothing about a service
 	// that is elsewhere.
-	for _, service := range target.services {
-		if !now.plan.local(service) && !slices.Contains(leaving, service) {
+	for _, service := range now.plan.Services {
+		named := len(request.Services) == 0 || slices.Contains(request.Services, service.Name)
+		if named && !now.plan.local(service) && !slices.Contains(leaving, service) {
 			leaving = append(leaving, service)
 		}
 	}
 	failures := e.stop(leaving)
 	return api.ActionResult{Workspace: e.view(now), Failures: failures}, nil
-}
-
-// recall returns the choices that an earlier daemon may have kept.
-func (e *Engine) recall(id string) choices.Workspace {
-	chosen, err := e.choices.Load(id)
-	if err != nil {
-		e.log.Error("cannot read the choices for a workspace, its defaults apply", "workspace", id, "error", err)
-	}
-	return chosen
-}
-
-// remember keeps the choices for a workspace, on disk first.
-func (e *Engine) remember(id string, chosen choices.Workspace) error {
-	if err := e.choices.Save(id, chosen); err != nil {
-		return fmt.Errorf("cannot remember the choice: %w", err)
-	}
-	e.mu.Lock()
-	e.opened[id].choices = chosen
-	e.mu.Unlock()
-	e.changes.add(id)
-	return nil
 }
 
 // viewMode fills the part of a service that depends on its modes.

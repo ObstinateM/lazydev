@@ -209,6 +209,7 @@ func (e *Engine) spec(p plan, s *workspace.Service, given api.Environment) super
 		Inherited:        e.inherited(s, given),
 		Env:              environment(own),
 		Problem:          unresolved(own),
+		Written:          settingsByName(s),
 		Port:             s.Port.Value,
 		Needs:            waitsFor(p, s),
 		Task:             s.IsTask(),

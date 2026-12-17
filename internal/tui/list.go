@@ -21,15 +21,18 @@ type row struct {
 	// without one is a headline and cannot be selected.
 	id          string
 	left, right []span
-	// tag is a word in a column of its own, between the two. A minor one gives
-	// way when there is no room for the rest.
-	tag   span
-	minor bool
+	// tag has a column of its own, between the two. When there is no room for all
+	// of the row, brief takes its place, and may be empty.
+	tag, brief []span
 }
 
 // leastRight is enough for the short details, such as an exit code. In a very
 // small panel, leastLeft keeps the beginning of the name.
 const leastRight, leastLeft = 13, 8
+
+// Next to a tag, the two are cut further. Below leastDetail columns, nothing
+// of the right side can be understood, and it is left out.
+const leastTag, leastDetail = 5, 4
 
 // list is the selection and the scrolling of a panel or of a menu. It does not
 // own its rows: they are made again from the state each time.
@@ -111,24 +114,41 @@ func (l *list) draw(t theme, rows []row, width, height int, selected mark) []str
 func tagColumn(rows []row, width int) int {
 	left, tag := 0, 0
 	for _, r := range rows {
-		if r.tag.text != "" {
-			left = max(left, lipgloss.Width(drawSpans(r.left, mark{}))+1)
-			tag = max(tag, lipgloss.Width(r.tag.text))
+		if len(r.tag) == 0 {
+			continue
+		}
+		left = max(left, lipgloss.Width(drawSpans(r.left, mark{}))+1)
+		if least := r.brief; len(least) > 0 {
+			tag = max(tag, lipgloss.Width(drawSpans(least, mark{})))
+		} else {
+			tag = max(tag, lipgloss.Width(drawSpans(r.tag, mark{})))
 		}
 	}
 	return min(left, max(width/2, width-tag))
 }
 
 func (r row) draw(t theme, width, column int, style mark) string {
-	left, right := drawSpans(r.left, style), drawSpans(r.right, style)
+	left, tag, right := drawSpans(r.left, style), drawSpans(r.tag, style), drawSpans(r.right, style)
 	space := func(width int) string { return style.on(t.plain).Render(strings.Repeat(" ", max(0, width))) }
 	if len(r.right) > 0 {
 		right = space(1) + right
 	}
-	least, tag := min(leastRight, max(0, width-leastLeft)), drawSpans([]span{r.tag}, style)
-	fits := lipgloss.Width(left) < column && column+lipgloss.Width(tag)+lipgloss.Width(right) <= width
-	if r.tag.text != "" && (fits || !r.minor) {
+	least := min(leastRight, max(0, width-leastLeft))
+	rest := func() int { return lipgloss.Width(tag) + lipgloss.Width(right) }
+	if lipgloss.Width(left) >= column || column+rest() > width {
+		tag = drawSpans(r.brief, style)
+	}
+	if tag != "" {
+		if half := width / 2; lipgloss.Width(left) >= column || column+rest() > width {
+			// The row leaves the column, so that a long name or tag costs nothing to
+			// the other rows.
+			if width-half < leastTag+leastDetail {
+				right = ""
+			}
+			column = min(lipgloss.Width(left)+1, max(half, width-rest()))
+		}
 		left = ansi.Truncate(left, column-1, "…")
+		tag = ansi.Truncate(tag, max(leastTag, width-column-lipgloss.Width(right)), "…")
 		left += space(column-lipgloss.Width(left)) + tag
 		least = 0
 	}

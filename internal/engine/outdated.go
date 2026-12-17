@@ -11,14 +11,15 @@ import (
 	"github.com/ObstinateM/lazydev/internal/workspace"
 )
 
-// outdated names what a service received at its start and would not receive any
-// more now, or the other way round. Only what comes from the workspace counts:
-// the environment of two terminals is never the same.
+// outdated names what a service was started with and would not be any more now,
+// or the other way round. Only what comes from the workspace counts: the
+// environment of two terminals is never the same.
 func outdated(p plan, s *workspace.Service, received supervisor.Spec) []string {
 	if !p.local(s) {
 		return []string{"mode"}
 	}
 	was, now := cmp.Or(received.Image, &supervisor.Image{}), cmp.Or(image(s), &supervisor.Image{})
+	written := settingsByName(s)
 	var names []string
 	for _, part := range []struct {
 		name string
@@ -31,6 +32,8 @@ func outdated(p plan, s *workspace.Service, received supervisor.Spec) []string {
 		{"image", was.Name == now.Name},
 		{"container_port", was.Port == now.Port},
 		{"data", slices.Equal(slices.Sorted(slices.Values(was.Data)), slices.Sorted(slices.Values(now.Data)))},
+		{"depends_on", received.Written["depends_on"] == written["depends_on"]},
+		{"ready", received.Written["ready"] == written["ready"]},
 	} {
 		if !part.same {
 			names = append(names, part.name)
@@ -61,6 +64,10 @@ func (e *Engine) warnings(target selection) []string {
 		if chosen := p.choices.Services[s.Name].Mode; chosen != "" && chosen != p.mode(s) {
 			all = append(all, fmt.Sprintf("the mode %s that was chosen for %s is not in the file any more, so its default applies: %s",
 				chosen, s.Name, p.mode(s)))
+		}
+		if chosen := p.choices.Services[s.Name].Config; chosen != "" && chosen != s.Using.Name {
+			all = append(all, fmt.Sprintf("the config %s that was chosen for %s is not in the file any more, so its default applies: %s",
+				chosen, s.Name, s.Using.Name))
 		}
 		if !p.starts(s) {
 			continue

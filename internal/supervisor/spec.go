@@ -31,6 +31,10 @@ type Spec struct {
 	// Port is the port that must be free before the start, or 0.
 	Port int
 
+	// Written has parts of the workspace file as text, by key. Nothing here uses
+	// them: they only tell later whether the file says something else.
+	Written map[string]string
+
 	// Needs has what must be ready before the start, and stops after.
 	Needs []Need
 	// Task is true for a command that ends. It is ready once it succeeded, and

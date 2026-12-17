@@ -59,13 +59,26 @@ func serviceKeys() []binding {
 		},
 		{keys: []string{"r"}, label: "Restart", hint: true, off: (*model).nothingToStart, run: (*model).restart},
 		{keys: []string{"m"}, label: "Mode", hint: true, off: (*model).noService, run: (*model).chooseMode},
+		{
+			keys: []string{"c"}, label: "Config", hint: true, off: (*model).noConfigs,
+			now: unless((*model).noConfigs, "Config"), run: (*model).chooseConfig,
+		},
 	}
 }
 
 func serviceRow(t theme, service api.Service) row {
 	r := row{
 		id: service.Name, left: []span{t.state(service.State), {" " + service.Name, t.plain}},
-		tag: t.mode(service), minor: service.Mode == api.ModeLocal,
+		tag: []span{t.mode(service)},
+	}
+	if service.Mode != api.ModeLocal {
+		r.brief = r.tag
+	}
+	if config, found := t.config(service); found {
+		r.tag = []span{t.mode(service), {" ", t.plain}, config}
+		if service.Mode == api.ModeLocal {
+			r.brief = []span{config}
+		}
 	}
 	if detail := serviceDetail(t, service); detail.text != "" {
 		r.right = []span{detail}

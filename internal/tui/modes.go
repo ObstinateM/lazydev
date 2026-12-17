@@ -10,16 +10,14 @@ import (
 	"github.com/ObstinateM/lazydev/internal/client"
 )
 
-// chooseMode opens the menu with the modes of the selected service. It also
-// leads back to the file, for this service or for all of them.
+// chooseMode opens the menu with the modes of the selected service.
 func (m *model) chooseMode() tea.Cmd {
-	ws, _ := m.workspace()
 	service, _ := m.service()
 	width := 0
 	for _, mode := range service.Modes {
 		width = max(width, len(mode.Name))
 	}
-	var items []menuItem
+	var options []option
 	for _, mode := range service.Modes {
 		address := mode.URL
 		switch {
@@ -28,26 +26,38 @@ func (m *model) chooseMode() tea.Cmd {
 		case address == "":
 			address = "runs here"
 		}
+		options = append(options, option{mode.Name, fmt.Sprintf("%-*s   %s", width, mode.Name, address)})
+	}
+	return m.openChoice("Mode of "+service.Name, options, service.Mode, service.DefaultMode, switchTo)
+}
+
+// option is a mode or a config that a service can have.
+type option struct{ name, label string }
+
+// openChoice opens a menu to choose an option for the selected service. It also
+// leads back to the file, for this service or for all of them: set makes the
+// request, with "" for what the file says.
+func (m *model) openChoice(title string, options []option, current, byDefault string, set func(name string) request) tea.Cmd {
+	ws, _ := m.workspace()
+	service, _ := m.service()
+	var items []menuItem
+	for _, option := range options {
 		items = append(items, menuItem{
-			label: fmt.Sprintf("%-*s   %s", width, mode.Name, address), current: mode.Name == service.Mode,
+			label: option.label, current: option.name == current,
 			run: func(m *model) tea.Cmd {
-				return m.act("Switching "+service.Name+" to "+mode.Name, switchTo(mode.Name), service.Name)
+				return m.act("Switching "+service.Name+" to "+option.name, set(option.name), service.Name)
 			},
 		})
 	}
 	const back = "Back to the file"
-	return m.openMenu("Mode of "+service.Name, append(items,
+	return m.openMenu(title, append(items,
 		menuItem{
-			section: back, label: service.Name + " to " + service.DefaultMode,
-			run: func(m *model) tea.Cmd {
-				return m.act("Switching "+service.Name+" back", switchTo(""), service.Name)
-			},
+			section: back, label: service.Name + " to " + byDefault,
+			run: func(m *model) tea.Cmd { return m.act("Switching "+service.Name+" back", set(""), service.Name) },
 		},
 		menuItem{
 			section: back, label: "every service of " + ws.Name,
-			run: func(m *model) tea.Cmd {
-				return m.act("Switching every service back", switchTo(""))
-			},
+			run: func(m *model) tea.Cmd { return m.act("Switching every service back", set("")) },
 		},
 	))
 }
