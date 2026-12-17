@@ -121,7 +121,9 @@ presets:
 `
 	write(t, filepath.Join(dir, "other.yaml"), "services: { other: { command: run } }\n")
 	write(t, filepath.Join(dir, "c.tmpl"), "x\n")
-	valid := []string{every, "services: { web: { command: run } }\n"}
+	valid := []string{every, "services: { web: { command: run } }\n",
+		"secrets: [A]\nservices: { web: { command: run, env: { A: \"${env.A:-x}\" }, files: [{ target: a.txt, content: \"${env.B}\" }, { target: .env, set: { C: \"${env.C}\" } }] } }\n",
+	}
 	for i, content := range valid {
 		if _, err := workspace.Load(write(t, filepath.Join(dir, "lazydev.yaml"), content)); err != nil {
 			t.Errorf("valid %d: the loader refuses it: %v", i, err)
@@ -148,6 +150,10 @@ presets:
 		"services: { db: { image: x, data: /a, seed: { path: . } } }\n",
 		"services: { web: { command: run, depends_on: web } }\n",
 		"services: { web: { command: run, env: [A=1] } }\n",
+		"services: { web: { command: \"${env.CMD}\" } }\n",
+		"services: { web: { command: run, path: \"${env.HOME}/web\" } }\n",
+		"services: { web: { command: run, port: \"${env.PORT}\" } }\n",
+		"services: { web: { command: run, remotes: { int: \"https://${env.HOST}\" } } }\n",
 		"services: { we.b: { command: run } }\n",
 		"services: { web: { command: run } }\npresets: { demo: { web: { mode: local, cfg: x } } }\n",
 		"services: { web: { command: run } }\ninclude: other.yaml\n",
@@ -175,6 +181,9 @@ func TestSchemaAcceptsTheExamplesOfTheReadme(t *testing.T) {
 		t.Fatalf("only %d examples", len(blocks))
 	}
 	for _, block := range blocks {
+		if strings.HasPrefix(block[1], "# lazydev.local.yaml") {
+			continue // its services only change keys: the schema does not fit it
+		}
 		if err := conforms(t, s, block[1]); err != nil {
 			t.Errorf("%v\n%s", err, strings.TrimSpace(block[1]))
 		}

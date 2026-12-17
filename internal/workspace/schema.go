@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/ObstinateM/lazydev/internal/expand"
 )
 
 // SchemaName is the usual name of the file that has the schema, beside the
@@ -29,6 +32,7 @@ var docs = map[string]map[string]doc{
 		"services": {"The services, by name. A name has letters, digits, dashes and underscores.", named("service")},
 		"presets":  {"Named sets of modes and configs, chosen with lazydev preset <name> or up --preset.", named("preset")},
 		"preset":   {"The preset that applies when nobody chose one.", text()},
+		"secrets":  {"Names of variables, and of keys of set, whose values LazyDev hides: ******** takes their place everywhere it shows them, unless lazydev config or render has --reveal. What comes from ${env.NAME} is hidden without this list.", unique(text())},
 	},
 	"service": {
 		"path":           {"Folder where the command runs, relative to this file. The folder of this file by default.", text()},
@@ -39,7 +43,7 @@ var docs = map[string]map[string]doc{
 		"container_port": {"Port inside the container of an image. The same as port by default.", portShape()},
 		"data":           {"Folders of the container whose content is kept, for an image. lazydev db reset empties them.", oneOf(text(), list(text()))},
 		"seed":           {"Command that fills the data of an image when it is new. It runs on this machine, once the image is ready.", ref("seed")},
-		"env":            {"Variables of the process. A value can have ${name.url}, ${name.host} or ${name.port} of another service.", variables()},
+		"env":            {"Variables of the process. A value can have ${name.url}, ${name.host} or ${name.port} of another service, and ${env.NAME} or ${env.NAME:-default} of the terminal that starts it.", variables()},
 		"files":          {"Files that LazyDev writes in the folder of the service before it starts, and puts back as they were with lazydev files restore.", list(ref("file"))},
 		"config":         {"The config that applies when nobody chose one. default by default.", text()},
 		"configs":        {"Named variants of the service, chosen with lazydev config. Each one changes command, env, files, depends_on or ready.", named("config")},
@@ -78,6 +82,10 @@ var docs = map[string]map[string]doc{
 	},
 }
 
+// personal is a value with ${env.NAME}, which only env and files can have: see
+// decoder.personal.
+var personal = map[string]any{"pattern": regexp.QuoteMeta(expand.Open + expand.Environment + ".")}
+
 // Schema returns the JSON Schema of the workspace format, for editors and for
 // agents that write the file.
 func Schema() ([]byte, error) {
@@ -98,7 +106,7 @@ func Schema() ([]byte, error) {
 	}
 	definitions := map[string]any{
 		"preset": map[string]any{"type": "object", "propertyNames": pattern(serviceName.String()), "additionalProperties": oneOf(text(), ref("choice"))},
-		"remote": map[string]any{"type": "string", "description": "Full address of the deployed service, such as https://billing.int.example.com."},
+		"remote": map[string]any{"type": "string", "not": personal, "description": "Full address of the deployed service, such as https://billing.int.example.com."},
 	}
 	var missing, unknown []string
 	for _, m := range tables {
@@ -139,7 +147,7 @@ func Schema() ([]byte, error) {
 	schema := map[string]any{
 		"$schema":     "http://json-schema.org/draft-07/schema#",
 		"title":       "LazyDev workspace",
-		"description": "A lazydev.yaml file: the services of a workspace, how to start them, and where they run. lazydev guide explains it, lazydev validate checks a file.",
+		"description": "A lazydev.yaml file: the services of a workspace, how to start them, and where they run. lazydev guide explains it, lazydev validate checks a file. lazydev.local.yaml beside it has the same keys, but only those that one person changes, so this schema does not fit it.",
 		"definitions": definitions,
 	}
 	maps.Copy(schema, root)
@@ -155,7 +163,7 @@ func keyNames[T any](keys []key[T]) []string {
 }
 
 func typed(name string) map[string]any { return map[string]any{"type": name} }
-func text() map[string]any             { return typed("string") }
+func text() map[string]any             { return map[string]any{"type": "string", "not": personal} }
 func pattern(p string) map[string]any  { return map[string]any{"type": "string", "pattern": p} }
 func ref(name string) map[string]any   { return map[string]any{"$ref": "#/definitions/" + name} }
 func list(item any) map[string]any     { return map[string]any{"type": "array", "items": item} }
