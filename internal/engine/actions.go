@@ -16,8 +16,9 @@ import (
 // short enough for a person who looks at the terminal.
 const defaultWait = 2 * time.Second
 
-// Up starts the services that do not run yet, with what they need.
-func (e *Engine) Up(ctx context.Context, id string, request api.ActionRequest) (api.ActionResult, error) {
+// Up starts the services that do not run yet, with what they need. When the
+// request has a preset, it applies first.
+func (e *Engine) Up(ctx context.Context, id string, request api.UpRequest) (api.ActionResult, error) {
 	return e.launch(ctx, id, request, false)
 }
 
@@ -25,7 +26,7 @@ func (e *Engine) Up(ctx context.Context, id string, request api.ActionRequest) (
 // the current content of the file. What they need only starts if it does not
 // run.
 func (e *Engine) Restart(ctx context.Context, id string, request api.ActionRequest) (api.ActionResult, error) {
-	return e.launch(ctx, id, request, true)
+	return e.launch(ctx, id, api.UpRequest{ActionRequest: request}, true)
 }
 
 // Down stops the services and all their processes, except for what other
@@ -61,7 +62,7 @@ func failuresOf(services []*workspace.Service, failed map[string]error) []api.Fa
 
 // launch starts services, then gives them a moment before it answers. The end
 // of the context only ends this moment, not the services.
-func (e *Engine) launch(ctx context.Context, id string, request api.ActionRequest, restart bool) (api.ActionResult, error) {
+func (e *Engine) launch(ctx context.Context, id string, request api.UpRequest, restart bool) (api.ActionResult, error) {
 	target, started, failures, err := e.begin(id, request, restart)
 	if err != nil {
 		return api.ActionResult{}, err
@@ -97,7 +98,7 @@ var errStopping = &api.Error{Code: api.CodeStopping, Message: supervisor.ErrStop
 
 // begin starts what a request asks for. It returns what the answer is about,
 // the ids of the services that start, and what cannot be done.
-func (e *Engine) begin(id string, request api.ActionRequest, restart bool) (
+func (e *Engine) begin(id string, request api.UpRequest, restart bool) (
 	target selection, started []string, failures []api.Failure, err error,
 ) {
 	defer e.hold(id)()
@@ -107,7 +108,18 @@ func (e *Engine) begin(id string, request api.ActionRequest, restart bool) (
 	if target.problem != nil {
 		return target, nil, nil, translate(target.problem)
 	}
-	p, failures := target.plan, []api.Failure{}
+	failures = []api.Failure{}
+	if request.Preset != "" {
+		now, stuck, err := e.choosePreset(id, request.Preset)
+		if err != nil {
+			return target, nil, nil, err
+		}
+		if target, err = e.selection(id, request.Services, false); err != nil {
+			return target, nil, nil, err
+		}
+		target.kept, failures = now.kept, stuck
+	}
+	p := target.plan
 	runs := func(s *workspace.Service) bool { return e.supervisor.Status(s.ID).State.Active() }
 
 	// joined has what is up for other workspaces too. It stays as it is, unless

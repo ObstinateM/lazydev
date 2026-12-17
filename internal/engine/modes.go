@@ -24,6 +24,9 @@ type plan struct {
 	// this one uses as they are. shared has all those that another one uses. Both
 	// are by id.
 	taken, shared map[string]bool
+	// fallback is the default preset of the file, or nil. It is also nil once the
+	// user picked a preset: this one then means the same whatever the default is.
+	fallback *workspace.Preset
 }
 
 // mode is where a service runs.
@@ -36,12 +39,7 @@ func (p plan) mode(s *workspace.Service) string {
 
 // wanted is the mode that this workspace asks for. A choice that left the file
 // does not count.
-func (p plan) wanted(s *workspace.Service) string {
-	if chosen := p.choices.Services[s.Name].Mode; slices.Contains(s.Modes(), chosen) {
-		return chosen
-	}
-	return s.DefaultMode()
-}
+func (p plan) wanted(s *workspace.Service) string { return p.settled(s).Mode }
 
 // local tells whether a service has a process on this machine when it runs.
 func (p plan) local(s *workspace.Service) bool { return p.mode(s) == workspace.Local }
@@ -119,39 +117,50 @@ func (e *Engine) SetMode(id string, request api.ModeRequest) (api.ActionResult, 
 		return api.ActionResult{}, &api.Error{Code: api.CodeBadRequest, Message: "name the services that get this mode"}
 	}
 	defer e.hold(id)()
-	var held []*workspace.Service
-	now, leaving, err := e.decide(id, request.Services, func(s *workspace.Service) error {
-		if request.Mode == "" || slices.Contains(s.Modes(), request.Mode) {
-			return nil
+	now, failures, err := e.relocate(id, request.Services, func(target selection) (choices.Workspace, error) {
+		for _, s := range target.services {
+			if request.Mode != "" && !slices.Contains(s.Modes(), request.Mode) {
+				return choices.Workspace{}, &api.Error{Code: api.CodeModeNotFound, Message: fmt.Sprintf(
+					"%s has no mode %q, it has: %s", s.Name, request.Mode, strings.Join(s.Modes(), ", "))}
+			}
 		}
-		return &api.Error{Code: api.CodeModeNotFound, Message: fmt.Sprintf(
-			"%s has no mode %q, it has: %s", s.Name, request.Mode, strings.Join(s.Modes(), ", "))}
-	}, func(choice *choices.Service) {
-		choice.Mode = request.Mode
-	}, func(services []*workspace.Service) {
-		held = e.take(id, services)
+		return target.plan.change(request.Services, func(choice *choices.Service) *string { return &choice.Mode }, request.Mode), nil
 	})
 	if err != nil {
 		return api.ActionResult{}, err
 	}
+	return api.ActionResult{Workspace: e.view(now), Failures: failures, Kept: now.kept}, nil
+}
+
+// relocate is decide for choices that may move the named services, or all of
+// them without names. Those that are not on this machine any more stop, unless
+// another workspace uses them: the selection has these as kept.
+func (e *Engine) relocate(
+	id string, names []string, change func(target selection) (choices.Workspace, error),
+) (now selection, failures []api.Failure, err error) {
+	var held []*workspace.Service
+	now, leaving, err := e.decide(id, names, change, func(services []*workspace.Service) { held = e.take(id, services) })
+	if err != nil {
+		return selection{}, nil, err
+	}
 	// The stop also forgets a past failure, which says nothing about a service
 	// that is elsewhere.
 	for _, service := range now.plan.Services {
-		named := len(request.Services) == 0 || slices.Contains(request.Services, service.Name)
+		named := len(names) == 0 || slices.Contains(names, service.Name)
 		if named && !now.plan.local(service) && !slices.Contains(leaving, service) {
 			leaving = append(leaving, service)
 		}
 	}
-	failures := e.leave(id, leaving)
-	kept := e.kept(id, held, func(name, users string) string {
+	failures = e.leave(id, leaving)
+	now.kept = e.kept(id, held, func(name, users string) string {
 		return fmt.Sprintf("stays local, because %s. The mode %s applies once it has stopped", users, now.plan.wanted(now.plan.Service(name)))
 	})
-	return api.ActionResult{Workspace: e.view(now), Failures: failures, Kept: kept}, nil
+	return now, failures, nil
 }
 
 // viewMode fills the part of a service that depends on its modes.
 func viewMode(p plan, s *workspace.Service, view *api.Service) {
-	view.Mode, view.WantedMode, view.DefaultMode = p.mode(s), p.wanted(s), s.DefaultMode()
+	view.Mode, view.WantedMode, view.DefaultMode = p.mode(s), p.wanted(s), p.byFile(s).Mode
 	view.URL = s.Address(view.Mode).URL
 	for _, mode := range s.Modes() {
 		view.Modes = append(view.Modes, api.Mode{Name: mode, URL: s.Address(mode).URL})

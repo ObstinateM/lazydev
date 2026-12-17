@@ -21,6 +21,10 @@ type Workspace struct {
 	Services []*Service
 	// Includes has every other file that the services come from.
 	Includes []Include
+	// Presets are in the order of the file too.
+	Presets []*Preset
+	// Preset is the name of the default one, or not set. See DefaultPreset.
+	Preset Field[string]
 }
 
 // Service is one entry of `services`.

@@ -360,6 +360,45 @@ A service that runs keeps what it has and shows as `outdated` until you restart 
 
 Every config is checked when the file is read, also those that are not in use. This includes cycles: a file is refused as soon as some combination of configs would make services wait for each other. So no choice of configs can make a cycle later.
 
+## Presets
+
+A preset chooses the mode and the config of every service at once:
+
+```yaml
+presets:
+  front-only:
+    web: local
+    orders: integration
+    billing: { mode: local, config: debug }
+  orders-debug:
+    orders: { config: debug }
+    billing: integration
+  everything: {}
+```
+
+```sh
+lazydev preset                   # the presets, and what each would change now
+lazydev preset front-only        # choose one
+lazydev preset --default         # forget every choice, and go back to the file
+lazydev up --preset front-only   # choose one, then start what is useful with it
+```
+
+In the terminal UI, `p` opens the list. Below it are the services that the selected preset would change, those that would stop and those that would become `outdated`. It also shows the [tasks](#tasks-and-remote-databases) that would be skipped, because they would use something remote, and the databases whose [seed](#fill-a-new-database) would be skipped for this reason, which matters if their data is new. `J` and `K` scroll them when there are many.
+
+`web: local` gives a mode. The long form takes `mode`, `config` or both. Everything that the preset leaves out returns to the default of the service itself, which is its `mode:` and `config:` in the file, or else `local` and `default`:
+
+- a service that is not in the preset gets its default mode and its default config;
+- `orders: { config: debug }` also gives `orders` its default mode;
+- `orders: integration` also gives `orders` its default config.
+
+So a preset always gives the same result, whatever you chose before. An unknown service, mode or config is an error when the file is read.
+
+A preset makes the same choices as `lazydev mode` and `lazydev config`, so the same rules apply: a service that leaves this machine stops, the others keep running and may show as `outdated`, and LazyDev remembers the choice without writing it in the file.
+
+The preset in force is shown by `lazydev status`, and next to the name of the workspace in the terminal UI. It is `modified`, or has a star, as soon as some service has another mode or config than the preset says. Going back to the same choices by hand removes the mark. An edit of the preset in the file moves no service: the preset shows as modified until you choose it again. When it leaves the file, the choices stay and `lazydev status` warns you.
+
+`preset: front-only` at the top of the file sets a default preset. It applies as long as you have chosen no preset yourself, and an edit of it applies at once. A mode or a config that you choose by hand wins over it. `--default`, for `mode`, `config` and `preset`, goes back to what the file says, and so to this preset first.
+
 ## Share services between workspaces
 
 A workspace can include others. A team then describes its databases and its services once, and each project takes what it needs:
@@ -399,6 +438,7 @@ services:
 
 - An included file keeps its meaning: its paths are relative to itself, and its `name` shows where its services come from. Its `shell` counts for its own services, and yours does not count for them.
 - A file only sees its own services and those that it includes. So `billing` works in the same way alone and inside `shop`, and cannot use a service of `shop`.
+- The presets of an included file do not count here, nor does its `preset:`, because a preset speaks for a whole workspace. A preset of your file can name the included services.
 - The same file by two routes counts once. Files that include each other in a circle are refused.
 - A mistake in an included file shows where it is and which files lead to it. What runs keeps running, with the last valid version.
 
@@ -428,6 +468,7 @@ Each workspace has its own choices. They count when it starts the service. One t
 - If `shop` wants `orders-db` in integration while `billing` runs it here, `shop` uses the local one too, and gets its address. LazyDev says so, and the choice applies once the service has stopped. To use the remote one at once, run `lazydev down orders-db` in `shop`, then choose the mode.
 - If `shop` already runs with the remote one, the start of `billing` changes nothing for it.
 - A config, or a variable that another choice changes, stays the one of the workspace that started the service. `lazydev restart orders-db` gives it the choices of the workspace where you run it, for all.
+- A [preset](#presets) follows the same rules. `p` and `lazydev preset` say before you choose which services would stay as they are, and for which workspace.
 
 A task never runs against something remote because of another workspace. One that has succeeded does not run again with `lazydev up` while another running workspace uses it, so that the start of one does not touch the data of the other. Its name runs it: `lazydev up migrate`.
 
@@ -471,6 +512,7 @@ Each name has a colour, which is the same in the terminal UI and in `lazydev log
 | `r`, `R` | Restart the selected service, or the whole workspace |
 | `m` | Choose where the selected service runs, or go back to the modes of the file |
 | `c` | Choose the config of the selected service, or go back to the configs of the file |
+| `p` | Choose a preset for the whole workspace, or go back to the file |
 | `D` | Destroy the data of the selected database, after a confirmation |
 | `e` | Edit the workspace file in `$EDITOR`, or the included file that defines the selected service or that has a mistake |
 | `ctrl+r` | Go to a recent workspace. Type to filter by name, state or path |
@@ -661,6 +703,11 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `opened_at` | When the workspace was last opened, or `null`. |
 | `warnings` | A list of texts about what may surprise. |
 | `includes` | The files that it includes, directly or not, each with its `id`, `name` and `file`. |
+| `preset`, `preset_modified` | The name of the preset in force, or `""`, and whether some mode or config differs from it. |
+| `default_preset` | The one that the file sets with `preset`, or `""`. |
+| `presets` | Those of the file, each with its `name` and its `changes`: what choosing it now would do. |
+| `presets[].changes` | A list of services, each with `service`, `from_mode`, `mode`, `from_config`, `config`, `stops`, and `outdated` as below. `stays_for` names the workspaces that keep the service local for now, and `runs_as` the one whose choices its run keeps. `skips` is `task` or `seed` when this one would not run any more. |
+| `default_changes` | The same list, for `lazydev preset --default`. |
 | `services` | A list, in the order of the file, then of the included ones. |
 | `services[].id` | The same in every workspace that shares the service. |
 | `services[].name` | The name of the service. |
@@ -669,11 +716,11 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `services[].shared_with` | The other known workspaces that have this service, whether they run or not. |
 | `services[].started_by` | The workspace whose modes and configs its current run has, or `null`. |
 | `services[].type` | `service`, or `task` for a command that ends. |
-| `services[].mode`, `services[].default_mode` | `local`, `off` or the name of a remote: the current mode, and the one of the file. |
+| `services[].mode`, `services[].default_mode` | `local`, `off` or the name of a remote: the current mode, and the one of the file, with its default preset. |
 | `services[].wanted_mode` | The mode that was chosen here. `mode` is `local` instead while the service runs here for another workspace. |
 | `services[].modes` | Those that can be chosen, each with its `name` and its `url`. |
 | `services[].url` | Where the other services reach it in its current mode. |
-| `services[].config`, `services[].default_config` | `default` or the name of a config: the current one, and the one of the file. |
+| `services[].config`, `services[].default_config` | `default` or the name of a config: the current one, and the one of the file, with its default preset. |
 | `services[].configs` | Those that can be chosen, each with its `name` and its `changes`: the names of the variables and of the other keys that it sets. |
 | `services[].outdated` | What changed since its start: names of variables, targets of `files`, or `command`, `path`, `port`, `shell`, `image`, `container_port`, `data`, `depends_on`, `ready` and `mode`. |
 | `services[].differs` | The same for what it has because another workspace started it with other choices. |

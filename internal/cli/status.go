@@ -34,6 +34,8 @@ or "" means that there is no value.
   personal          true when the file is in ~/.config/lazydev
   opened_at         when it was last opened, or null when that is not known
   warnings          texts about what may surprise
+  preset, preset_modified, default_preset, default_changes, presets
+                    see "lazydev preset --help"
   services          a list, in the order of the file, then of the included ones:
     id              the same in every workspace that shares the service
     name
@@ -136,7 +138,13 @@ func printInvalid(w io.Writer, ws api.Workspace) {
 	}
 }
 
-func printTitle(w io.Writer, ws api.Workspace) { fmt.Fprintf(w, "%s  %s\n\n", ws.Name, ws.File) }
+func printTitle(w io.Writer, ws api.Workspace) {
+	fmt.Fprintf(w, "%s  %s\n", ws.Name, ws.File)
+	if preset := presetInForce(ws); preset != "" {
+		fmt.Fprintf(w, "Preset: %s\n", preset)
+	}
+	fmt.Fprintln(w)
+}
 
 func printWorkspace(w io.Writer, ws api.Workspace) error {
 	printTitle(w, ws)

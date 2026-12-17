@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ObstinateM/lazydev/internal/api"
 )
@@ -95,6 +96,13 @@ func workspaceRow(t theme, ws api.Workspace, ending string) row {
 	r := row{id: ws.ID, left: []span{symbol, {" " + ws.Name, t.plain}}, right: right}
 	if ending != "" {
 		r.left = append(r.left, span{" " + ending, t.muted})
+	}
+	if ws.Preset != "" {
+		name := t.preset(ws)
+		r.tag, r.brief, r.rather = []span{name}, []span{name}, true
+		if ws.PresetModified { // the star must stay
+			r.brief = []span{{ansi.Truncate(ws.Preset, leastTag-1, "…") + "*", name.style}}
+		}
 	}
 	return r
 }

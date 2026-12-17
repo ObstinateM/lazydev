@@ -220,6 +220,21 @@ func TestIncludeRefusesMistakes(t *testing.T) {
 			`DIR/b.yaml:2:50: variable A of service "b" uses ${a.url}, but no service is named "a". The services are: b. A file only sees its own services and those of the files that it includes`,
 			"  included by DIR/lazydev.yaml:1:11",
 		}},
+		{"a preset with a service of a file that has mistakes", map[string]string{
+			"lazydev.yaml": "include: [b.yaml]\nservices: { a: { command: run } }\npresets: { one: { b: int, gone: local, a: int } }\n",
+			"b.yaml":       "services:\n  b: { command: run, remotes: high }\n",
+		}, []string{
+			`DIR/lazydev.yaml:3:43: mode of "a" in preset "one" must be one of: local, off, not "int"`,
+			`DIR/b.yaml:2:31: remotes of service "b" *`,
+			"  included by DIR/lazydev.yaml:1:11",
+		}},
+		{"a preset of an include with a service of the file that includes", map[string]string{
+			"lazydev.yaml": "include: [b.yaml]\n" + good,
+			"b.yaml":       "services: { b: { command: run } }\npresets: { one: { a: local } }\n",
+		}, []string{
+			`DIR/b.yaml:2:19: preset "one" has "a", which does not exist. The services are: b. A file only sees its own services and those of the files that it includes`,
+			"  included by DIR/lazydev.yaml:1:11",
+		}},
 		{"a cycle of services in an include", map[string]string{
 			"lazydev.yaml": "include: [b.yaml]\nservices: { a: { command: run, depends_on: [b] } }\n",
 			"b.yaml":       "services:\n  b: { command: run, depends_on: [c] }\n  c: { command: run, depends_on: [b] }\n",

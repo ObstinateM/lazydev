@@ -1,0 +1,85 @@
+package api
+
+import "strings"
+
+// PresetState is the part of a workspace about its presets: named combinations
+// of modes and configs. `lazydev preset --json` prints it alone.
+type PresetState struct {
+	// Preset is the one in force: the one that was chosen last, or else the
+	// default one of the file. It is "" when there is none. One that left the file
+	// since it was chosen is still there, see the warnings.
+	Preset string `json:"preset"`
+	// PresetModified tells that some mode or config is not what the preset says,
+	// because of a later choice or of an edit of the file.
+	PresetModified bool `json:"preset_modified"`
+	// DefaultPreset is the one of the file, which applies when nobody chose.
+	DefaultPreset string `json:"default_preset"`
+	// DefaultChanges is what would change if every choice was forgotten.
+	DefaultChanges []PresetChange `json:"default_changes"`
+	// Presets has all those that can be chosen.
+	Presets []Preset `json:"presets"`
+}
+
+// Preset is a combination that can be chosen.
+type Preset struct {
+	Name string `json:"name"`
+	// Changes is what it would change now.
+	Changes []PresetChange `json:"changes"`
+}
+
+// PresetChange is what happens to one service. Those to which nothing happens
+// are left out.
+type PresetChange struct {
+	Service string `json:"service"`
+	// FromMode and FromConfig are those of now, Mode and Config those of after.
+	FromMode   string `json:"from_mode"`
+	Mode       string `json:"mode"`
+	FromConfig string `json:"from_config"`
+	Config     string `json:"config"`
+	// Stops tells that the service runs and would stop, because it leaves this
+	// machine.
+	Stops bool `json:"stops"`
+	// Outdated names what a service that keeps running would have that is old, as
+	// in Service. Its own mode and config may be the same, when the address of
+	// another service changes.
+	Outdated []string `json:"outdated"`
+	// StaysFor has the names of the other workspaces that use a service which
+	// stays local for this reason. The new mode applies once it has stopped.
+	StaysFor []string `json:"stays_for"`
+	// RunsAs is the workspace that started the service with other choices than
+	// the new ones, or "". These apply after a restart from here.
+	RunsAs string `json:"runs_as"`
+	// Skips is "task", or "seed" for the one of a database, when it would not run
+	// any more at the next start, because it would use something remote. It is ""
+	// otherwise. A seed only runs on new data, so this may change nothing.
+	Skips string `json:"skips"`
+}
+
+// String says which mode and which config the service would get, for a person. It
+// is "" when both stay.
+func (c PresetChange) String() string {
+	var parts []string
+	if c.Mode != c.FromMode {
+		parts = append(parts, c.FromMode+" to "+c.Mode)
+	}
+	if c.Config != c.FromConfig {
+		parts = append(parts, "config "+c.FromConfig+" to "+c.Config)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// PresetRequest chooses the modes and the configs of every service at once. The
+// services that the preset does not mention return to their own defaults. The
+// daemon remembers it for this workspace, and never writes it to the file.
+type PresetRequest struct {
+	// Preset is one of the workspace, or "" to forget every choice. The default
+	// preset of the file applies then, if there is one.
+	Preset string `json:"preset"`
+}
+
+// UpRequest is an ActionRequest that may choose a preset first. When something
+// is wrong with either of the two, nothing changes.
+type UpRequest struct {
+	ActionRequest
+	Preset string `json:"preset,omitempty"`
+}

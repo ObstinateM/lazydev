@@ -136,6 +136,10 @@ var quitKey = binding{
 func globalKeys() []binding {
 	return []binding{
 		{
+			keys: []string{"p"}, label: "Preset", hint: true, off: (*model).noPresets,
+			now: unless((*model).noPresets, "Preset"), run: (*model).choosePreset,
+		},
+		{
 			keys: []string{"R"}, label: "Restart all", hint: true, off: (*model).noWorkspace,
 			now: unless((*model).noServices, "Restart all"), run: (*model).restartAll,
 		},

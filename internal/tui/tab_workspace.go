@@ -28,6 +28,9 @@ func workspaceTab() tab {
 			add("", span{short(include.File), t.path})
 		}
 		add("Services", span{summary(ws), t.plain})
+		if ws.Preset != "" || len(ws.Presets) > 0 {
+			add("Preset", t.presetInFull(ws))
+		}
 		opened := ""
 		if ws.OpenedAt != nil {
 			opened = ws.OpenedAt.Local().Format("2006-01-02 15:04")

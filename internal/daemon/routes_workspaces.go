@@ -57,6 +57,20 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 		}
 		return s.engine.Seed(r.Context(), r.PathValue("id"), request)
 	}))
+	mux.HandleFunc("POST /v1/workspaces/{id}/preset", s.answer(func(r *http.Request) (any, error) {
+		request, err := read[api.PresetRequest](r)
+		if err != nil {
+			return nil, err
+		}
+		return s.engine.SetPreset(r.PathValue("id"), request)
+	}))
+	mux.HandleFunc("POST /v1/workspaces/{id}/up", s.answer(func(r *http.Request) (any, error) {
+		request, err := read[api.UpRequest](r)
+		if err != nil {
+			return nil, err
+		}
+		return s.engine.Up(r.Context(), r.PathValue("id"), request)
+	}))
 
 	mux.HandleFunc("POST /v1/workspaces/{id}/files/restore", s.answer(func(r *http.Request) (any, error) {
 		request, err := read[api.RestoreRequest](r)
@@ -68,7 +82,6 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 
 	type action func(ctx context.Context, id string, request api.ActionRequest) (api.ActionResult, error)
 	for name, act := range map[string]action{
-		"up":      s.engine.Up,
 		"down":    s.engine.Down,
 		"restart": s.engine.Restart,
 		"reset":   s.engine.Reset,

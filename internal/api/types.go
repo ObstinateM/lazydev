@@ -53,7 +53,8 @@ type Workspace struct {
 	Warnings []string `json:"warnings"`
 	// Includes has the other files that the services come from.
 	Includes []WorkspaceRef `json:"includes"`
-	Services []Service      `json:"services"`
+	PresetState
+	Services []Service `json:"services"`
 }
 
 // Count tells how many services are up, out of those that have something to run
