@@ -20,6 +20,7 @@ func (s *server) routes() http.Handler {
 	s.workspaceRoutes(mux)
 	s.eventRoutes(mux)
 	s.logRoutes(mux)
+	s.volumeRoutes(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, &api.Error{Code: api.CodeBadRequest, Message: "no endpoint " + r.Method + " " + r.URL.Path})
 	})

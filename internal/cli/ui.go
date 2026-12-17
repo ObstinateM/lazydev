@@ -33,7 +33,7 @@ func (a *app) openUI(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	return tui.Run(cmd.Context(), tui.Options{
-		Home: h, Program: program, Version: a.version,
+		Home: h, Program: program, Version: a.build.Version,
 		Workspace: api.OpenRequest{Dir: dir, File: a.file, Name: a.name},
 	})
 }

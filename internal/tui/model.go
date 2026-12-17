@@ -36,6 +36,8 @@ type model struct {
 	configDir string
 	// asked tells that the daemon has answered for the workspace of this UI.
 	asked bool
+	// compared is the daemon whose version was compared with this one.
+	compared api.Daemon
 	// awaiting is true while the folder of this UI has no workspace.
 	awaiting bool
 	// problem takes the main panel when there is one, see trouble.

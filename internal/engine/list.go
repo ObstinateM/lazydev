@@ -234,6 +234,9 @@ func (e *Engine) open(path string) (id string, problem error) {
 	if err := e.list.recents.Add(definition); err != nil {
 		e.log.Error("cannot write the list of recent workspaces", "error", err)
 	}
+	if err := e.known.Use(definition, e.now()); err != nil {
+		e.log.Error("cannot write the list of known workspaces", "error", err)
+	}
 	e.arrange()
 	return id, problem
 }

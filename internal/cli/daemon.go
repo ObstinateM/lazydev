@@ -13,6 +13,7 @@ import (
 	"github.com/ObstinateM/lazydev/internal/client"
 	"github.com/ObstinateM/lazydev/internal/daemon"
 	"github.com/ObstinateM/lazydev/internal/home"
+	"github.com/ObstinateM/lazydev/internal/version"
 )
 
 func (a *app) daemonCommand() *cobra.Command {
@@ -24,7 +25,7 @@ it when they need it.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	command.AddCommand(a.daemonRunCommand(), a.daemonStatusCommand(), a.daemonStopCommand())
+	command.AddCommand(a.daemonRunCommand(), a.daemonStatusCommand(), a.daemonStopCommand(), a.daemonRestartCommand())
 	return command
 }
 
@@ -46,7 +47,8 @@ func (a *app) daemonRunCommand() *cobra.Command {
 			defer stop()
 			err = daemon.Run(ctx, daemon.Options{
 				Home:      h,
-				Version:   a.version,
+				Version:   a.build.Version,
+				Commit:    a.build.Commit,
 				ConfigDir: configDir,
 				Log:       slog.New(slog.NewTextHandler(daemon.LimitLog(cmd.ErrOrStderr(), h.DaemonLog()), nil)),
 			})
@@ -87,6 +89,9 @@ func (a *app) daemonStatusCommand() *cobra.Command {
 				return nil
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "The daemon is running, pid %d, version %s, in %s\n", about.PID, about.Version, about.Home)
+			if order, said := a.difference(about); order != version.Same {
+				fmt.Fprintln(cmd.OutOrStdout(), said+` "lazydev daemon restart" replaces it with this version.`)
+			}
 			return nil
 		},
 	}

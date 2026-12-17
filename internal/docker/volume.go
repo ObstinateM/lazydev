@@ -107,3 +107,36 @@ func (d *Docker) existing(ctx context.Context, owner Owner, volumes []Volume) ([
 	}
 	return found, nil
 }
+
+// Kept is a volume of a database, as the labels of its owner describe it.
+type Kept struct {
+	Name string
+	// Service is the id of the service, and Label the name that a person knows.
+	Service, Label string
+	// Path is the folder of the container that it keeps.
+	Path string
+}
+
+// KeptVolumes lists the volumes that the daemon of a home created, whatever the
+// workspace. It changes nothing.
+func (d *Docker) KeptVolumes(ctx context.Context, home string) ([]Kept, error) {
+	format := `{{.Name}}{{"\t"}}{{.Label "` + labelName + `"}}{{"\t"}}{{.Label "` + labelPath + `"}}` + columns
+	output, err := d.run(ctx, d.limit, "", "volume", "ls", "--filter", "label="+labelHome+"="+home, "--format", format)
+	if err != nil {
+		return nil, err
+	}
+	owner := Owner{Home: home}
+	var all []Kept
+	for _, row := range rows(output) {
+		if len(row) != 5 {
+			continue
+		}
+		owner.Service = row[4]
+		if !owner.owns(row) {
+			continue
+		}
+		all = append(all, Kept{Name: row[0], Label: row[1], Path: row[2], Service: row[4]})
+	}
+	slices.SortFunc(all, func(a, b Kept) int { return strings.Compare(a.Label+"\x00"+a.Name, b.Label+"\x00"+b.Name) })
+	return all, nil
+}

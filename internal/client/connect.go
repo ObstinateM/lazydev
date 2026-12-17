@@ -41,8 +41,9 @@ func Connect(ctx context.Context, h home.Home, program string) (*Client, error) 
 	c := New(h)
 	var started *launch
 	for pause := firstPause; ; pause = min(2*pause, maxPause) {
-		_, err := c.Daemon(ctx)
+		about, err := c.Daemon(ctx)
 		if err == nil {
+			c.reached = about
 			return c, nil
 		}
 		if ctx.Err() == nil && !IsNotRunning(err) {
