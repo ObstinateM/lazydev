@@ -178,9 +178,9 @@ func (e *Engine) preview(now, then plan, shared map[string]sharing) []api.Preset
 		}
 		runs := status.State.Active() && status.State != api.StateStopping
 		switch pending := status.State == api.StateWaiting || status.State == api.StateRestarting; {
-		case !runs || !shared.uses:
+		case !runs:
 		case !then.local(after) || pending && !then.starts(after):
-			if len(others) == 0 {
+			if len(others) == 0 { // or it goes on for them
 				change.Stops, concerned = true, true
 			}
 		case !pending: // what waits goes on with the new choices
