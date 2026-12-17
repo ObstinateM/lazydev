@@ -23,6 +23,9 @@ type Subscription struct {
 
 	mu      sync.Mutex
 	pending map[string]bool
+
+	// order is the last one that Take gave, nil before the first.
+	order []string
 }
 
 func newChanges() *changes { return &changes{subscribers: map[*Subscription]bool{}} }
@@ -38,12 +41,13 @@ func (c *changes) add(id string) {
 // Subscribe starts with every workspace marked as changed, so that a client
 // gets the whole state first and misses nothing between the two.
 func (e *Engine) Subscribe() *Subscription {
+	e.Refresh()
 	s := &Subscription{engine: e, wake: make(chan struct{}, 1), pending: map[string]bool{}}
 	e.changes.mu.Lock()
 	e.changes.subscribers[s] = true
 	e.changes.mu.Unlock()
-	for _, ws := range e.Workspaces() {
-		s.add(ws.ID)
+	for _, id := range e.order() {
+		s.add(id)
 	}
 	return s
 }
@@ -58,21 +62,26 @@ func (s *Subscription) Close() {
 // Wake receives a value when Take has something to return.
 func (s *Subscription) Wake() <-chan struct{} { return s.wake }
 
-// Take returns the current state of the workspaces that changed since the
-// last call.
-func (s *Subscription) Take() []api.Workspace {
+// Take returns the current state of the workspaces of the list that changed
+// since the last call, and the ids of the whole list if that is another one.
+// Only one goroutine may call it.
+func (s *Subscription) Take() (changed []api.Workspace, order []string, reordered bool) {
 	s.mu.Lock()
-	ids := slices.Collect(maps.Keys(s.pending))
+	pending := maps.Clone(s.pending)
 	clear(s.pending)
 	s.mu.Unlock()
-	var all []api.Workspace
-	for _, id := range ids {
+	order = s.engine.order()
+	for _, id := range order {
+		if !pending[id] && slices.Contains(s.order, id) {
+			continue
+		}
 		if ws, err := s.engine.Workspace(id, nil); err == nil {
-			all = append(all, ws)
+			changed = append(changed, ws)
 		}
 	}
-	sortWorkspaces(all)
-	return all
+	reordered = s.order == nil || !slices.Equal(s.order, order)
+	s.order = order
+	return changed, order, reordered
 }
 
 func (s *Subscription) add(id string) {

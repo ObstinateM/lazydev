@@ -7,6 +7,9 @@ type Error struct {
 	Message string    `json:"message"`
 	// Problems lists the mistakes of the file for CodeInvalidWorkspace.
 	Problems []Problem `json:"problems,omitempty"`
+	// Workspace is the id of the one that was refused, for CodeInvalidWorkspace.
+	// It is in the list all the same.
+	Workspace string `json:"workspace,omitempty"`
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -30,6 +33,7 @@ type ErrorCode string
 const (
 	CodeBadRequest        ErrorCode = "bad_request"
 	CodeWorkspaceNotFound ErrorCode = "workspace_not_found"
+	CodeAmbiguousName     ErrorCode = "ambiguous_name"
 	CodeServiceNotFound   ErrorCode = "service_not_found"
 	CodeModeNotFound      ErrorCode = "mode_not_found"
 	CodeInvalidWorkspace  ErrorCode = "invalid_workspace"

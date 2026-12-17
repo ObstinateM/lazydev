@@ -37,5 +37,12 @@ func (m *model) place(p popup) (box, rect) {
 	width := min(m.width-4, max(60, 4*m.width/7))
 	b := p.draw(m, width-2, m.height-5)
 	height := len(b.lines) + 2
-	return b, rect{(m.width - width) / 2, (m.height - height) / 2, width, height}
+	whole := height
+	if b.input != nil {
+		height += inputHeight
+	}
+	if b.input != nil || b.room {
+		whole += inputHeight
+	}
+	return b, rect{(m.width - width) / 2, (m.height - whole) / 2, width, height}
 }

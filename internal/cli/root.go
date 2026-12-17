@@ -58,11 +58,11 @@ Without a command, lazydev opens its terminal UI. Press "?" there to see the key
 		SilenceUsage:  true,
 	}
 	root.PersistentFlags().StringVarP(&a.file, "file", "f", "", "use this workspace `file`")
-	root.PersistentFlags().StringVarP(&a.name, "workspace", "w", "", "use the workspace with this `name` in ~/.config/lazydev")
+	root.PersistentFlags().StringVarP(&a.name, "workspace", "w", "", "use the workspace with this `name`, see lazydev ls")
 	root.MarkFlagsMutuallyExclusive("file", "workspace")
 	root.AddCommand(
-		a.upCommand(), a.downCommand(), a.restartCommand(), a.modeCommand(), a.statusCommand(), a.logsCommand(), a.dbCommand(),
-		a.daemonCommand(),
+		a.upCommand(), a.downCommand(), a.restartCommand(), a.modeCommand(), a.statusCommand(), a.logsCommand(), a.listCommand(),
+		a.forgetCommand(), a.dbCommand(), a.daemonCommand(),
 	)
 	return root
 }

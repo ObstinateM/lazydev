@@ -12,6 +12,10 @@ import (
 // the daemon of the user.
 const Variable = "LAZYDEV_HOME"
 
+// ConfigVariable moves the folder of the personal workspaces, for the same
+// reason. The daemon reads it when it starts.
+const ConfigVariable = "LAZYDEV_CONFIG_DIR"
+
 // maxSocketPath is the limit of macOS, the smallest of the supported systems:
 // 104 bytes with the final zero.
 const maxSocketPath = 103
@@ -48,9 +52,12 @@ func (h Home) check() error {
 	return nil
 }
 
-// ConfigDir is the folder of the personal workspaces. LAZYDEV_HOME does not
-// move it.
+// ConfigDir is the folder of the personal workspaces: LAZYDEV_CONFIG_DIR, or
+// ~/.config/lazydev. LAZYDEV_HOME does not move it.
 func ConfigDir() (string, error) {
+	if dir := os.Getenv(ConfigVariable); dir != "" {
+		return filepath.Abs(dir)
+	}
 	user, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -61,6 +68,9 @@ func ConfigDir() (string, error) {
 func (h Home) Socket() string    { return filepath.Join(h.Dir, "daemon.sock") }
 func (h Home) Lock() string      { return filepath.Join(h.Dir, "daemon.lock") }
 func (h Home) DaemonLog() string { return filepath.Join(h.Dir, "daemon.log") }
+
+// Recents is the list of the workspaces that were opened last.
+func (h Home) Recents() string { return filepath.Join(h.Dir, "recents.json") }
 
 // Runs holds one record per running service.
 func (h Home) Runs() string { return filepath.Join(h.Dir, "run") }

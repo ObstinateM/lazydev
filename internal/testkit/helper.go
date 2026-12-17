@@ -26,9 +26,10 @@ func Main(m *testing.M) {
 		helpers[name](os.Args[1:])
 		os.Exit(0)
 	}
-	// A test that forgets to choose a home fails here, instead of using the one
-	// of the user.
+	// A test that forgets to choose its folders gets these, which cannot exist,
+	// instead of those of the user.
 	os.Setenv(home.Variable, "/dev/null/lazydev")
+	os.Setenv(home.ConfigVariable, "/dev/null/lazydev")
 	// No os.Exit: it would skip what TestMain does at its end, and go test uses
 	// the result of Run anyway.
 	m.Run()

@@ -80,7 +80,8 @@ func terminalWith(t *testing.T, home, yaml string) *terminal {
 func (term *terminal) command(args ...string) *exec.Cmd {
 	cmd := exec.Command(binary, args...)
 	cmd.Dir = term.dir
-	cmd.Env = append(os.Environ(), "LAZYDEV_HOME="+term.home, "HOME="+term.user)
+	// Without a value, the folder of the personal workspaces is below HOME.
+	cmd.Env = append(os.Environ(), "LAZYDEV_HOME="+term.home, "HOME="+term.user, "LAZYDEV_CONFIG_DIR=")
 	cmd.Env = append(cmd.Env, term.env...)
 	return cmd
 }

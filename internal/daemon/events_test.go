@@ -26,10 +26,7 @@ func TestEventsFollowTheState(t *testing.T) {
 			if err != nil {
 				t.Fatalf("waiting for %s: %v", want, err)
 			}
-			if event.Type != api.EventWorkspace || event.Workspace == nil {
-				t.Fatalf("unexpected event: %+v", event)
-			}
-			if event.Workspace.ID == id && event.Workspace.Services[0].State == want {
+			if event.Type == api.EventWorkspace && event.Workspace.ID == id && event.Workspace.Services[0].State == want {
 				return event.Workspace.Services[0]
 			}
 		}
@@ -80,7 +77,9 @@ func TestEventsEndWithTheDaemon(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the stream broke: %v", err)
 		}
-		last = event.Workspace.Services[0].State
+		if event.Type == api.EventWorkspace {
+			last = event.Workspace.Services[0].State
+		}
 	}
 	if last != api.StateStopped {
 		t.Errorf("the last event says %s, want stopped", last)

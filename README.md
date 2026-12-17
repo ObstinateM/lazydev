@@ -2,7 +2,7 @@
 
 Run your microservices on your dev machine, and choose service by service whether each one runs locally or points at a deployed environment.
 
-LazyDev is under construction. Today it starts and stops the services of your workspace files in the background and in the right order, gives each one the address of the others, local or deployed, and keeps their logs in one place. It also runs databases in Docker. You drive it from a terminal UI in the style of LazyGit or from the command line.
+LazyDev is under construction. Today it starts and stops the services of your workspaces in the background and in the right order, gives each one the address of the others, local or deployed, and keeps their logs in one place. It also runs databases in Docker. You drive it from a terminal UI in the style of LazyGit or from the command line.
 
 ## Try it
 
@@ -33,10 +33,30 @@ lazydev status             # see what runs
 lazydev logs orders        # read what it prints, also after a crash
 lazydev restart orders     # act on some services only
 lazydev down               # stop everything
-lazydev daemon stop        # stop the services of every workspace, and the daemon
+lazydev ls                 # list the workspaces, see below
 ```
 
-`lazydev -f any-name.yaml` uses another file, and `lazydev -w shop` uses `~/.config/lazydev/shop.yaml`.
+## Several workspaces
+
+A workspace is one of these files. LazyDev lists them all, in the terminal UI and with `lazydev ls`:
+
+- those that have something running, first;
+- the last 20 that you opened, the most recent first. Every command opens its workspace, even `status`;
+- those in `~/.config/lazydev`, under any name that ends with `.yaml` or `.yml`. It is the place for a workspace that stays out of the project, with full paths.
+
+```sh
+lazydev ls                 # the state of every workspace
+lazydev -w shop down       # act on one of them from any folder
+lazydev down --all         # stop the services of every workspace
+lazydev -w shop forget     # remove one from the list, its file and its data stay
+lazydev daemon stop        # stop every service, and the daemon
+```
+
+Without `-w`, a command uses the `lazydev.yaml` of the folder or of the closest parent. `lazydev -f any-name.yaml` uses another file. `-w` takes a name of the list, or the name of a file in `~/.config/lazydev` without its extension. When several workspaces have that name, the command shows their paths and does nothing: choose one with `-f`.
+
+A file with a mistake shows as `invalid file`, and the others keep working. A file that was moved or deleted shows as `missing file`: what it started still runs and can be stopped, then `forget` removes it.
+
+Set `LAZYDEV_CONFIG_DIR` to use another folder than `~/.config/lazydev`. The daemon reads it when it starts, so run `lazydev daemon stop` after a change.
 
 ## Start order
 
@@ -193,11 +213,14 @@ LazyDev keeps 20 MB for each service, on disk and not in memory. When they are f
 
 | Key | Action |
 | --- | --- |
-| `space` | Start or stop the selected service |
+| `space` | Start or stop the selected service, or the whole selected workspace |
 | `r`, `R` | Restart the selected service, or the whole workspace |
 | `m` | Choose where the selected service runs, or go back to the modes of the file |
 | `D` | Destroy the data of the selected database, after a confirmation |
 | `e` | Edit the workspace file in `$EDITOR` |
+| `ctrl+r` | Go to a recent workspace. Type to filter by name, state or path |
+| `d` | In Workspaces, remove the selected one from the list. Its file and its data stay |
+| `S` | In Workspaces, stop the services of every workspace |
 | `1` to `3`, `0` | Go to a panel of the left, or to the main one |
 | `h` `l`, left and right, `tab` | Previous or next panel |
 | `j` `k`, up and down | Move or scroll |
@@ -207,6 +230,8 @@ LazyDev keeps 20 MB for each service, on disk and not in memory. When they are f
 | `?`, `q` | Show the keys, quit |
 
 The services that run a Docker image are in the Databases panel, and the others in Services.
+
+In a project, its workspace is selected. Elsewhere, what runs comes first. Moving in Workspaces shows the services of each one and starts nothing. When only some services of a workspace run, `space` stops them, and the bottom line says so: `lazydev up` or `R` gets them all running. The rows keep their place while you move in the list, and take their order again when you leave it.
 
 The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns by 12 lines.
 
@@ -304,16 +329,19 @@ The whole command runs inside the prefix, in the folder of the service. What `en
 
 The first command starts a daemon, one per user, which owns the services. They keep running when the terminal closes. Stopping a service stops every process that it started: first with SIGTERM, then by force after 10 seconds. If the daemon crashes, the next command starts a new one, which stops the processes and the containers left behind.
 
-The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. What the services print is written there, in the `logs` folder. The daemon has a log of its own, `daemon.log`, limited to 1 MB plus the 1 MB before it in `daemon.log.1`.
+The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state, the list of recent workspaces and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. What the services print is written there, in the `logs` folder. The daemon has a log of its own, `daemon.log`, limited to 1 MB plus the 1 MB before it in `daemon.log.1`.
 
 ## Status for scripts
 
-`lazydev status --json` prints one object. Fields may be added, but these keep their name and meaning. Every field is always present: `null` or `""` means that there is no value.
+`lazydev status --json` prints one object, and `lazydev ls --json` a list of them in the order of the screen. Fields may be added, but these keep their name and meaning. Every field is always present: `null` or `""` means that there is no value.
 
 | Field | Meaning |
 | --- | --- |
 | `id`, `name`, `file` | The workspace. The id depends only on the path of the file. |
-| `error` | Why the edited file is invalid. The rest then describes its last valid version. |
+| `error` | Why the file cannot be used. The rest then describes its last valid version, if there is one. |
+| `missing` | `true` when the file was moved or deleted. Only the services that still run are left. |
+| `personal` | `true` for a file of `~/.config/lazydev`. |
+| `opened_at` | When the workspace was last opened, or `null`. |
 | `warnings` | A list of texts about what may surprise. |
 | `services` | A list, in the order of the file. |
 | `services[].name` | The name of the service. |

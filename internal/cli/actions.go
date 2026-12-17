@@ -28,15 +28,27 @@ file, which win.`,
 }
 
 func (a *app) downCommand() *cobra.Command {
-	return a.action(&cobra.Command{
+	command := a.action(&cobra.Command{
 		Use:   "down [service...]",
 		Short: "Stop services, all of them by default",
 		Long: `Stop the named services, or the whole workspace, with every process that they
 started. Each one stops after those that need it. A process that does not end
 within 10 seconds is killed.
 
-Only the named services stop. Those that need one of them keep running.`,
+Only the named services stop. Those that need one of them keep running.
+
+With --all, everything stops in every workspace, from any folder. The daemon
+stays.`,
 	}, (*client.Client).Down)
+	all, one := false, command.RunE
+	command.RunE = func(cmd *cobra.Command, services []string) error {
+		if all {
+			return a.downAll(cmd, services)
+		}
+		return one(cmd, services)
+	}
+	command.Flags().BoolVar(&all, "all", false, "stop every workspace")
+	return command
 }
 
 func (a *app) restartCommand() *cobra.Command {

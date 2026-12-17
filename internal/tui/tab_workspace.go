@@ -20,10 +20,19 @@ func workspaceTab() tab {
 		add("Name", span{ws.Name, t.strong})
 		add("File", span{short(ws.File), t.plain})
 		add("Services", span{summary(ws.Services), t.plain})
+		opened := ""
+		if ws.OpenedAt != nil {
+			opened = ws.OpenedAt.Local().Format("2006-01-02 15:04")
+		}
+		add("Last opened", t.optional(opened))
 		for _, warning := range ws.Warnings {
 			add("Warning", span{warning, t.busy})
 		}
-		if ws.Error != "" {
+		switch {
+		case ws.Missing:
+			lines = append(lines, "")
+			lines = append(lines, paragraph(t.bad, "The file is gone. Only what still runs is left.", width)...)
+		case ws.Error != "":
 			lines = append(lines, "")
 			lines = append(lines, paragraph(t.bad, "The file is invalid, so this is its last valid version:", width)...)
 			lines = append(lines, "")

@@ -8,8 +8,9 @@ func (m *model) openHelp() tea.Cmd {
 	var items []menuItem
 	for _, s := range m.sections() {
 		for _, b := range s.bindings {
+			label, _ := m.labelOf(b)
 			items = append(items, menuItem{
-				section: s.title, key: keyNames(b.keys), label: b.label, off: m.why(b),
+				section: s.title, key: keyNames(b.keys), label: label, off: m.why(b),
 				run: func(m *model) tea.Cmd { return m.use(b) },
 			})
 		}

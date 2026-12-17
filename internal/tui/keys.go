@@ -14,6 +14,9 @@ type binding struct {
 	// keys are the names that Bubble Tea gives. The first is shown in hints.
 	keys  []string
 	label string
+	// now replaces the label when it depends on the state. It returns "" when the
+	// key is not worth a hint: the "?" menu then shows the label.
+	now func(m *model) string
 	// hint shows the binding in the bottom line too.
 	hint bool
 	// off says why the binding cannot be used now, "" when it can.
@@ -81,6 +84,27 @@ func (m *model) why(b binding) string {
 	return b.off(m)
 }
 
+// labelOf returns what a binding does now, and whether the bottom line shows it.
+func (m *model) labelOf(b binding) (label string, hint bool) {
+	if b.now == nil {
+		return b.label, b.hint
+	}
+	if label = b.now(m); label == "" {
+		return b.label, false
+	}
+	return label, b.hint
+}
+
+// unless hides the hint of a key that has no use for the selected workspace.
+func unless(off func(m *model) string, label string) func(m *model) string {
+	return func(m *model) string {
+		if off(m) != "" {
+			return ""
+		}
+		return label
+	}
+}
+
 var quitKey = binding{
 	keys: []string{"q", "ctrl+c"}, label: "Quit, the services keep running",
 	run: func(*model) tea.Cmd { return tea.Quit },
@@ -91,12 +115,13 @@ func globalKeys() []binding {
 	return []binding{
 		{
 			keys: []string{"R"}, label: "Restart all", hint: true, off: (*model).noWorkspace,
-			run: (*model).restartAll,
+			now: unless((*model).noServices, "Restart all"), run: (*model).restartAll,
 		},
 		{
 			keys: []string{"e"}, label: "Edit file", hint: true, off: (*model).noFile,
-			run: (*model).edit,
+			now: unless((*model).noFile, "Edit file"), run: (*model).edit,
 		},
+		{keys: []string{"ctrl+r"}, label: "Recent workspaces", off: (*model).away, run: (*model).openRecents},
 		{keys: []string{"]"}, label: "Next tab", run: func(m *model) tea.Cmd { return m.turnTab(1) }},
 		{keys: []string{"["}, label: "Previous tab", run: func(m *model) tea.Cmd { return m.turnTab(-1) }},
 		{keys: []string{"+"}, label: "Next screen mode (half, full)", run: func(m *model) tea.Cmd { return m.enlarge(1) }},
@@ -184,8 +209,8 @@ func (m *model) drawHints(width int) string {
 	var hints []string
 	for _, s := range m.sections() {
 		for _, b := range s.bindings {
-			if b.hint {
-				hints = append(hints, b.label+": "+keyName(b.keys[0]))
+			if label, hint := m.labelOf(b); hint {
+				hints = append(hints, label+": "+keyName(b.keys[0]))
 			}
 		}
 	}

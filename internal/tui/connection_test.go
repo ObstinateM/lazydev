@@ -50,11 +50,11 @@ func TestDaemonThatCannotStart(t *testing.T) {
 func TestNoWorkspaceHere(t *testing.T) {
 	shop := newShop(t, twoServices)
 	screen := shop.startWith(api.OpenRequest{Dir: testkit.Dir(t)}, 120, 35)
-	screen.Expect("No workspace", "no lazydev.yaml in", "lazydev -f <file>")
-	screen.Press("e")
-	screen.ExpectLine("Disabled: no workspace is open")
-	screen.Press("R")
-	screen.ExpectLine("Disabled: no workspace is open")
+	screen.Expect("No workspace yet", "Getting started")
+	for _, key := range []string{"e", "R", "space", "d"} {
+		screen.Press(key)
+		screen.ExpectLine("Disabled: no workspace is selected")
+	}
 
 	// A workspace opened by another client appears.
 	shop.workspace()
@@ -84,7 +84,8 @@ func TestFileRemovedWhileTheDaemonWasAway(t *testing.T) {
 		t.Fatal(err)
 	}
 	testkit.Daemon(t, shop.home.Dir)
-	screen.Expect("Cannot open the workspace", "lazydev.yaml")
+	screen.ExpectLine("○ shop", "missing")
+	screen.Expect("Missing file", "lazydev.yaml", "Press d to remove it")
 }
 
 func TestSeveralWorkspaces(t *testing.T) {
@@ -95,12 +96,11 @@ func TestSeveralWorkspaces(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The one of the folder is selected, even when it is not the first.
 	screen := shop.open(120, 35)
 	screen.ExpectLine("○ blog", "0/1")
 	screen.ExpectLine("○ orders")
 	screen.ExpectNo("front")
-	screen.Press("1", "k")
+	screen.Press("1", "j")
 	screen.ExpectLine("○ front")
 	screen.ExpectNo("orders")
 	screen.ExpectLine("Name", "blog")
@@ -119,7 +119,7 @@ func TestEditTheFile(t *testing.T) {
 	// An invalid file is shown with its mistakes, and can be repaired from here.
 	screen := shop.start(120, 35)
 	screen.Expect("Invalid file", `unknown key "comand"`, "Press e to edit the file")
-	screen.ExpectLine(filepath.Base(shop.dir), "invalid file")
+	screen.ExpectLine("shop", "invalid file")
 	screen.Press("R")
 	screen.ExpectLine("Disabled: this workspace has no valid service")
 

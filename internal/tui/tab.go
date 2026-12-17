@@ -107,7 +107,7 @@ func paragraph(style lipgloss.Style, text string, width int) []string {
 // tabs returns what the main panel offers, and the index of the open one. A
 // problem takes the place of the tabs.
 func (m *model) tabs() (tabs []tab, open int) {
-	if title, _, _ := m.trouble(); title != "" {
+	if title, _ := m.trouble(); title != "" {
 		m.problem.name = title
 		return []tab{&m.problem}, 0
 	}
@@ -127,7 +127,7 @@ func (m *model) turnTab(step int) tea.Cmd {
 
 // openTab leaves the choice of the panel alone while a problem hides its tabs.
 func (m *model) openTab(index int) {
-	if title, _, _ := m.trouble(); title == "" {
+	if title, _ := m.trouble(); title == "" {
 		m.panel().open = index
 	}
 }

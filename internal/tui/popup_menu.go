@@ -14,6 +14,8 @@ type menu struct {
 	title string
 	items []menuItem
 	list  list
+	// filter is nil for a menu that the user cannot narrow.
+	filter *filter
 }
 
 type menuItem struct {
@@ -23,6 +25,10 @@ type menuItem struct {
 	// key is shown before the label, or "".
 	key   string
 	label string
+	// details come after the label.
+	details []span
+	// filter is what the filter looks in, the label by default.
+	filter string
 	// current marks the choice that is in force. The menu opens on it.
 	current bool
 	// off says why the item cannot be chosen, "" when it can.
@@ -53,8 +59,15 @@ func (p *menu) keys(*model) []binding {
 	}
 	const page = 10
 	return []binding{
-		{keys: []string{"enter"}, label: "Execute", hint: true, run: p.choose},
-		{keys: []string{"esc"}, label: "Close/Cancel", hint: true, run: func(m *model) tea.Cmd { m.close(p); return nil }},
+		{keys: []string{"enter", "space"}, label: "Execute", hint: true, run: p.choose},
+		{keys: []string{"esc"}, label: "Close/Cancel", hint: true, run: func(m *model) tea.Cmd {
+			if p.filter != nil && p.filter.typing {
+				p.endFilter(m)
+				return nil
+			}
+			m.close(p)
+			return nil
+		}},
 		{keys: []string{"j", "down"}, run: move(1)},
 		{keys: []string{"k", "up"}, run: move(-1)},
 		{keys: []string{".", "pgdown"}, run: move(page)},
@@ -86,6 +99,9 @@ func (p *menu) rows(t theme) []row {
 	var rows []row
 	current := ""
 	for i, item := range p.items {
+		if !p.shows(item) {
+			continue
+		}
 		if item.section != current {
 			current = item.section
 			if i > 0 {
@@ -106,7 +122,7 @@ func (p *menu) rows(t theme) []row {
 		case p.current() >= 0:
 			left = []span{{"  ", t.plain}, label}
 		}
-		rows = append(rows, row{id: strconv.Itoa(i), left: left})
+		rows = append(rows, row{id: strconv.Itoa(i), left: append(left, item.details...)})
 	}
 	return rows
 }
@@ -114,7 +130,18 @@ func (p *menu) rows(t theme) []row {
 func (p *menu) draw(m *model, width, height int) box {
 	rows := p.rows(m.theme)
 	b := box{titles: []string{p.title}, focused: true, footer: p.list.footer(rows), total: len(rows)}
+	if p.filter != nil {
+		// The box keeps its place and its height while the filter changes.
+		height -= inputHeight
+		b.input, b.room = &p.filter.text, !p.filter.typing
+		if b.room {
+			b.hint, b.input = "(Type to filter)", nil
+		}
+	}
 	b.lines = p.list.draw(m.theme, rows, width, height, m.theme.selected)
+	if p.filter != nil {
+		b.lines = append(b.lines, make([]string, min(len(p.items), height)-len(b.lines))...)
+	}
 	b.offset = p.list.offset
 	return b
 }

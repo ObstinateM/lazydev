@@ -90,7 +90,7 @@ func (s *Screen) Line(text string) string {
 }
 
 // Press sends keys one by one: a character, or a name such as "enter", "esc",
-// "space", "tab", "shift+tab", "up" or "ctrl+c". When it returns, the screen
+// "space", "tab", "shift+tab", "up", "backspace" or "ctrl+c". When it returns, the screen
 // shows what the keys changed, but not yet the result of slow work.
 func (s *Screen) Press(keys ...string) {
 	s.t.Helper()
@@ -120,7 +120,7 @@ func (s *Screen) Press(keys ...string) {
 var named = map[string]rune{
 	"enter": tea.KeyEnter, "esc": tea.KeyEscape, "space": tea.KeySpace, "tab": tea.KeyTab,
 	"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
-	"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "home": tea.KeyHome, "end": tea.KeyEnd,
+	"backspace": tea.KeyBackspace, "pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "home": tea.KeyHome, "end": tea.KeyEnd,
 }
 
 // Click presses the left button on the first place that shows a text.

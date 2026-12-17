@@ -35,12 +35,17 @@ func (a *app) daemonRunCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			configDir, err := home.ConfigDir()
+			if err != nil {
+				return err
+			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 			defer stop()
 			err = daemon.Run(ctx, daemon.Options{
-				Home:    h,
-				Version: a.version,
-				Log:     slog.New(slog.NewTextHandler(daemon.LimitLog(cmd.ErrOrStderr(), h.DaemonLog()), nil)),
+				Home:      h,
+				Version:   a.version,
+				ConfigDir: configDir,
+				Log:       slog.New(slog.NewTextHandler(daemon.LimitLog(cmd.ErrOrStderr(), h.DaemonLog()), nil)),
 			})
 			if errors.Is(err, daemon.ErrAlreadyRunning) {
 				// Two clients may start a daemon at once. The loser has nothing to

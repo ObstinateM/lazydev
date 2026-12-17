@@ -99,7 +99,7 @@ func TestAutomaticRestart(t *testing.T) {
 	screen.ExpectLine("Last exit code", "5")
 	// The time goes down by itself.
 	screen.ExpectLine("△ api", "again in 28s")
-	screen.ExpectLine("○ shop", "0/1")
+	screen.ExpectLine("◔ shop", "0/1")
 
 	screen.Press("space")
 	screen.ExpectLine("○ api")

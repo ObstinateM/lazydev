@@ -30,6 +30,9 @@ const DefaultRestartDelay = time.Second
 type Options struct {
 	Home    home.Home
 	Version string
+	// ConfigDir is the folder of the personal workspaces. Without it there are
+	// none.
+	ConfigDir string
 	// StopGrace replaces DefaultStopGrace when it is set.
 	StopGrace time.Duration
 	// RestartDelay replaces DefaultRestartDelay when it is set.
@@ -78,7 +81,8 @@ func Run(ctx context.Context, options Options) error {
 	log := options.Log
 	log.Info("daemon started", "pid", os.Getpid(), "version", options.Version, "home", options.Home.Dir)
 	e, err := engine.New(engine.Options{
-		Home: options.Home, StopGrace: options.StopGrace, RestartDelay: options.RestartDelay,
+		Home: options.Home, ConfigDir: options.ConfigDir,
+		StopGrace: options.StopGrace, RestartDelay: options.RestartDelay,
 		DockerLimit: options.DockerLimit, Log: log,
 	})
 	if err != nil {
@@ -98,7 +102,8 @@ func Run(ctx context.Context, options Options) error {
 		stop:    sync.OnceFunc(func() { close(stopped) }),
 		streams: streams,
 		about: api.Daemon{
-			PID: os.Getpid(), Version: options.Version, Home: options.Home.Dir, StartedAt: time.Now(),
+			PID: os.Getpid(), Version: options.Version, StartedAt: time.Now(),
+			Home: options.Home.Dir, ConfigDir: options.ConfigDir,
 		},
 	}
 	web := &http.Server{Handler: s.routes(), ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelError)}
