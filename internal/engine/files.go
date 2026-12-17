@@ -297,6 +297,9 @@ func (e *Engine) configFiles(p plan, s *workspace.Service, from string, was star
 func (e *Engine) fileWarnings(p plan, s *workspace.Service) []string {
 	var all []string
 	targets := secretTargets(p, s)
+	if status := e.supervisor.Status(s.ID); status.State.Active() && status.Spec.Problem == "" {
+		targets = receivedSecrets(status.Spec)
+	}
 	for _, f := range slices.Concat(s.Files, s.OtherFiles()) {
 		target, status := f.Target.Value, e.files.Status(s.Dir, f.Target.Value)
 		if status.State != files.Generated && status.State != files.Edited {
@@ -310,7 +313,7 @@ func (e *Engine) fileWarnings(p plan, s *workspace.Service) []string {
 			if state == git.Untracked {
 				does, advice = "does not ignore it", "Add it to .gitignore"
 			}
-			all = append(all, fmt.Sprintf("%s: A SECRET CAN END UP IN A COMMIT. LazyDev wrote %s in %s, and git %s. "+
+			all = append(all, fmt.Sprintf("%s: A SECRET CAN END UP IN A COMMIT. LazyDev writes %s in %s, and git %s. "+
 				"%s before you commit anything", s.Name, names, target, does, advice))
 		case state == git.Tracked:
 			all = append(all, fmt.Sprintf("%s: LazyDev writes %s, which git tracks, so its values can end up in a commit. "+

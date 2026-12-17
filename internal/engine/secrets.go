@@ -305,6 +305,22 @@ func secretTargets(p plan, s *workspace.Service) map[string][]string {
 	return all
 }
 
+// receivedSecrets is secretTargets for what a service has now.
+func receivedSecrets(received supervisor.Spec) map[string][]string {
+	all := map[string][]string{}
+	for _, key := range slices.Sorted(maps.Keys(received.Shown)) {
+		target, name, _ := strings.Cut(key, "\x00")
+		if target == "" {
+			continue
+		}
+		if text, err := expand.Parse(name); err == nil {
+			name = text.Hidden(secret.Mask)
+		}
+		all[target] = append(all[target], name)
+	}
+	return all
+}
+
 // lookForGit asks git about the files that receive a secret, before a start
 // decides whether to write them.
 func (e *Engine) lookForGit(p plan, services []*workspace.Service) {

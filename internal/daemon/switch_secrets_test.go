@@ -133,6 +133,10 @@ func TestSwitchWritesASecretWhileTheServiceRuns(t *testing.T) {
 		t.Errorf("the failures are %s", got)
 	}
 	p.expect("web.env", "KEY=plain\n")
+	// It has no secret yet, so only the reason of the refusal is there, once.
+	if got := strings.Join(s.now().Warnings, "\n"); strings.Contains(got, "A SECRET") || strings.Count(got, "would receive a secret") != 1 {
+		t.Errorf("the warnings are %s", got)
+	}
 
 	p.git("rm", "-q", "--cached", "web.env")
 	p.write(".gitignore", "web.env\n")
@@ -144,7 +148,11 @@ func TestSwitchWritesASecretWhileTheServiceRuns(t *testing.T) {
 	})
 
 	// The file says something plain again, but the service still has the secret.
+	p.write(".gitignore", "")
 	s.ws = reopen(t, c, ws, strings.ReplaceAll(content, "${env.LAZY_TOKEN}", "plainer"))
+	if got := strings.Join(s.now().Warnings, "\n"); !strings.Contains(got, "A SECRET CAN END UP IN A COMMIT. LazyDev writes KEY in web.env, and git does not ignore it") {
+		t.Errorf("the warnings are %s", got)
+	}
 	if got := shownBy(t, c, s.ws, "web", false)["web.env KEY"]; text(got.Running) != api.Mask || !got.Secret || !got.Changed || got.Value != "plainer" {
 		t.Errorf("KEY is %+v, running %s", got, text(got.Running))
 	}
