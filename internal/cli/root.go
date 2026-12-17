@@ -43,7 +43,14 @@ func (a *app) root() *cobra.Command {
 		Short: "Run your microservices on your dev machine",
 		Long: `Run your microservices on your dev machine.
 
-Without a command, lazydev opens its terminal UI. Press "?" there to see the keys.`,
+New to LazyDev, or an agent? Run "lazydev guide": the file, the usual commands, and
+how to find out why a service fails.
+
+Without a command, lazydev opens its terminal UI. Press "?" there to see the keys.
+Every command takes --json, and then prints one JSON object, also for an error.
+
+Exit codes:
+` + exitCodesHelp,
 		Version: a.version,
 		RunE:    a.openUI,
 		// Errors are printed by Run, without the usage text that would hide them.
@@ -58,7 +65,7 @@ Without a command, lazydev opens its terminal UI. Press "?" there to see the key
 	root.MarkFlagsMutuallyExclusive("file", "workspace")
 	root.AddCommand(
 		a.upCommand(), a.downCommand(), a.restartCommand(), a.modeCommand(), a.configCommand(), a.presetCommand(),
-		a.statusCommand(), a.logsCommand(), a.initCommand(), a.validateCommand(), a.schemaCommand(), a.renderCommand(),
+		a.statusCommand(), a.logsCommand(), a.initCommand(), a.validateCommand(), a.schemaCommand(), a.renderCommand(), a.guideCommand(),
 		a.listCommand(), a.forgetCommand(), a.filesCommand(), a.dbCommand(), a.daemonCommand(),
 	)
 	a.watch(root)

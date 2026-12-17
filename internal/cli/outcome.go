@@ -38,12 +38,12 @@ const (
 )
 
 const exitCodesHelp = `  0  done
-  1  LazyDev itself failed, such as a daemon that does not start
-  2  wrong request: an unknown command, flag or name. Nothing was done
+  1  LazyDev itself failed, such as a daemon that cannot start
+  2  wrong command, flag or name; nothing was done
   3  the workspace file is missing or has mistakes
-  4  a service failed, did not start or did not stop
-  5  the time of --timeout is over. The services go on
-  6  refused, because something would be lost. The hint says how to insist`
+  4  a service failed, or could not start or stop
+  5  the time of --timeout is over; the services go on starting
+  6  refused, because something would be lost; the hint says how to insist`
 
 // exitCode is the one that goes with an error code.
 func exitCode(code api.ErrorCode) int {
