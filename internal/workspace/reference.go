@@ -43,7 +43,8 @@ func (d *decoder) expandable(node *yaml.Node, what string) Field[expand.Text] {
 // has, so the place is found by counting the "${" before it.
 func (d *decoder) within(node *yaml.Node, offset int) Pos {
 	start := d.pos(node)
-	lines := bytes.SplitAfter(d.source, []byte("\n"))
+	_, source := d.from(node)
+	lines := bytes.SplitAfter(source, []byte("\n"))
 	if start.Line > len(lines) {
 		return start
 	}
@@ -76,7 +77,7 @@ func (d *decoder) within(node *yaml.Node, offset int) Pos {
 func (d *decoder) references(ws *Workspace) {
 	for _, u := range d.uses {
 		target := ws.Service(u.Name)
-		if d.incomplete && (target == nil || target.Pos.File != d.file) {
+		if d.incomplete && (target == nil || target.File != d.file) {
 			continue
 		}
 		if problem := d.scope().check(u.Reference); problem != "" {
@@ -120,6 +121,7 @@ func (s scope) check(r expand.Reference) string {
 		return slices.ContainsFunc(target.Modes(), func(mode string) bool { return target.Address(mode).Field(field) != "" })
 	}
 	switch {
+	case r.IsEnvironment():
 	case target == nil:
 		return fmt.Sprintf("%s, but no service is named %q. %s", r, r.Name, s.known())
 	case !slices.Contains(AddressFields, r.Field):

@@ -31,6 +31,8 @@ type loader struct {
 	files   map[string]*decoder
 	order   []*decoder
 	sources Sources
+	// sharedOnly leaves the local files out.
+	sharedOnly bool
 }
 
 // file reads a file whose path is canonical. route has the includes that lead
@@ -45,7 +47,17 @@ func (l *loader) file(file string, route []Pos, parents []string) (*decoder, err
 		ws: &Workspace{ID: idOf(file), Name: defaultName(file), File: file},
 	}
 	l.files[file], l.order = d, append(l.order, d)
-	if root := d.parse(data); root != nil {
+	root, over := d.parse(data, false), (*yaml.Node)(nil)
+	if !l.sharedOnly {
+		over = d.readLocal()
+	}
+	if d.local != nil {
+		d.ws.Locals = []string{d.local.path}
+	}
+	if root != nil && over != nil {
+		root = d.overlay(root, over, nil)
+	}
+	if root != nil {
 		d.workspace(d.ws, root)
 	} else {
 		d.incomplete = true
@@ -53,7 +65,7 @@ func (l *loader) file(file string, route []Pos, parents []string) (*decoder, err
 	for i := range d.problems {
 		d.problems[i].Route = route
 	}
-	d.problems.sort()
+	d.problems.sort(d.file)
 	return d, nil
 }
 
@@ -105,13 +117,22 @@ func (d *decoder) include(ws *Workspace) {
 				ws.Includes = append(ws.Includes, include)
 			}
 		}
+		for _, local := range other.ws.Locals {
+			if !slices.Contains(ws.Locals, local) {
+				ws.Locals = append(ws.Locals, local)
+			}
+		}
+		ws.Secrets = append(ws.Secrets, other.ws.Secrets...)
 		for _, service := range other.ws.Services {
 			same := ws.Service(service.Name)
 			switch {
 			case same == nil:
 				ws.Services = append(ws.Services, service)
 			case same.ID == service.ID:
-			case same.Pos.File == d.file:
+			case same.File == d.file && same.Pos.File != d.file:
+				d.add(same.Pos, "two different services are named %q: this one and the one at %s. To change that one, write it in %s, "+
+					"the local file of the file that has it", service.Name, service.Pos, localPaths(service.File)[0])
+			case same.File == d.file:
 				d.add(same.Pos, "two different services are named %q: this one and the one at %s. Rename one of them",
 					service.Name, service.Pos)
 			default:
@@ -142,6 +163,9 @@ func (d *decoder) open(include Field[string]) *decoder {
 	file, err := canonical(source.path)
 	if err != nil {
 		return refuse(err)
+	}
+	if shared := completes(file); shared != "" {
+		return refuse("it " + notAlone(shared))
 	}
 
 	chain := append(slices.Clone(d.parents), d.file)

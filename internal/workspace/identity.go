@@ -77,7 +77,10 @@ func Identify(path, last string) (*Workspace, error) {
 	ws := &Workspace{ID: idOf(file), File: file}
 	if data, err := os.ReadFile(file); err == nil {
 		d := &decoder{file: file}
-		if root := d.parse(data); root != nil && root.Kind == yaml.MappingNode {
+		for _, root := range []*yaml.Node{d.parse(data, false), d.readLocal()} {
+			if root == nil || root.Kind != yaml.MappingNode {
+				continue
+			}
 			for _, e := range d.entries(root, "the workspace") {
 				if e.key.Value == "name" {
 					decodeName(d, ws, e.value)

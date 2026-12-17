@@ -47,13 +47,14 @@ func findFromDir(dir string) (string, error) {
 	}
 }
 
-// Files returns the workspace files of a folder, which may not exist.
+// Files returns the workspace files of a folder, which may not exist. A local
+// file is none by itself.
 func Files(dir string) []string {
 	var files []string
 	entries, _ := os.ReadDir(dir)
 	for _, entry := range entries {
 		path := filepath.Join(dir, entry.Name())
-		if slices.Contains(extensions, filepath.Ext(path)) && isFile(path) {
+		if slices.Contains(extensions, filepath.Ext(path)) && completes(path) == "" && isFile(path) {
 			files = append(files, path)
 		}
 	}

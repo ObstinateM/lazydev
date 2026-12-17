@@ -56,9 +56,15 @@ func (p Problems) Error() string {
 	return strings.Join(lines, "\n")
 }
 
-// sort is for the problems of one file.
-func (p Problems) sort() {
-	slices.SortStableFunc(p, func(a, b Problem) int { return a.Pos.compare(b.Pos) })
+// sort is for the problems of one file and of its local file, which comes last.
+func (p Problems) sort(file string) {
+	rank := func(problem Problem) int {
+		if problem.Pos.File == file {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(p, func(a, b Problem) int { return cmp.Or(rank(a)-rank(b), a.Pos.compare(b.Pos)) })
 }
 
 // notFoundError keeps its own message and still matches ErrNotFound.

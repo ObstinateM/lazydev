@@ -14,7 +14,10 @@ import (
 type decoder struct {
 	file string
 	// source is the content of the file.
-	source   []byte
+	source []byte
+	// local is the local file that completes it, or nil. Its nodes are among
+	// those of the file once they are merged.
+	local    *localFile
 	problems Problems
 	// uses has the references of every text.
 	uses []use
@@ -45,7 +48,8 @@ type key[T any] struct {
 type entry struct{ key, value *yaml.Node }
 
 func (d *decoder) pos(n *yaml.Node) Pos {
-	return Pos{File: d.file, Line: max(n.Line, 1), Column: max(n.Column, 1)}
+	file, _ := d.from(n)
+	return Pos{File: file, Line: max(n.Line, 1), Column: max(n.Column, 1)}
 }
 
 func (d *decoder) add(pos Pos, format string, args ...any) {
