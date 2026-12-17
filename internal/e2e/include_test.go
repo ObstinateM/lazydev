@@ -40,19 +40,19 @@ func TestTwoWorkspacesShareAService(t *testing.T) {
 
 	// By its name, the service does not do what was asked.
 	stdout, stderr, code := term.run("-f", "shop.yaml", "down", "db")
-	if code != 1 || stderr != "db: still runs, because blog uses it. It stops with the last workspace that uses it\n" {
+	if code != 1 || stderr != "db: still runs, because the workspace blog uses it. It stops with the last workspace that uses it\n" {
 		t.Errorf("code %d, %s", code, stderr)
 	}
 	line(t, stdout, "db", "running for blog")
 
 	term.must("-f", "shop.yaml", "up")
 	out = term.must("-f", "shop.yaml", "restart")
-	expect(t, out, "db: not restarted, because blog uses it too. To restart it for all: lazydev restart db")
+	expect(t, out, "db: not restarted, because the workspace blog uses it too. To restart it for all: lazydev restart db")
 	if strings.Contains(out, "also used") {
 		t.Errorf("the same thing is told twice:\n%s", out)
 	}
 	out = term.must("-f", "shop.yaml", "down")
-	expect(t, out, "db: still runs, because blog uses it.")
+	expect(t, out, "db: still runs, because the workspace blog uses it.")
 	line(t, out, "db", "running for blog")
 	line(t, term.must("ls"), "shop", "stopped", "0/2")
 
@@ -70,11 +70,11 @@ func TestModeOfASharedService(t *testing.T) {
 		testkit.Helper(t, "listen", port), port))
 	term.must("-f", "shop.yaml", "up")
 	stdout, stderr, code := term.run("-f", "blog.yaml", "mode", "db", "int")
-	if code != 1 || !strings.Contains(stderr, "db: stays local, because shop uses it. The mode int applies once it has stopped") {
+	if code != 1 || !strings.Contains(stderr, "db: stays local, because the workspace shop uses it. The mode int applies once it has stopped") {
 		t.Errorf("code %d, %s", code, stderr)
 	}
 	line(t, stdout, "db", "local", "running for shop")
-	expect(t, term.must("-f", "blog.yaml", "up"), "warning: db is local here too, because shop uses it. Its mode int applies once it has stopped")
+	expect(t, term.must("-f", "blog.yaml", "up"), "warning: db is local here too, because the workspace shop uses it. Its mode int applies once it has stopped")
 	term.must("-f", "shop.yaml", "down")
 	term.must("-f", "blog.yaml", "down")
 	line(t, term.must("-f", "blog.yaml", "up"), "db", "int", "remote")

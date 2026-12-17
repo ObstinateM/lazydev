@@ -45,7 +45,7 @@ func TestASharedServiceKeepsItsConfig(t *testing.T) {
 		!slices.Equal(one.Differs, []string{"command", "depends_on"}) {
 		t.Errorf("unexpected service: %+v", one)
 	}
-	want := "api keeps its config default, because shop started it. To restart it with alone, for all: lazydev restart api"
+	want := "api keeps its config default, because the workspace shop started it. To restart it with alone, for all: lazydev restart api"
 	if !slices.Contains(blog.Warnings, want) {
 		t.Errorf("warnings = %q", blog.Warnings)
 	}

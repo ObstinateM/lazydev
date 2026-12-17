@@ -287,7 +287,9 @@ func notRestarted(name, users string) string {
 	return fmt.Sprintf("not restarted, because %s too. To restart it for all: lazydev restart %s", users, name)
 }
 
-// called names workspaces as the beginning of a sentence, such as "shop uses it".
+// called names workspaces as the beginning of a sentence. It says that they are
+// workspaces, because a service often has the name of its own. For example "the
+// workspace shop uses it".
 // When two workspaces of the list have the name, the file follows. e.mu is held.
 func (e *Engine) called(users []*opened) string {
 	names := make([]string, len(users))
@@ -300,9 +302,9 @@ func (e *Engine) called(users []*opened) string {
 		}
 	}
 	if last := len(names) - 1; last > 0 {
-		return strings.Join(names[:last], ", ") + " and " + names[last] + " use it"
+		return "the workspaces " + strings.Join(names[:last], ", ") + " and " + names[last] + " use it"
 	}
-	return strings.Join(names, "") + " uses it"
+	return "the workspace " + strings.Join(names, "") + " uses it"
 }
 
 func refs(all []*opened) []api.WorkspaceRef {

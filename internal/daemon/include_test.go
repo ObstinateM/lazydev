@@ -139,7 +139,7 @@ func TestOneInstanceRunsForTwoWorkspaces(t *testing.T) {
 	}
 
 	kept := m.down("shop")
-	if len(kept) != 1 || kept[0].Service != "db" || workspaceNames(kept[0].UsedBy) != "blog" || !strings.Contains(kept[0].Message, "blog uses it") {
+	if len(kept) != 1 || kept[0].Service != "db" || workspaceNames(kept[0].UsedBy) != "blog" || !strings.Contains(kept[0].Message, "workspace blog uses it") {
 		t.Errorf("kept = %+v", kept)
 	}
 	shop := m.expect("shop", "web=stopped db=running(blog)")
@@ -287,11 +287,11 @@ func TestWhoUsesAServiceWhenTwoWorkspacesHaveItsName(t *testing.T) {
 			t.Errorf("kept = %+v, want %s", kept, want)
 		}
 	}
-	expect("because blog (" + filepath.Join(m.dir, "blog.yaml") + ") uses it.")
+	expect("because the workspace blog (" + filepath.Join(m.dir, "blog.yaml") + ") uses it.")
 	if _, err := m.client.Forget(t.Context(), api.OpenRequest{Dir: m.dir, File: "old/blog.yaml"}); err != nil {
 		t.Fatal(err)
 	}
-	expect("because blog uses it.")
+	expect("because the workspace blog uses it.")
 }
 
 // An edit never stops anything, so a workspace can stop what it started.
@@ -356,7 +356,7 @@ func TestAWorkspaceThatStartsTakesWhatRuns(t *testing.T) {
 	shop := m.up("shop")
 	blog := setMode(t, m.client, m.open("blog"), "")
 	result, err := m.client.SetMode(t.Context(), blog.ID, "int", "db")
-	if err != nil || len(result.Kept) != 1 || !strings.Contains(result.Kept[0].Message, "shop uses it") {
+	if err != nil || len(result.Kept) != 1 || !strings.Contains(result.Kept[0].Message, "workspace shop uses it") {
 		t.Errorf("%+v, %v", result.Kept, err)
 	}
 
@@ -366,7 +366,7 @@ func TestAWorkspaceThatStartsTakesWhatRuns(t *testing.T) {
 	if db.Mode != "local" || db.WantedMode != "int" || db.State != api.StateRunning {
 		t.Errorf("unexpected service: %+v", db)
 	}
-	if len(blog.Warnings) != 1 || !strings.Contains(blog.Warnings[0], "db is local here too, because shop uses it. Its mode int applies once it has stopped") {
+	if len(blog.Warnings) != 1 || !strings.Contains(blog.Warnings[0], "db is local here too, because the workspace shop uses it. Its mode int applies once it has stopped") {
 		t.Errorf("warnings = %q", blog.Warnings)
 	}
 
@@ -454,12 +454,12 @@ func TestASharedServiceKeepsTheValuesOfItsStart(t *testing.T) {
 	waitFile(t, blog, "api", "https://db.example.com")
 	api := service(t, m.open("blog"), "api")
 	if warnings := m.open("blog").Warnings; len(api.Outdated) != 0 || len(warnings) != 1 ||
-		!strings.Contains(warnings[0], "api runs as shop started it, with another DB than here. To restart it as here, for all: lazydev restart api") {
+		!strings.Contains(warnings[0], "api runs as the workspace shop started it, with another DB than here. To restart it as here, for all: lazydev restart api") {
 		t.Errorf("outdated = %v, warnings = %q", api.Outdated, warnings)
 	}
 	restart(t, m.client, m.open("blog"), "api")
 	waitFile(t, blog, "api", fmt.Sprintf("https://db.example.com\nhttp://localhost:%d", port))
-	if warnings := m.open("shop").Warnings; len(warnings) != 1 || !strings.Contains(warnings[0], "api runs as blog started it") {
+	if warnings := m.open("shop").Warnings; len(warnings) != 1 || !strings.Contains(warnings[0], "api runs as the workspace blog started it") {
 		t.Errorf("warnings of shop = %q", warnings)
 	}
 	if warnings := m.open("blog").Warnings; len(warnings) != 0 {
@@ -602,7 +602,7 @@ func TestResetOfASharedDatabase(t *testing.T) {
 	in(t, m.client, shop, "db", "echo more >> /a/runs")
 
 	_, err := m.client.Reset(t.Context(), shop.ID, "db")
-	if errorCode(err) != api.CodeBadRequest || !strings.Contains(err.Error(), "db keeps its data, because blog uses it too") {
+	if errorCode(err) != api.CodeBadRequest || !strings.Contains(err.Error(), "db keeps its data, because the workspace blog uses it too") {
 		t.Errorf("the reset gives %v", err)
 	}
 	if got := in(t, m.client, shop, "db", "cat /a/runs"); got != "run\nmore" {

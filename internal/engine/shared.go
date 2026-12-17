@@ -23,7 +23,7 @@ type sharing struct {
 	// service, and plan is its plan when it is not this one.
 	starter *api.WorkspaceRef
 	plan    *plan
-	// called names the other users, as in "shop uses it".
+	// called names the other users, as in "the workspace shop uses it".
 	called string
 }
 
@@ -97,10 +97,10 @@ func (e *Engine) sharedWarnings(p plan, s *workspace.Service, shared sharing) []
 	switch config := status.Spec.Written[configKey]; {
 	case len(differs) == 0:
 	case config != s.Using.Name:
-		all = append(all, fmt.Sprintf("%s keeps its config %s, because %s started it. To restart it with %s, for all: lazydev restart %[1]s",
+		all = append(all, fmt.Sprintf("%s keeps its config %s, because the workspace %s started it. To restart it with %s, for all: lazydev restart %[1]s",
 			s.Name, config, shared.starter.Name, s.Using.Name))
 	default:
-		all = append(all, fmt.Sprintf("%s runs as %s started it, with another %s than here. To restart it as here, for all: lazydev restart %[1]s",
+		all = append(all, fmt.Sprintf("%s runs as the workspace %s started it, with another %s than here. To restart it as here, for all: lazydev restart %[1]s",
 			s.Name, shared.starter.Name, joinNames(differs)))
 	}
 	return all

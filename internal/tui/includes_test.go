@@ -96,7 +96,7 @@ func TestAServiceThatRunsForAnotherWorkspace(t *testing.T) {
 
 	// Now space leaves it, and says why it still runs.
 	screen.Press("space")
-	screen.Expect("Stopping db", "db still runs, because shop uses it. It stops with the last", "workspace that uses it.")
+	screen.Expect("Stopping db", "db still runs, because the workspace shop uses it.", "last workspace that uses it.")
 	screen.ExpectNo("failed")
 	screen.Press("esc")
 	screen.ExpectLine("● db", "for shop")
@@ -137,7 +137,7 @@ func TestModeOfAServiceThatAnotherWorkspaceUses(t *testing.T) {
 	screen := s.start("blog", 120, 35)
 	screen.ExpectLine("● db")
 	screen.Press("j", "m", "j", "enter")
-	screen.Expect("Switching db to int", "db stays local, because shop uses it. The mode int")
+	screen.Expect("Switching db to int", "db stays local, because the workspace shop uses it. The mode int")
 	screen.ExpectNo("failed")
 	screen.Press("esc", "]", "]")
 	screen.ExpectLine("blog", "1 warning")
