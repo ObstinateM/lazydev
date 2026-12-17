@@ -28,8 +28,9 @@ type config struct {
 	answer *api.Config
 	err    error
 	// reveal is true while the user looks at the secrets. Nothing keeps it: it
-	// ends with the first look at something else.
-	reveal bool
+	// ends with the first look at something else. visible is true once the answer
+	// has them.
+	reveal, visible bool
 }
 
 type question struct {
@@ -77,7 +78,7 @@ func (c *config) watch(m *model, open bool) tea.Cmd {
 		answer, err := ask(ctx, now.workspace, now.service)
 		return update(func(*model) tea.Cmd {
 			if c.asked == now {
-				c.answer, c.err = &answer, err
+				c.answer, c.err, c.visible = &answer, err, now.reveal && err == nil
 				if err != nil || len(answer.Files) > 0 {
 					c.again = time.Now().Add(filesInterval)
 				}
@@ -131,16 +132,16 @@ func (c *config) hides() bool {
 		slices.ContainsFunc(c.answer.Files, func(f api.ConfigFile) bool { return slices.ContainsFunc(f.Values, secret) })
 }
 
-// hide forgets an answer with secrets, before the next one comes.
+// hide forgets an answer with secrets, also one that is still on its way.
 func (c *config) hide() {
 	if c.reveal {
-		c.reveal, c.answer, c.err = false, nil, nil
+		c.reveal, c.visible, c.answer, c.err, c.asked = false, false, nil, nil, question{}
 	}
 }
 
 func (c *config) draw(m *model, width, height int) content {
 	drawn := c.page.draw(m, width, height)
-	if c.reveal {
+	if c.visible {
 		drawn.note = span{"The secrets are visible", m.theme.busy}
 	}
 	return drawn

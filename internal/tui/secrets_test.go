@@ -1,10 +1,15 @@
 package tui_test
 
 import (
+	"context"
+	"net"
+	"net/http"
+	"net/http/httputil"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ObstinateM/lazydev/internal/home"
 	"github.com/ObstinateM/lazydev/internal/testkit"
 )
 
@@ -115,4 +120,71 @@ func TestTheScreenNamesTheLocalFileAndWhatIsMissing(t *testing.T) {
 	testkit.Write(t, local, "services: { orders: { prot: 1 } }\n")
 	screen.Press("1")
 	screen.Expect(":1:23", `unknown key "prot"`)
+}
+
+// slowly puts a server between the UI and the daemon, which keeps each answer
+// with secrets until the test lets it go. It returns the home of the UI.
+func slowly(t *testing.T, daemon home.Home) (through home.Home, asked, release, answered chan struct{}) {
+	t.Helper()
+	through = home.Home{Dir: testkit.Home(t)}
+	asked, release, answered = make(chan struct{}), make(chan struct{}), make(chan struct{})
+	proxy := &httputil.ReverseProxy{
+		FlushInterval: -1,
+		Rewrite:       func(r *httputil.ProxyRequest) { r.Out.URL.Scheme, r.Out.URL.Host = "http", "daemon" },
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", daemon.Socket())
+		}},
+	}
+	listener, err := net.Listen("unix", through.Socket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !r.URL.Query().Has("reveal") {
+			proxy.ServeHTTP(w, r)
+			return
+		}
+		asked <- struct{}{}
+		<-release
+		proxy.ServeHTTP(w, r)
+		_ = http.NewResponseController(w).Flush()
+		answered <- struct{}{}
+	})}
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Close() })
+	return through, asked, release, answered
+}
+
+// The answer can come after the user has left. It must not wait in the tab.
+func TestALateAnswerIsNotKept(t *testing.T) {
+	t.Setenv("LAZY_TOKEN", theSecret)
+	shop := newShop(t, withSecrets)
+	through, asked, release, answered := slowly(t, shop.home)
+	shop.home = through
+	screen := shop.open(130, 40)
+	screen.Press("]")
+	screen.ExpectLine("TOKEN", "********")
+
+	screen.Press("v")
+	<-asked
+	// Nothing is visible before the answer, so nothing says that it is.
+	if strings.Contains(screen.Text(), "The secrets are visible") {
+		t.Errorf("the secrets are still hidden:\n%s", screen.Text())
+	}
+	screen.Press("]")
+	release <- struct{}{}
+	<-answered
+	screen.ExpectLine("Command", "echo")
+	screen.Press("0", "2", "0", "2", "[")
+	if strings.Contains(screen.Text(), theSecret) {
+		t.Errorf("the secret shows without its key:\n%s", screen.Text())
+	}
+	screen.ExpectLine("TOKEN", "********")
+
+	screen.Press("v")
+	<-asked
+	release <- struct{}{}
+	<-answered
+	screen.ExpectLine("TOKEN", theSecret)
+	screen.Expect("The secrets are visible")
 }
