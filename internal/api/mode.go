@@ -25,4 +25,5 @@ type ModeRequest struct {
 	// Mode is one of the modes of each service, or "" for the default one of the
 	// file.
 	Mode string `json:"mode"`
+	SwitchOptions
 }

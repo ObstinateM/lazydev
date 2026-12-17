@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 
 	"github.com/spf13/cobra"
@@ -112,13 +113,40 @@ func printResult(cmd *cobra.Command, result api.ActionResult, named bool) error 
 		return err
 	}
 	printNotes(cmd.OutOrStdout(), result.Workspace, false)
+	printSteps(cmd.OutOrStdout(), result)
 	printSkipped(cmd.OutOrStdout(), result.Workspace, result.Failures)
 	printShared(cmd.OutOrStdout(), result.Workspace, result.Kept)
 	printAdvice(cmd.OutOrStdout(), result.Workspace)
-	if slices.ContainsFunc(result.Workspace.Services, func(s api.Service) bool { return s.State.Active() && !s.Ready && result.Workspace.Uses(s) }) {
+	switch some := result.Workspace.Services; {
+	case result.Overtaken:
+		fmt.Fprintln(cmd.OutOrStdout(), "\nAnother request came since, and took over what was left.")
+	case slices.ContainsFunc(some, func(s api.Service) bool { return s.Next != "" }):
+		fmt.Fprintln(cmd.OutOrStdout(), "\nThe switch goes on in the background, and \"lazydev status\" follows it.")
+	case slices.ContainsFunc(some, func(s api.Service) bool { return s.State.Active() && !s.Ready && result.Workspace.Uses(s) }):
 		fmt.Fprintln(cmd.OutOrStdout(), "\nThe start goes on in the background, and \"lazydev status\" follows it.")
 	}
-	return cmp.Or(printFailures(cmd, result.Failures), printKept(cmd, result.Kept, named))
+	failures := result.Failures
+	for _, service := range result.Replaced {
+		failures = append(failures, api.Failure{Service: service, Message: "stopped by another request"})
+	}
+	return cmp.Or(printFailures(cmd, failures), printKept(cmd, result.Kept, named))
+}
+
+// printSteps says under the table what a switch did, in order. What is left to the
+// user is told elsewhere when the service shows as outdated.
+func printSteps(w io.Writer, result api.ActionResult) {
+	before := "\n"
+	for _, step := range result.Steps {
+		action := string(step.Action)
+		if step.Action == api.StepLeft {
+			if slices.ContainsFunc(result.Workspace.Services, func(s api.Service) bool { return s.Name == step.Service && len(s.Outdated) > 0 }) {
+				continue
+			}
+			action = "left running"
+		}
+		fmt.Fprintf(w, "%s%s: %s, %s\n", before, step.Service, action, step.Reason)
+		before = ""
+	}
 }
 
 func printFailures(cmd *cobra.Command, failures []api.Failure) error {

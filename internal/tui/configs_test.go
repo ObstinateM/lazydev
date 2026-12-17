@@ -5,13 +5,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/testkit"
 )
 
 // setConfig changes a config as another client does.
 func (s *shop) setConfig(config string, services ...string) {
 	s.t.Helper()
-	result, err := s.client.SetConfig(s.t.Context(), s.workspace().ID, config, services...)
+	result, err := s.client.SetConfig(s.t.Context(), s.workspace().ID, api.ConfigRequest{Services: services, Config: config, SwitchOptions: noRestart})
 	if err != nil || len(result.Failures) > 0 {
 		s.t.Fatal(err, result.Failures)
 	}
@@ -41,13 +42,9 @@ func TestChooseAConfigInTheMenu(t *testing.T) {
 	screen.ExpectLine("  mock-payments", "changes depends_on, MOCK, PAYMENTS")
 	screen.ExpectLine("  nothing", "changes nothing")
 	screen.Press("j", "enter")
-	screen.ExpectLine("● orders", "local +debug", "outdated")
-	if orders := shop.service("orders"); orders.Config != "debug" || orders.Command != "sleep 1000" {
-		t.Errorf("unexpected service: %+v", orders)
-	}
-	screen.Press("r")
-	screen.ExpectNo("outdated")
+	screen.ExpectNo("Switching orders to debug...")
 	screen.ExpectLine("● orders", "local +debug")
+	screen.ExpectNo("outdated")
 	if command := shop.service("orders").Command; command != "sleep 2000" {
 		t.Errorf("the service runs %q", command)
 	}
@@ -57,7 +54,7 @@ func TestChooseAConfigInTheMenu(t *testing.T) {
 	screen.ExpectLine("* debug")
 	screen.Press("k", "enter")
 	screen.ExpectNo("+debug")
-	screen.ExpectLine("● orders", "local", "outdated")
+	testkit.WaitFor(t, "the base to be back", func() bool { return shop.service("orders").Command == "sleep 1000" })
 }
 
 func TestGoBackToTheConfigsOfTheFile(t *testing.T) {

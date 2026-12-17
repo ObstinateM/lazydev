@@ -64,15 +64,18 @@ func TestPresetFromTheCommandLine(t *testing.T) {
 	const header = "PRESET SERVICE CHANGE EFFECT"
 	want := header + `
 * front-only - - -
-orders-debug orders integration to local, config default to debug -`
+orders-debug orders integration to local, config default to debug starts
+orders-db - starts`
 	if got := table(t, term.must("preset"), header); got != want {
 		t.Errorf("the presets are\n%s\nwant\n%s", got, want)
 	}
 
-	term.must("preset", "orders-debug")
-	term.must("up")
+	if out := term.must("preset", "orders-debug"); !strings.Contains(out, "\norders: started, because web uses it\norders-db: started, because orders uses it\n") {
+		t.Errorf("the starts are not shown:\n%s", out)
+	}
 	want = header + `
 front-only orders local to integration, config debug to default stops
+orders-db - stops, nothing needs it
 * orders-debug - - -`
 	if got := table(t, term.must("preset"), header); got != want {
 		t.Errorf("the presets are\n%s\nwant\n%s", got, want)

@@ -16,10 +16,14 @@ import (
 	"github.com/ObstinateM/lazydev/internal/testkit"
 )
 
+// noRestart makes a choice without bringing it to what runs. Most tests are about
+// the choice itself, and those of the switch are apart.
+var noRestart = api.SwitchOptions{NoRestart: true}
+
 // setMode changes the mode of services, and has to succeed.
 func setMode(t *testing.T, c *client.Client, ws api.Workspace, mode string, services ...string) api.Workspace {
 	t.Helper()
-	result, err := c.SetMode(t.Context(), ws.ID, mode, services...)
+	result, err := c.SetMode(t.Context(), ws.ID, api.ModeRequest{Services: services, Mode: mode, SwitchOptions: noRestart})
 	if err != nil || len(result.Failures) != 0 {
 		t.Fatalf("mode %q for %v: %+v, %v", mode, services, result.Failures, err)
 	}
@@ -354,12 +358,12 @@ func TestModeRefusals(t *testing.T) {
 		"a mode for nobody":     {"off", nil, api.CodeBadRequest, "name the services"},
 		"default for a mistake": {"", []string{"biling"}, api.CodeServiceNotFound, `"biling"`},
 	} {
-		_, err := c.SetMode(t.Context(), ws.ID, test.mode, test.services...)
+		_, err := c.SetMode(t.Context(), ws.ID, api.ModeRequest{Services: test.services, Mode: test.mode, SwitchOptions: noRestart})
 		if errorCode(err) != test.code || !strings.Contains(err.Error(), test.reason) {
 			t.Errorf("%s: got %v, want %s with %q", name, err, test.code, test.reason)
 		}
 	}
-	if _, err := c.SetMode(t.Context(), "absent", "off", "billing"); errorCode(err) != api.CodeWorkspaceNotFound {
+	if _, err := c.SetMode(t.Context(), "absent", api.ModeRequest{Services: []string{"billing"}, Mode: "off", SwitchOptions: noRestart}); errorCode(err) != api.CodeWorkspaceNotFound {
 		t.Errorf("unknown workspace: got %v", err)
 	}
 	if now := current(t, c, ws); service(t, now, "billing").Mode != "local" {
@@ -371,7 +375,7 @@ func TestModeRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(h.Choices(), 0o700)
-	if _, err := c.SetMode(t.Context(), ws.ID, "int", "billing"); err == nil || !strings.Contains(err.Error(), "cannot remember the choice") {
+	if _, err := c.SetMode(t.Context(), ws.ID, api.ModeRequest{Services: []string{"billing"}, Mode: "int", SwitchOptions: noRestart}); err == nil || !strings.Contains(err.Error(), "cannot remember the choice") {
 		t.Errorf("got %v", err)
 	}
 	if now := current(t, c, ws); service(t, now, "billing").Mode != "local" {

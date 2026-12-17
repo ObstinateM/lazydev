@@ -500,7 +500,7 @@ func TestListedWorkspacesKeepTheirModes(t *testing.T) {
 	file := testkit.Write(t, filepath.Join(p.dir, "shop/lazydev.yaml"),
 		"name: shop\nservices: { a: { command: sleep 1000, remotes: { int: https://a.example.com } } }\n")
 	ws := p.open(file)
-	if _, err := p.client.SetMode(t.Context(), ws.ID, "int", "a"); err != nil {
+	if _, err := p.client.SetMode(t.Context(), ws.ID, api.ModeRequest{Services: []string{"a"}, Mode: "int", SwitchOptions: noRestart}); err != nil {
 		t.Fatal(err)
 	}
 	mode := func(when string) {

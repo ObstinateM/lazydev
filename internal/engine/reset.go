@@ -53,11 +53,11 @@ func (e *Engine) Reset(ctx context.Context, id string, request api.ActionRequest
 		return api.ActionResult{}, errStopping
 	}
 	if err != nil {
-		return api.ActionResult{
-			Workspace: e.view(target), Failures: []api.Failure{{Service: database.Name, Message: err.Error()}}, Kept: []api.Kept{},
-		}, nil
+		return resultOf(e.view(target), []api.Failure{{Service: database.Name, Message: err.Error()}}, nil), nil
 	}
-	return e.answer(ctx, target, started, request.WaitMS)
+	ctx, cancel := moment(ctx, request.WaitMS)
+	defer cancel()
+	return e.answer(ctx, target, started)
 }
 
 // empty destroys the data, unless another workspace that runs uses it. The data

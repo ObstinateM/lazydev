@@ -73,8 +73,13 @@ func (e *Engine) viewService(p plan, s *workspace.Service, shared sharing) api.S
 		Error:      status.Error,
 		Outdated:   []string{},
 		Differs:    []string{},
+		Next:       shared.next,
+		OnChange:   api.OnChangeNone,
 		Restarts:   status.Restarts,
 		RestartAt:  optional(status.RestartAt),
+	}
+	if s.RestartsOnChange() {
+		view.OnChange = api.OnChangeRestart
 	}
 	if s.IsTask() {
 		view.Type = api.TypeTask

@@ -16,7 +16,7 @@ import (
 // setConfig changes the config of services, and has to succeed.
 func setConfig(t *testing.T, c *client.Client, ws api.Workspace, config string, services ...string) api.Workspace {
 	t.Helper()
-	result, err := c.SetConfig(t.Context(), ws.ID, config, services...)
+	result, err := c.SetConfig(t.Context(), ws.ID, api.ConfigRequest{Services: services, Config: config, SwitchOptions: noRestart})
 	if err != nil || len(result.Failures) != 0 {
 		t.Fatalf("config %q for %v: %+v, %v", config, services, result.Failures, err)
 	}
@@ -314,12 +314,12 @@ func TestConfigRefusals(t *testing.T) {
 		"unknown service":     {"debug", []string{"order"}, api.CodeServiceNotFound, `"order"`},
 		"a config for nobody": {"debug", nil, api.CodeBadRequest, "name the services"},
 	} {
-		_, err := c.SetConfig(t.Context(), ws.ID, test.config, test.services...)
+		_, err := c.SetConfig(t.Context(), ws.ID, api.ConfigRequest{Services: test.services, Config: test.config, SwitchOptions: noRestart})
 		if errorCode(err) != test.code || !strings.Contains(err.Error(), test.reason) {
 			t.Errorf("%s: got %v, want %s with %q", name, err, test.code, test.reason)
 		}
 	}
-	if _, err := c.SetConfig(t.Context(), "absent", "debug", "orders"); errorCode(err) != api.CodeWorkspaceNotFound {
+	if _, err := c.SetConfig(t.Context(), "absent", api.ConfigRequest{Services: []string{"orders"}, Config: "debug", SwitchOptions: noRestart}); errorCode(err) != api.CodeWorkspaceNotFound {
 		t.Errorf("unknown workspace: got %v", err)
 	}
 	if now := current(t, c, ws); service(t, now, "orders").Config != "default" {

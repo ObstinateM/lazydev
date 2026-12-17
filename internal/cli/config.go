@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -29,13 +30,19 @@ func (a *app) configCommand() *cobra.Command {
   lazydev config --default          go back to it for every service
 
 LazyDev remembers the choice for this workspace, and does not write it in the
-file. A service that runs keeps its old config until it restarts, and this
-command says so. Where a service runs is another choice: see "lazydev mode".
+file. A service that runs restarts with its new config, once what this one needs
+in addition is ready. See "lazydev mode --help" for the whole order. Where a
+service runs is another choice: see "lazydev mode".
+` + noRestartHelp + `
 
 The choice is the one of this workspace. A service of an included file that
 another workspace started keeps the config of that one, until you restart the
 service by its name.`,
-	}, "config", printConfigs, (*client.Client).SetConfig)
+	}, "config", printConfigs, func(
+		c *client.Client, ctx context.Context, id, config string, services []string, options api.SwitchOptions,
+	) (api.ActionResult, error) {
+		return c.SetConfig(ctx, id, api.ConfigRequest{Services: services, Config: config, SwitchOptions: options})
+	})
 }
 
 // configName is the config of a service, or "-" when it has nothing to choose.

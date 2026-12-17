@@ -1174,7 +1174,7 @@ const filesOfConfigs = `      - { target: .env, set: { URL: "${billing.url}" } }
 
 func (p *project) config(name string) {
 	p.t.Helper()
-	succeeds(p.t)(p.c.SetConfig(p.t.Context(), p.ws.ID, name, "orders"))
+	succeeds(p.t)(p.c.SetConfig(p.t.Context(), p.ws.ID, api.ConfigRequest{Services: []string{"orders"}, Config: name, SwitchOptions: noRestart}))
 }
 
 // What a config wrote must not stay when another one takes its place.
@@ -1257,7 +1257,7 @@ func TestConfigsOfServicesThatShareAFile(t *testing.T) {
 	path := testkit.Write(t, filepath.Join(filepath.Dir(ws.File), ".env"), "Z=0\n")
 	mustUp(t, c, ws)
 	for _, config := range []string{"debug", "plain"} {
-		succeeds(t)(c.SetConfig(t.Context(), ws.ID, config, "api"))
+		succeeds(t)(c.SetConfig(t.Context(), ws.ID, api.ConfigRequest{Services: []string{"api"}, Config: config, SwitchOptions: noRestart}))
 		restart(t, c, ws, "api")
 		if got := testkit.Read(path); !strings.Contains(got, "Z=0") || !strings.Contains(got, "B=2") {
 			t.Errorf("with %s: %s", config, got)

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -32,28 +33,25 @@ func (p plan) withConfigs(services []*workspace.Service) []*workspace.Service {
 	return now
 }
 
-// SetConfig chooses how services are set up, and remembers it. Those that run
-// keep running as they are: the answer shows which ones are outdated. It also
-// warns about those that run as another workspace started them.
-func (e *Engine) SetConfig(id string, request api.ConfigRequest) (api.ActionResult, error) {
+// SetConfig chooses how services are set up, and remembers it. The switch brings
+// it to what runs.
+func (e *Engine) SetConfig(ctx context.Context, id string, request api.ConfigRequest) (api.ActionResult, error) {
 	if len(request.Services) == 0 && request.Config != "" {
 		return api.ActionResult{}, &api.Error{Code: api.CodeBadRequest, Message: "name the services that get this config"}
 	}
-	defer e.hold(id)()
-	now, leaving, err := e.decide(id, request.Services, func(target selection) (choices.Workspace, error) {
+	return e.choose(ctx, id, choiceOfConfig(request.Services, request.Config), request.SwitchOptions)
+}
+
+func choiceOfConfig(names []string, config string) choice {
+	return choice{names: names, change: func(target selection) (choices.Workspace, error) {
 		for _, s := range target.services {
-			if request.Config != "" && s.With(request.Config) == nil {
+			if config != "" && s.With(config) == nil {
 				return choices.Workspace{}, &api.Error{Code: api.CodeConfigNotFound, Message: fmt.Sprintf(
-					"%s has no config %q, it has: %s", s.Name, request.Config, strings.Join(s.ConfigNames(), ", "))}
+					"%s has no config %q, it has: %s", s.Name, config, strings.Join(s.ConfigNames(), ", "))}
 			}
 		}
-		return target.plan.change(request.Services, func(choice *choices.Service) *string { return &choice.Config }, request.Config), nil
-	}, func([]*workspace.Service) {})
-	if err != nil {
-		return api.ActionResult{}, err
-	}
-	failures := e.leave(id, leaving)
-	return api.ActionResult{Workspace: e.view(now), Failures: failures, Kept: []api.Kept{}}, nil
+		return target.plan.change(names, func(choice *choices.Service) *string { return &choice.Config }, config), nil
+	}}
 }
 
 // viewConfig fills the part of a service that depends on its configs.

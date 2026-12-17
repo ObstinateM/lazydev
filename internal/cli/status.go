@@ -58,6 +58,10 @@ or "" means that there is no value.
     outdated        what changed since its start: variables by name, files by
                     target, or command, path, port, shell, image,
                     container_port, data, depends_on, ready and mode
+    next            what the switch under way will do with the service: restart,
+                    update for its files alone, stop, or ""
+    on_change       restart when a switch restarts it for what is outdated, or
+                    none when that is left to you
     skipped         why a task does not run in the current modes
     state           stopped
                     waiting     for what it needs, see missing
@@ -175,10 +179,18 @@ func describe(ws api.Workspace, service api.Service) string {
 		return fmt.Sprintf("%s for %s", service.State, workspaceNames(service.UsedBy))
 	}
 	state := situation(service)
-	if len(service.Outdated) > 0 {
+	switch {
+	case service.Next != "":
+		state += ", " + upcoming[service.Next]
+	case len(service.Outdated) > 0:
 		state += ", outdated"
 	}
 	return state
+}
+
+// upcoming says what the switch under way will do.
+var upcoming = map[api.Next]string{
+	api.NextRestart: "restarts soon", api.NextUpdate: "new files soon", api.NextStop: "stops soon",
 }
 
 func situation(service api.Service) string {
@@ -239,7 +251,7 @@ func printSkipped(w io.Writer, ws api.Workspace, failures []api.Failure) {
 func printOutdated(w io.Writer, ws api.Workspace) {
 	before := "\n"
 	for _, service := range ws.Services {
-		if len(service.Outdated) > 0 {
+		if len(service.Outdated) > 0 && service.Next == "" {
 			fmt.Fprintf(w, "%s%s: started before a change of %s. To apply it: lazydev restart %[2]s\n",
 				before, service.Name, strings.Join(service.Outdated, ", "))
 			before = ""

@@ -74,6 +74,7 @@ func TestSeedByHandOfASharedDatabase(t *testing.T) {
 	}
 	// The data was there before the seed, so nothing ran by itself.
 	blog := m.up("blog")
+	waitState(t, m.client, blog.ID, "db", api.StateRunning)
 	if got := seedWarnings(current(t, m.client, blog)); len(got) != 1 || !strings.HasSuffix(got[0], "To run it on this data: lazydev db seed db") {
 		t.Errorf("the warnings of blog alone are %q", got)
 	}

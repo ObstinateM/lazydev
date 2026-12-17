@@ -15,6 +15,7 @@ import (
 
 func (a *app) presetCommand() *cobra.Command {
 	var byDefault, asJSON bool
+	var options api.SwitchOptions
 	command := &cobra.Command{
 		Use:   "preset [preset]",
 		Short: "Choose the mode and the config of every service at once",
@@ -28,9 +29,9 @@ own defaults in the file.
   lazydev up --preset front-only   choose one, then start what is useful with it
 
 LazyDev remembers the choice for this workspace, and does not write it in the
-file. A service that leaves this machine stops. The others keep running with what
-they have: the column EFFECT names what is old then, until they restart. A service
-that another running workspace uses stays as it is, and EFFECT names this workspace.
+file. The column EFFECT says what it would do to each service that runs. See
+"lazydev mode --help" for what restarts, starts and stops, and in which order.
+` + noRestartHelp + `
 
 A later "lazydev mode" or "lazydev config" wins over the preset, which shows as
 modified. "preset: front-only" in the file applies while nobody chose anything.
@@ -49,8 +50,17 @@ With --json, the answer is one object, whose fields are also in "lazydev status
       from_mode, mode
       from_config, config
       stops        true when the service runs, and would stop
-      outdated     what would be old in the service if it keeps running, as in
-                   "lazydev status --json"
+      unneeded     true when the reason is that nothing needs it any more
+      starts       true when it does not run, and would start because what runs
+                   needs it
+      outdated     what would be old in the service that runs, as in "lazydev
+                   status --json"
+      restarts     true when it would restart for that
+      updates      true when its files would be written while it runs
+      keeps        what would stay old until you restart it
+      also_for     the other workspaces for which it would restart, by name
+      problem      why it could not start again, so that it would stay as it is,
+                   or ""
       stays_for    the workspaces that keep the service local for now, by name
       runs_as      the workspace whose modes and configs its run keeps, or ""
       skips        "task", or "seed" for the one of a database, when it would not
@@ -78,7 +88,7 @@ With --json, the answer is one object, whose fields are also in "lazydev status
 				printInvalid(cmd.ErrOrStderr(), ws)
 				return printPresets(out, ws)
 			}
-			result, err := c.SetPreset(cmd.Context(), ws.ID, strings.Join(args, ""))
+			result, err := c.SetPreset(cmd.Context(), ws.ID, api.PresetRequest{Preset: strings.Join(args, ""), SwitchOptions: options})
 			if err != nil {
 				return err
 			}
@@ -87,6 +97,7 @@ With --json, the answer is one object, whose fields are also in "lazydev status
 	}
 	command.Flags().BoolVar(&byDefault, "default", false, "forget every choice, and go back to the workspace file")
 	command.Flags().BoolVar(&asJSON, "json", false, "print the presets as JSON, see above")
+	addNoRestart(command, &options)
 	return command
 }
 
@@ -109,20 +120,14 @@ func printPresets(w io.Writer, ws api.Workspace) error {
 			fmt.Fprintf(table, "%s\t-\t-\t-\n", name)
 		}
 		for _, change := range preset.Changes {
-			effect := "-"
+			effect := dash(change.Effect())
 			switch {
-			case change.Stops:
-				effect = "stops"
-			case len(change.StaysFor) > 0:
-				effect = "stays local for " + strings.Join(change.StaysFor, ", ")
+			case change.Problem != "":
+				effect += ", because " + strings.ReplaceAll(change.Problem, "\n", " ")
 			case len(change.Outdated) > 0:
-				effect = "outdated: " + strings.Join(change.Outdated, ", ")
-			case change.RunsAs != "":
-				effect = "runs as in " + change.RunsAs
-			case change.Skips == "seed":
-				effect = "seed skipped, if its data is new"
-			case change.Skips != "":
-				effect = change.Skips + " skipped"
+				effect += ": " + strings.Join(change.Outdated, ", ")
+			case effect == "seed skipped":
+				effect += ", if its data is new"
 			}
 			fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", name, change.Service, dash(change.String()), effect)
 			name = ""

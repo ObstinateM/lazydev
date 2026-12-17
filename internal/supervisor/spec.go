@@ -39,6 +39,9 @@ type Spec struct {
 	// Written has parts of the workspace file as text, by key. Nothing here uses
 	// them: they only tell later whether the file says something else.
 	Written map[string]string
+	// Uses has the ids of the services of this machine that it needs, or whose
+	// address it received. Nothing here uses them either.
+	Uses []string
 
 	// Needs has what must be ready before the start, and stops after.
 	Needs []Need

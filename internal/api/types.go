@@ -126,6 +126,11 @@ type Service struct {
 	// workspace started it, with its own modes and configs. A restart from here
 	// changes it for all.
 	Differs []string `json:"differs"`
+	// Next is what the switch under way will do with the service, or "".
+	Next Next `json:"next"`
+	// OnChange says what a switch does when the service would receive something
+	// else.
+	OnChange OnChange `json:"on_change"`
 	// Skipped says why a task does not run in the current modes: it would run
 	// against something remote. It goes with the state skipped, and is ""
 	// otherwise.
@@ -237,8 +242,9 @@ type ActionRequest struct {
 	WaitMS *int `json:"wait_ms,omitempty"`
 }
 
-// ActionResult is the answer to up, down, restart and reset. The workspace lists the
-// selected services, and those that a start needs.
+// ActionResult is the answer to up, down, restart and reset, and to a choice of
+// modes or configs. The workspace lists the selected services and those that a
+// start needs, or all of them after a choice.
 type ActionResult struct {
 	Workspace Workspace `json:"workspace"`
 	// Failures has one entry per service that did not do what was asked. The
@@ -246,6 +252,14 @@ type ActionResult struct {
 	Failures []Failure `json:"failures"`
 	// Kept has the services that were left as they are for other workspaces.
 	Kept []Kept `json:"kept"`
+	// Steps has what a choice did so far to what runs, in order.
+	Steps []Step `json:"steps"`
+	// Replaced has the services that this request started, and that another one
+	// stopped since. This is no failure: somebody asked for it.
+	Replaced []string `json:"replaced"`
+	// Overtaken tells that another choice came since. It takes over what this one
+	// had left to do.
+	Overtaken bool `json:"overtaken"`
 }
 
 // Failure says why an action did not work for one service.

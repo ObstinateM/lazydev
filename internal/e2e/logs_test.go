@@ -230,6 +230,10 @@ func TestFollowLogsUntilTheDaemonDies(t *testing.T) {
 	if cmd.Wait(); cmd.ProcessState.ExitCode() != 1 || !strings.Contains(errs.String(), "the daemon ended unexpectedly") {
 		t.Errorf("code %d, %s", cmd.ProcessState.ExitCode(), errs.String())
 	}
+	// The next daemon stops the service that the dead one left behind.
+	if a := term.status()["a"]; a.State.Active() {
+		t.Errorf("unexpected service: %+v", a)
+	}
 }
 
 // The daemon writes to its log for as long as it lives, and after a crash the

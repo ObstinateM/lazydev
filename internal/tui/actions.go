@@ -75,6 +75,14 @@ func fresh(do request) request {
 	}
 }
 
+// untilTheEnd is how long the answer to a switch may take. The bottom line and
+// the rows follow it, and a single popup says what failed, at the end.
+func untilTheEnd() api.SwitchOptions {
+	const tenMinutes = 10 * 60 * 1000
+	wait := tenMinutes
+	return api.SwitchOptions{WaitMS: &wait}
+}
+
 // act sends a request for the selected workspace, and shows what went wrong.
 func (m *model) act(label string, do request, services ...string) tea.Cmd {
 	ws, _ := m.workspace()

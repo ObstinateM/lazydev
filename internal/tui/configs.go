@@ -29,14 +29,14 @@ func (m *model) chooseConfig() tea.Cmd {
 		}
 		options = append(options, option{name: config.Name, label: fmt.Sprintf("%-*s   %s", width, config.Name, changes)})
 	}
-	return m.openChoice("Config of "+service.Name, options, service.Config, service.DefaultConfig, configureTo)
+	return m.openChoice("Config of "+service.Name, options, service.Config, service.DefaultConfig, configureTo, func(all api.Options) api.OptionList { return all.Config })
 }
 
 // configureTo is the request for a config, or for the one of the file when it
 // is "".
 func configureTo(config string) request {
 	return fresh(func(c *client.Client, ctx context.Context, id string, services ...string) (api.ActionResult, error) {
-		return c.SetConfig(ctx, id, config, services...)
+		return c.SetConfig(ctx, id, api.ConfigRequest{Services: services, Config: config, SwitchOptions: untilTheEnd()})
 	})
 }
 

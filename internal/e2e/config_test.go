@@ -35,14 +35,16 @@ func TestConfigFromTheCommandLine(t *testing.T) {
 		t.Errorf("configs of web: %s", got)
 	}
 
-	out = term.must("config", "orders", "debug")
+	out = term.must("config", "orders", "debug", "--no-restart")
 	if got := row(t, out, "orders"); !strings.HasPrefix(got, "local debug running, outdated") {
 		t.Errorf("orders is shown as %s", got)
 	}
 	if want := "orders: started before a change of LEVEL. To apply it: lazydev restart orders"; !strings.Contains(out, want) {
 		t.Errorf("missing %q in:\n%s", want, out)
 	}
-	term.must("restart", "orders")
+	if out = term.must("config", "orders", "debug"); !strings.Contains(out, "\norders: restarted, for LEVEL\n") {
+		t.Errorf("the restart is not shown:\n%s", out)
+	}
 	term.expectFile("seen", "debug")
 
 	// The choice outlives the daemon.

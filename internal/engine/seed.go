@@ -26,7 +26,7 @@ func (e *Engine) Seed(ctx context.Context, id string, request api.SeedRequest) (
 		}
 	case <-ctx.Done(): // nobody reads this answer
 	}
-	return api.ActionResult{Workspace: e.view(target), Failures: failures}, nil
+	return resultOf(e.view(target), failures, nil), nil
 }
 
 // beginSeed starts a seed, or refuses it. No mode changes in between, so a

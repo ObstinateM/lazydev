@@ -36,19 +36,22 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/workspaces/{id}/services/{service}/config", s.answer(func(r *http.Request) (any, error) {
 		return s.engine.Config(r.PathValue("id"), r.PathValue("service"))
 	}))
+	mux.HandleFunc("GET /v1/workspaces/{id}/services/{service}/options", s.answer(func(r *http.Request) (any, error) {
+		return s.engine.Options(r.PathValue("id"), r.PathValue("service"))
+	}))
 	mux.HandleFunc("POST /v1/workspaces/{id}/mode", s.answer(func(r *http.Request) (any, error) {
 		request, err := read[api.ModeRequest](r)
 		if err != nil {
 			return nil, err
 		}
-		return s.engine.SetMode(r.PathValue("id"), request)
+		return s.engine.SetMode(r.Context(), r.PathValue("id"), request)
 	}))
 	mux.HandleFunc("POST /v1/workspaces/{id}/config", s.answer(func(r *http.Request) (any, error) {
 		request, err := read[api.ConfigRequest](r)
 		if err != nil {
 			return nil, err
 		}
-		return s.engine.SetConfig(r.PathValue("id"), request)
+		return s.engine.SetConfig(r.Context(), r.PathValue("id"), request)
 	}))
 	mux.HandleFunc("POST /v1/workspaces/{id}/seed", s.answer(func(r *http.Request) (any, error) {
 		request, err := read[api.SeedRequest](r)
@@ -62,7 +65,7 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		return s.engine.SetPreset(r.PathValue("id"), request)
+		return s.engine.SetPreset(r.Context(), r.PathValue("id"), request)
 	}))
 	mux.HandleFunc("POST /v1/workspaces/{id}/up", s.answer(func(r *http.Request) (any, error) {
 		request, err := read[api.UpRequest](r)

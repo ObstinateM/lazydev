@@ -25,6 +25,7 @@ type ConfigRequest struct {
 	// Config is one of the configs of each service, or "" for the default one of
 	// the file.
 	Config string `json:"config"`
+	SwitchOptions
 }
 
 // Config is what a service receives from its workspace file, with the modes and

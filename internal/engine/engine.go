@@ -49,6 +49,9 @@ type Engine struct {
 	usages map[string]*usage
 	// git has what git does with the generated files, by path.
 	git map[string]git.State
+	// followers carry out the switches. None begins once closing is true.
+	followers sync.WaitGroup
+	closing   bool
 }
 
 // opened is a workspace known to the daemon.
@@ -70,6 +73,10 @@ type opened struct {
 	taken map[string]bool
 	// problem is why the current content of the file was refused, or nil.
 	problem error
+	// wishes is what the user started, and switching is what the choices made
+	// since have to do with it.
+	wishes
+	switching
 	listed
 }
 
@@ -119,7 +126,16 @@ func New(options Options) (*Engine, error) {
 }
 
 // Shutdown stops every service and refuses further starts.
-func (e *Engine) Shutdown() { e.supervisor.StopAll() }
+func (e *Engine) Shutdown() {
+	e.mu.Lock()
+	e.closing = true
+	for _, o := range e.opened {
+		o.interrupt()
+	}
+	e.mu.Unlock()
+	e.supervisor.StopAll()
+	e.followers.Wait()
+}
 
 // replace takes a new content of the file, and keeps track of the services
 // that are no longer in it.

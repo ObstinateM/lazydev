@@ -25,7 +25,7 @@ func configured() map[string]string {
 
 func (m *team) config(name, config, service string) api.ActionResult {
 	m.t.Helper()
-	result, err := m.client.SetConfig(m.t.Context(), m.open(name).ID, config, service)
+	result, err := m.client.SetConfig(m.t.Context(), m.open(name).ID, api.ConfigRequest{Services: []string{service}, Config: config, SwitchOptions: noRestart})
 	if err != nil || len(result.Failures) != 0 {
 		m.t.Fatalf("config: %+v, %v", result.Failures, err)
 	}

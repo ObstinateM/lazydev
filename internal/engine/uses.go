@@ -168,22 +168,18 @@ func (e *Engine) stays(o *opened, p plan, s *workspace.Service) bool {
 		e.supervisor.Status(s.ID).State.Active() && (!e.running(o) || e.uses(id, s.ID))
 }
 
-// planAfter returns the plan that a workspace would have with other choices, all
-// of them made at once.
-func (e *Engine) planAfter(now plan, chosen choices.Workspace) plan {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	o := e.opened[now.ID]
-	if o == nil { // forgotten since
-		return newPlan(now.Workspace, chosen)
-	}
-	p, taken := newPlan(now.Workspace, chosen), map[string]bool{}
+// planAfter returns the plan that a workspace would have with the choices that a
+// request makes. e.mu is held.
+func (e *Engine) planAfter(o *opened, now plan, c choice, chosen choices.Workspace) plan {
+	p, taken := newPlan(now.Workspace, chosen), maps.Clone(o.taken)
 	for _, s := range p.Services {
-		taken[s.ID] = e.stays(o, p, s)
+		if c.moves && c.about(s.Name) {
+			taken[s.ID] = e.stays(o, p, s)
+		}
 	}
-	p = e.planWith(o, now.Workspace, chosen, taken)
-	p.templates = now.templates // so that the two only differ by their choices
-	return p
+	after := e.planWith(o, now.Workspace, chosen, taken)
+	after.templates = now.templates
+	return after
 }
 
 // take decides what a new choice of modes means for the services that also run

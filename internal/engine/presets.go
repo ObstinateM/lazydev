@@ -2,6 +2,7 @@ package engine
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 
@@ -104,26 +105,19 @@ func apply(preset *workspace.Preset) choices.Workspace {
 }
 
 // SetPreset chooses the mode and the config of every service at once, and
-// remembers it. As with SetMode, those that leave this machine stop, and the
-// others keep running as they are.
-func (e *Engine) SetPreset(id string, request api.PresetRequest) (api.ActionResult, error) {
-	defer e.hold(id)()
-	now, failures, err := e.choosePreset(id, request.Preset)
-	if err != nil {
-		return api.ActionResult{}, err
-	}
-	return api.ActionResult{Workspace: e.view(now), Failures: failures, Kept: now.kept}, nil
+// remembers it. The switch brings it to what runs, all at once.
+func (e *Engine) SetPreset(ctx context.Context, id string, request api.PresetRequest) (api.ActionResult, error) {
+	return e.choose(ctx, id, choiceOfPreset(request.Preset), request.SwitchOptions)
 }
 
-// choosePreset is SetPreset for a caller that holds the workspace.
-func (e *Engine) choosePreset(id, name string) (selection, []api.Failure, error) {
-	return e.relocate(id, nil, func(target selection) (choices.Workspace, error) {
+func choiceOfPreset(name string) choice {
+	return choice{moves: true, change: func(target selection) (choices.Workspace, error) {
 		preset := target.plan.PresetNamed(name)
 		if name != "" && preset == nil {
 			return choices.Workspace{}, noPreset(target.plan, name)
 		}
 		return apply(preset), nil
-	})
+	}}
 }
 
 func noPreset(p plan, name string) error {
@@ -140,70 +134,18 @@ func noPreset(p plan, name string) error {
 
 // viewPresets says which preset is in force, and what each one would change.
 func (e *Engine) viewPresets(p plan) api.PresetState {
-	view := api.PresetState{Presets: []api.Preset{}, DefaultChanges: []api.PresetChange{}}
+	view := api.PresetState{Presets: []api.Preset{}, DefaultChanges: []api.Change{}}
 	if len(p.Services) == 0 { // nothing is known of the file
 		return view
 	}
 	view.Preset, view.PresetModified = p.preset()
 	view.DefaultPreset = p.Workspace.Preset.Value
-	// Also of the services that the request is not about.
-	shared := e.sharing(selection{plan: p, services: p.Services})
-	changes := func(preset *workspace.Preset) []api.PresetChange {
-		return e.preview(p, e.planAfter(p, apply(preset)), shared)
-	}
-	view.DefaultChanges = changes(nil)
+	changes := func(name string) []api.Change { return e.preview(p, choiceOfPreset(name)) }
+	view.DefaultChanges = changes("")
 	for _, preset := range p.Presets {
-		view.Presets = append(view.Presets, api.Preset{Name: preset.Name, Changes: changes(preset)})
+		view.Presets = append(view.Presets, api.Preset{Name: preset.Name, Changes: changes(preset.Name)})
 	}
 	return view
-}
-
-// preview says what would happen to the services if a plan took the place of
-// another one. What another workspace uses goes on as it is.
-func (e *Engine) preview(now, then plan, shared map[string]sharing) []api.PresetChange {
-	changes := []api.PresetChange{}
-	for i, s := range now.Services {
-		after, status, shared := then.Services[i], e.supervisor.Status(s.ID), shared[s.ID]
-		from, to := now.settled(s), then.settled(after)
-		change := api.PresetChange{
-			Service: s.Name, FromMode: from.Mode, Mode: to.Mode, FromConfig: from.Config, Config: to.Config,
-			Outdated: []string{}, StaysFor: []string{},
-		}
-		concerned := from != to
-		others := []string{}
-		for _, user := range shared.users {
-			if user.ID != now.ID {
-				others = append(others, user.Name)
-			}
-		}
-		runs := status.State.Active() && status.State != api.StateStopping
-		switch pending := status.State == api.StateWaiting || status.State == api.StateRestarting; {
-		case !runs:
-			if what := skips(then, after); what != "" && (from != to || skips(now, s) == "") {
-				change.Skips, concerned = what, true
-			}
-		case !then.local(after) || pending && !then.starts(after):
-			if len(others) == 0 { // or it goes on for them
-				change.Stops, concerned = true, true
-			}
-		case !pending: // what waits goes on with the new choices
-			was, _ := shared.changes(now, s, status.Spec)
-			old, _ := shared.changes(then, after, status.Spec)
-			change.Outdated = append(change.Outdated, old...)
-			concerned = concerned || len(old) > 0 && len(was) == 0
-		}
-		if then.mode(after) != to.Mode {
-			change.StaysFor = others
-		} else if runs && from != to && then.starts(after) && shared.starter != nil {
-			if _, differs := shared.changes(then, after, status.Spec); len(differs) > 0 {
-				change.RunsAs = shared.starter.Name
-			}
-		}
-		if concerned {
-			changes = append(changes, change)
-		}
-	}
-	return changes
 }
 
 // skips tells what of a service would be skipped at its next start: the task that
