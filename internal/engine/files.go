@@ -93,6 +93,8 @@ type generated struct {
 	// problem is why the template cannot be used, or "". The values have their
 	// own problems.
 	problem string
+	// shown is the content with the masked form of each value, for a view.
+	shown string
 }
 
 // broken tells whether a start would fail before it looks at the target.
@@ -139,6 +141,14 @@ func generatedFiles(p plan, s *workspace.Service) []generated {
 			}
 			content, _ := text.Resolve(func(r expand.Reference) (string, error) { return p.lookup(s, r) })
 			g.file.Content = &content
+			g.shown, _ = text.Resolve(func(r expand.Reference) (string, error) {
+				for _, v := range g.values {
+					if v.name == r.String() {
+						return v.shown, nil
+					}
+				}
+				return p.lookup(s, r)
+			})
 		}
 		g.file.Private = slices.ContainsFunc(g.values, func(v variable) bool { return v.secret })
 		all[i] = g
@@ -255,6 +265,13 @@ func (e *Engine) configFiles(p plan, s *workspace.Service, from string, was star
 			if err := e.files.Check([]files.File{g.file}); err != nil {
 				file.Error = err.Error()
 			}
+		}
+		if !g.broken() && g.file.Content != nil {
+			content := g.shown
+			if was.reveal {
+				content = *g.file.Content
+			}
+			file.Content = &content
 		}
 		for _, v := range g.values {
 			value := was.view(g.file.Target, v)

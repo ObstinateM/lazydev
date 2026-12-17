@@ -897,6 +897,11 @@ func TestConfigHasTheFiles(t *testing.T) {
 		`${billing.url}=https://b.int/v1(${billing.url})<http://localhost:3002`; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
+	// The whole content of a template is known before the start. Set keeps the
+	// rest of the target, which may change until then.
+	if f := config.Files[1]; f.Content == nil || *f.Content != "443 https://b.int/v1 https://b.int/v1" || config.Files[0].Content != nil {
+		t.Errorf("content of %+v", config.Files)
+	}
 
 	p.write("a.json", "{")
 	p.write("out.tmpl", "${x}")
@@ -909,7 +914,7 @@ func TestConfigHasTheFiles(t *testing.T) {
 	if f := config.Files[0]; f.Error != "" || !strings.Contains(f.Values[0].Error, "billing is off") {
 		t.Errorf("%+v", f)
 	}
-	if f := config.Files[1]; !strings.Contains(f.Error, "out.tmpl:1:1: ${x} is not a reference") || len(f.Values) != 0 {
+	if f := config.Files[1]; !strings.Contains(f.Error, "out.tmpl:1:1: ${x} is not a reference") || len(f.Values) != 0 || f.Content != nil {
 		t.Errorf("%+v", f)
 	}
 	p.mode("int")
