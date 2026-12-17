@@ -82,7 +82,7 @@ func TestStatusJSONFields(t *testing.T) {
 		}
 		return ws["services"].([]any)[1].(map[string]any)["state"] == "failed"
 	})
-	if got, want := slices.Sorted(maps.Keys(ws)), []string{"error", "file", "id", "includes", "missing", "name", "opened_at", "personal", "services", "warnings"}; !slices.Equal(got, want) {
+	if got, want := slices.Sorted(maps.Keys(ws)), []string{"error", "file", "id", "includes", "missing", "name", "opened_at", "personal", "problems", "services", "warnings"}; !slices.Equal(got, want) {
 		t.Errorf("workspace fields = %v, want %v", got, want)
 	}
 	orders, web := ws["services"].([]any)[0].(map[string]any), ws["services"].([]any)[1].(map[string]any)

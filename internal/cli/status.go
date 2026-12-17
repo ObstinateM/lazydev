@@ -28,6 +28,8 @@ or "" means that there is no value.
   id, name, file    the workspace
   includes          the files that it includes, a list of id, name and file
   error             why the file cannot be used; the last valid one is shown
+  problems          its mistakes, a list of file, line, column, message and
+                    included_by, the places that lead to an included file
   missing           true when the file is gone
   personal          true when the file is in ~/.config/lazydev
   opened_at         when it was last opened, or null when that is not known

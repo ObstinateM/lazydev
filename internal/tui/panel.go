@@ -9,8 +9,8 @@ import (
 // panel is a numbered box on the left. Each one is described by a function in
 // its own file, and newModel lists them.
 //
-// The rows of the panels that show services have the name of the service as
-// id: this is how the tabs know what to show.
+// The rows of the panels that show services have the id of the service: this is
+// how the tabs know what to show.
 type panel struct {
 	title string
 	// weight is the part of the height that the panel takes.

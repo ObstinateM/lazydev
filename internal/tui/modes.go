@@ -26,13 +26,20 @@ func (m *model) chooseMode() tea.Cmd {
 		case address == "":
 			address = "runs here"
 		}
-		options = append(options, option{mode.Name, fmt.Sprintf("%-*s   %s", width, mode.Name, address)})
+		choice := option{name: mode.Name, label: fmt.Sprintf("%-*s   %s", width, mode.Name, address)}
+		if mode.Name == service.WantedMode && mode.Name != service.Mode {
+			choice.details = []span{{" once it has stopped", m.theme.busy}}
+		}
+		options = append(options, choice)
 	}
 	return m.openChoice("Mode of "+service.Name, options, service.Mode, service.DefaultMode, switchTo)
 }
 
 // option is a mode or a config that a service can have.
-type option struct{ name, label string }
+type option struct {
+	name, label string
+	details     []span
+}
 
 // openChoice opens a menu to choose an option for the selected service. It also
 // leads back to the file, for this service or for all of them: set makes the
@@ -43,7 +50,7 @@ func (m *model) openChoice(title string, options []option, current, byDefault st
 	var items []menuItem
 	for _, option := range options {
 		items = append(items, menuItem{
-			label: option.label, current: option.name == current,
+			label: option.label, details: option.details, current: option.name == current,
 			run: func(m *model) tea.Cmd {
 				return m.act("Switching "+service.Name+" to "+option.name, set(option.name), service.Name)
 			},

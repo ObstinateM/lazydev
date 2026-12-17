@@ -21,11 +21,13 @@ func (e *Engine) view(target selection) api.Workspace {
 		Personal: target.listed.personal != "",
 		OpenedAt: optional(target.listed.openedAt),
 		Warnings: e.warnings(target, sharing),
+		Problems: []api.Problem{},
 		Includes: make([]api.WorkspaceRef, len(target.plan.Includes)),
 		Services: make([]api.Service, len(target.services)),
 	}
 	if target.problem != nil {
 		ws.Error = target.problem.Error()
+		ws.Problems = append(ws.Problems, translate(target.problem).Problems...)
 	}
 	for i, include := range target.plan.Includes {
 		ws.Includes[i] = api.WorkspaceRef(include)

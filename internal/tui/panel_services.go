@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,13 +29,7 @@ func servicesPanel() *panel {
 // serviceRows has the services that run an image, or the others.
 func (m *model) serviceRows(image bool) []row {
 	ws, _ := m.workspace()
-	var rows []row
-	for _, service := range ws.Services {
-		if (service.Image != "") == image {
-			rows = append(rows, serviceRow(m.theme, service))
-		}
-	}
-	return rows
+	return m.byOrigin(ws, slices.DeleteFunc(slices.Clone(ws.Services), func(s api.Service) bool { return (s.Image != "") != image }))
 }
 
 // enterMain goes from a row to the main panel, which shows it.
@@ -67,9 +62,13 @@ func serviceKeys() []binding {
 	}
 }
 
-func serviceRow(t theme, service api.Service) row {
+func serviceRow(t theme, ws api.Workspace, service api.Service) row {
+	symbol, detail := t.state(service.State), serviceDetail(t, service)
+	if !ws.Uses(service) {
+		symbol.style, detail = t.muted, span{"for " + workspaceNames(service.UsedBy), t.muted}
+	}
 	r := row{
-		id: service.Name, left: []span{t.state(service.State), {" " + service.Name, t.plain}},
+		id: service.ID, left: []span{symbol, {" " + service.Name, t.plain}},
 		tag: []span{t.mode(service)},
 	}
 	if service.Mode != api.ModeLocal {
@@ -81,7 +80,7 @@ func serviceRow(t theme, service api.Service) row {
 			r.brief = []span{config}
 		}
 	}
-	if detail := serviceDetail(t, service); detail.text != "" {
+	if detail.text != "" {
 		r.right = []span{detail}
 	}
 	return r
@@ -134,7 +133,7 @@ func until(date time.Time) string { return max(0, time.Until(date)).Round(time.S
 func (m *model) service() (api.Service, bool) {
 	ws, _ := m.workspace()
 	for _, service := range ws.Services {
-		if service.Name == m.panel().list.selected {
+		if service.ID == m.panel().list.selected {
 			return service, true
 		}
 	}

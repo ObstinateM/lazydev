@@ -37,6 +37,9 @@ type Workspace struct {
 	// Error is why the file cannot be used. The rest then describes the last
 	// valid version, which has no services when there was none.
 	Error string `json:"error"`
+	// Problems has the mistakes of Error, when their place is known. They may be in
+	// an included file.
+	Problems []Problem `json:"problems"`
 	// Missing tells that the file is gone. Only the services that still run are
 	// left.
 	Missing bool `json:"missing"`
