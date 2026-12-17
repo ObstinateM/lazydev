@@ -73,7 +73,7 @@ Replace the program. The daemon that runs in the background keeps its version un
 
 - When nothing runs, it replaces the daemon at once.
 - When services run, it asks first. They stop, then start again with the variables of your terminal. If you say no, the next commands only remind you, in one line.
-- In a script, which has no terminal, it never replaces the daemon: it says so on the standard error, and goes on with the old one. `lazydev daemon restart --yes` replaces it.
+- In a script, which has no terminal, it never replaces the daemon: it says so on the standard error, and goes on with the old one. With `--json` it says nothing, and `lazydev version --json` tells. `lazydev daemon restart --yes` replaces it.
 - A daemon newer than the command stays: an older `lazydev` is probably first in your PATH.
 
 The terminal UI asks the same question in a window. `lazydev daemon restart` does it any time.

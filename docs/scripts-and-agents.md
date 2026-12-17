@@ -79,7 +79,7 @@ After an upgrade of LazyDev, `lazydev schema > lazydev.schema.json` updates it.
 {"version":"v0.3.0","commit":"783d397358e2064d657634e9ae991c2b61157a8e","modified":false,"go":"go1.27.3","platform":"darwin/arm64","daemon":{"version":"v0.2.0","commit":"783d397358e2064d657634e9ae991c2b61157a8e","pid":78760,"order":"older"}}
 ```
 
-`order` says how the daemon stands to this `lazydev`: `same`, `older`, `newer`, or `other` when one of the two is not a version number, as for a build from a copy with changes. Without a terminal, a command never replaces an older daemon: it says so on the standard error, and goes on with it. `lazydev daemon restart --yes --json` replaces it, starts again what ran, and answers with the new `daemon`, a list of what was `restarted`, and `error`. Without `--yes`, it does nothing while services run, and ends with code 6.
+`order` says how the daemon stands to this `lazydev`: `same`, `older`, `newer`, or `other` when one of the two is not a version number, as for a build from a copy with changes. Without a terminal, a command never replaces an older daemon: it says so on the standard error, and goes on with it. With `--json`, it goes on without a word, so that the standard error stays empty. `lazydev daemon restart --yes --json` replaces it, starts again what ran, and answers with the new `daemon`, a list of what was `restarted`, and `error`. Without `--yes`, it does nothing while services run, and ends with code 6.
 
 ## Status for scripts
 

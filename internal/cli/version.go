@@ -103,13 +103,14 @@ func (a *app) difference(about api.Daemon) (version.Order, string) {
 
 // upToDate checks the version of the daemon that a client reached. A daemon
 // that is not older is kept, and so is one that runs services, unless the person
-// agrees to restart them. A script is never asked: it reads how to do it.
-// The answer is the client of the daemon to use.
+// agrees to restart them. A script is never asked: it reads how to do it. With
+// --json, nothing is said, since the standard error stays empty: version --json
+// tells. The answer is the client of the daemon to use.
 func (a *app) upToDate(ctx context.Context, c *client.Client, h home.Home, program string) *client.Client {
 	about := c.Reached()
 	order, said := a.difference(about)
 	switch {
-	case order == version.Same:
+	case order == version.Same, a.json:
 		return c
 	case order == version.Newer:
 		fmt.Fprintln(a.stderr, said+` This command goes on with it. "lazydev daemon restart" would replace it with this older version.`)

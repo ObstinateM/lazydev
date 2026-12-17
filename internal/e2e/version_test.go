@@ -120,6 +120,13 @@ func TestOlderDaemonInAScript(t *testing.T) {
 	if now := term.status()["orders"].PID; *now != *before {
 		t.Fatal("orders was restarted without a question")
 	}
+	// With --json, the standard error stays empty: version --json tells.
+	if _, said := term.mustWith(newer, "status", "--json"); said != "" {
+		t.Errorf("status --json with an older daemon writes on the standard error:\n%s", said)
+	}
+	if _, said, code := term.runWith(newer, "daemon", "restart", "--json"); code != 6 || said != "" {
+		t.Errorf("restart --json without --yes: code %d\n%s", code, said)
+	}
 
 	_, said, code := term.runWith(newer, "daemon", "restart")
 	if code != 6 || !strings.Contains(said, "Nothing was done: add --yes") {
