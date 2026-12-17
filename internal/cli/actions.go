@@ -70,7 +70,9 @@ the last workspace that uses it. The command says which one that is, and ends
 with code 6 when it names such a service.
 
 With --all, everything stops in every workspace, from any folder. The daemon
-stays.`,
+stays.
+
+With --json, the answer is the object of "lazydev up --help".`,
 	}, nil, func(ctx context.Context, c *client.Client, id string, services []string, _ *waiting, _ *cobra.Command) (api.ActionResult, error) {
 		return c.Down(ctx, id, services...)
 	})
@@ -96,7 +98,9 @@ Services that do not run are started, and so is what the named ones need.
 Without a name, a service that another running workspace uses is left alone.
 With its name, it restarts for all of them.
 
-` + waitHelp,
+` + waitHelp + `
+
+With --json, the answer is the object of "lazydev up --help".`,
 	}, &waiting{}, func(ctx context.Context, c *client.Client, id string, services []string, w *waiting, cmd *cobra.Command) (api.ActionResult, error) {
 		return c.RestartWith(ctx, id, api.ActionRequest{Services: services, WaitMS: w.begin(cmd, false)})
 	})

@@ -39,7 +39,11 @@ A database with a seed in the workspace file gets it again at its next start.
 
 A database that is remote or off is refused, because LazyDev only reaches the
 data of this machine. One that another running workspace uses is refused too,
-because it would lose its data: stop it there first.`,
+because it would lose its data: stop it there first.
+
+` + waitHelp + `
+
+With --json, the answer is the object of "lazydev up --help".`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, ws, err := a.open(cmd.Context())

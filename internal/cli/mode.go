@@ -71,7 +71,9 @@ the rest keeps running as it is. The same command without it applies the choice
 later, and so does "lazydev restart" with the name of a service.
 
 With --wait, the command ends once the switch is over and the services are ready,
-or one of them fails. --timeout says how long to wait, 90s by default.`
+or one of them fails. --timeout says how long to wait, 90s by default.
+
+With --json and a choice, the answer is the object of "lazydev up --help".`
 
 func addNoRestart(command *cobra.Command, options *api.SwitchOptions) {
 	command.Flags().BoolVar(&options.NoRestart, "no-restart", false, "remember the choice, and restart nothing")

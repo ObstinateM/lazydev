@@ -91,6 +91,10 @@ With --json, each line is one object. Every field is always present:
 			if !a.json {
 				// It takes the colours out when the output is not a terminal.
 				out := colorprofile.NewWriter(cmd.OutOrStdout(), os.Environ())
+				if os.Getenv("NO_COLOR") != "" {
+					// It wins over the variables that force colours.
+					out.Profile = colorprofile.NoTTY
+				}
 				p.out = out
 				if len(shown) > 1 {
 					p.names = nameTags(ws.Services, shown, cmd.OutOrStdout())
