@@ -49,5 +49,6 @@ const (
 	CodeConfigNotFound    ErrorCode = "config_not_found"
 	CodeInvalidWorkspace  ErrorCode = "invalid_workspace"
 	CodeStopping          ErrorCode = "daemon_stopping"
+	CodeAlreadySeeded     ErrorCode = "already_seeded"
 	CodeInternal          ErrorCode = "internal"
 )

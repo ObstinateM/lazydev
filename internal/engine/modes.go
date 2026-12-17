@@ -73,7 +73,7 @@ func (p plan) skipped(s *workspace.Service) string {
 	if len(remote) == 0 {
 		return ""
 	}
-	return joinNames(remote) + ", and the task has no allow_remote: true"
+	return fmt.Sprintf("%s, and the %s has no allow_remote: true", joinNames(remote), s.Type.Value)
 }
 
 // starts tells whether a service has something to run on this machine.

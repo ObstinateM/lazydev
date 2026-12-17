@@ -46,7 +46,8 @@ With --json, each line is one object. Every field is always present:
   time         when the line arrived, an RFC 3339 date
   service
   run          the same number for all the lines of one run
-  source       what printed the line, service for the service itself
+  source       what printed the line, service for the service itself, and seed
+               for the command that fills a database
   type         output, or start and end around each run
   stream       stdout or stderr, "" for start and end
   text         without colours; for end, how the run ended
@@ -271,12 +272,20 @@ func (p *logPrinter) print(lines []api.LogLine) error {
 
 // describeLine is the text of a line. The marks are faint on a terminal.
 func describeLine(line api.LogLine) string {
+	source := ""
+	if line.Source != api.LogSourceService {
+		source = line.Source
+	}
 	if line.Type == api.LogOutput {
+		if source != "" {
+			return source + " | " + line.Text
+		}
 		return line.Text
 	}
 	what := line.Text
 	if line.Type == api.LogStart {
-		what = strings.TrimSpace(api.LogStarted + " " + line.Text)
+		what = api.LogStarted + " " + line.Text
 	}
+	what = strings.TrimSpace(source + " " + what)
 	return fmt.Sprintf("\x1b[2m--- %s, %s ---\x1b[m", what, line.Time.Local().Format("2006-01-02 15:04:05"))
 }

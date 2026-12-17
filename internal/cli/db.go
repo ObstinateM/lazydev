@@ -18,7 +18,7 @@ workspace file.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	command.AddCommand(a.dbResetCommand())
+	command.AddCommand(a.dbResetCommand(), a.dbSeedCommand())
 	return command
 }
 
@@ -33,6 +33,8 @@ the data survives "lazydev down", a crash, a reboot and a change of image.
 A database that runs is stopped first and started again after, with the tasks
 that need it, such as migrations. One that does not run stays stopped, and these
 tasks run again at its next start. The other services keep running.
+
+A database with a seed in the workspace file gets it again at its next start.
 
 A database that is remote or off is refused, because LazyDev only reaches the
 data of this machine. One that another running workspace uses is refused too,

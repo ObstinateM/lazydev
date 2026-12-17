@@ -22,9 +22,9 @@ type result struct {
 	// ready is true when the services that need this one may still start.
 	ready  bool
 	reason string
-	// private is true for a reason that must not be written to a log.
-	private bool
-	code    int
+	// public replaces a reason that must not be written to a log.
+	public string
+	code   int
 	// again is true after a failure that an automatic restart may solve.
 	again bool
 	// stuck is set when some processes could not be ended.
@@ -42,16 +42,17 @@ func (r *result) explain() string {
 
 // logged is the reason for the log of the daemon.
 func (r *result) logged() string {
-	if r.private {
-		return fmt.Sprintf("ended with exit code %d", r.code)
+	if r.public != "" {
+		return r.public
 	}
 	return r.explain()
 }
 
 // run starts the process of a service and returns once it is over, by itself
-// or because the context ended. Without any process, for the same reason, it
+// or because its life ended. Without any process, for the same reason, it
 // returns nil.
-func (s *Supervisor) run(ctx context.Context, spec Spec, restarts int) *result {
+func (s *Supervisor) run(l *life, restarts int) *result {
+	ctx, spec := l.ctx, l.spec
 	interrupted := false
 	s.update(spec.ID, func(status *Status) {
 		if interrupted = ctx.Err() != nil; !interrupted {
@@ -73,27 +74,45 @@ func (s *Supervisor) run(ctx context.Context, spec Spec, restarts int) *result {
 		}
 		return failed
 	}
-	check := started.check
+	check, wasReady := started.check, false
+	open := func(status *Status) {
+		wasReady = !spec.Task
+		status.State, status.Ready, status.NotReady = api.StateRunning, wasReady, ""
+	}
+	answers := check == nil
+	opened := answers && !started.data.due
 	s.update(spec.ID, func(status *Status) {
 		started.show(status)
-		status.StartedAt = time.Now()
-		if check == nil {
-			status.State, status.Ready = api.StateRunning, !spec.Task
+		status.StartedAt, status.Seed = time.Now(), started.data.seed
+		if opened {
+			open(status)
 		}
 	})
 
+	// late is why a run that goes on must end.
 	var late error
 	if check != nil {
-		late = s.untilReady(ctx, spec, check, started)
+		answers, late = s.untilReady(ctx, spec, check, started)
 	}
-	if late == nil {
+	if answers && started.data.due {
+		answers, late = s.fill(ctx, spec.Seed, started)
+	}
+	if answers && !opened {
+		s.update(spec.ID, open)
+	}
+	for over := late != nil; !over; {
 		select {
 		case <-started.Ended():
+			over = true
 		case <-started.Done(): // a process that even force could not end
+			over = true
 		case <-ctx.Done():
+			over = true
+		case request := <-l.seeds:
+			late = s.fillAgain(ctx, request, started, open)
+			over = late != nil
 		}
 	}
-	wasReady := s.Status(spec.ID).Ready
 	s.update(spec.ID, func(status *Status) {
 		status.State, status.Ready, status.NotReady = api.StateStopping, false, ""
 	})
@@ -119,10 +138,17 @@ func (s *Supervisor) run(ctx context.Context, spec Spec, restarts int) *result {
 		failed.reason, failed.stuck, failed.again = err.Error(), err, false
 	case late != nil:
 		failed.reason = late.Error()
+		if seed := (*seedError)(nil); errors.As(late, &seed) {
+			// Nothing but a person can solve it.
+			failed.reason, failed.public, failed.again = seed.advice(spec.Seed), seed.what, false
+		}
+		if stuck := (*stuckError)(nil); errors.As(late, &stuck) {
+			failed.stuck, failed.again = late, false
+		}
 	case reason != "":
 		failed.reason = reason
 	case exit.Code == notFoundCode && spec.Image == nil:
-		failed.reason, failed.private = notFound(spec), true
+		failed.reason, failed.public = notFound(spec), failed.explain()
 	case exit.Code == 0 && spec.Task:
 		return &result{state: api.StateDone, ready: true}
 	case !wasReady && !spec.Task:
@@ -137,7 +163,10 @@ func (s *Supervisor) run(ctx context.Context, spec Spec, restarts int) *result {
 // ending is what the logs say at the end of a run. reason comes from
 // runner.Result.
 func ending(exit process.Exit, reason string, late error) string {
+	seed := (*seedError)(nil)
 	switch {
+	case errors.As(late, &seed):
+		return "stopped, " + seed.what
 	case late != nil:
 		return "stopped, " + late.Error()
 	case exit.Requested:
@@ -153,7 +182,7 @@ var errLate = errors.New("too late")
 
 // untilReady watches a run until it is ready, over or interrupted. It returns
 // an error when the time is up.
-func (s *Supervisor) untilReady(ctx context.Context, spec Spec, check ready.Check, started runner) error {
+func (s *Supervisor) untilReady(ctx context.Context, spec Spec, check ready.Check, started runner) (isReady bool, err error) {
 	checking, cancel := context.WithTimeoutCause(ctx, spec.Ready.Timeout, errLate)
 	defer cancel()
 	go func() {
@@ -171,21 +200,18 @@ func (s *Supervisor) untilReady(ctx context.Context, spec Spec, check ready.Chec
 	})
 	if why != nil {
 		if context.Cause(checking) == errLate {
-			return fmt.Errorf("not ready after %s: %w", short(spec.Ready.Timeout), why)
+			return false, fmt.Errorf("not ready after %s: %w", short(spec.Ready.Timeout), why)
 		}
-		return nil
+		return false, nil
 	}
 	select {
 	case <-started.Ended():
 		// Something else answered: the process is gone.
-		return nil
+		return false, nil
 	default:
 	}
 	s.options.Log.Info("service ready", "service", spec.Label, "after", time.Since(began).Round(time.Millisecond))
-	s.update(spec.ID, func(status *Status) {
-		status.State, status.Ready, status.NotReady = api.StateRunning, true, ""
-	})
-	return nil
+	return true, nil
 }
 
 // short writes 2m instead of 2m0s.
@@ -215,8 +241,11 @@ type runner interface {
 // launched is a run that just started. The caller ends what it printed.
 type launched struct {
 	runner
+	id      string
 	check   ready.Check
 	printed *output.Run
+	// data is empty for a command.
+	data data
 }
 
 // stuckError is the failure of a start that also left something behind.
@@ -234,8 +263,8 @@ func (c command) Result() (process.Exit, string, error) {
 
 // launch checks what can be checked before a process exists, then starts it.
 func (s *Supervisor) launch(_ context.Context, spec Spec) (*launched, error) {
-	if folder, err := os.Stat(spec.Dir); err != nil || !folder.IsDir() {
-		return nil, fmt.Errorf("the folder %s does not exist", spec.Dir)
+	if err := checkFolder(spec.Dir); err != nil {
+		return nil, err
 	}
 	if spec.Port != 0 && process.PortTaken(spec.Port) {
 		return nil, s.portError(spec.Port)
@@ -253,7 +282,14 @@ func (s *Supervisor) launch(_ context.Context, spec Spec) (*launched, error) {
 		return nil, err
 	}
 	s.options.Log.Info("service started", "service", spec.Label, "pid", started.Identity().PID)
-	return &launched{runner: command{started}, check: check, printed: printed}, nil
+	return &launched{runner: command{started}, id: spec.ID, check: check, printed: printed}, nil
+}
+
+func checkFolder(dir string) error {
+	if folder, err := os.Stat(dir); err != nil || !folder.IsDir() {
+		return fmt.Errorf("the folder %s does not exist", dir)
+	}
+	return nil
 }
 
 // outputs returns where the two outputs of a run go: to the logs, and to the

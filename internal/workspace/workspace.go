@@ -31,6 +31,9 @@ func (d *decoder) workspace(ws *Workspace, root *yaml.Node) {
 				s.Shell = ws.Shell
 			}
 		}
+		if seed := service.Seed; seed != nil && !seed.Shell.IsSet() {
+			seed.Shell = ws.Shell
+		}
 	}
 	d.include(ws)
 	d.dependencies(ws)

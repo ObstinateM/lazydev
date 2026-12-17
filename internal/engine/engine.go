@@ -94,6 +94,7 @@ func New(options Options) (*Engine, error) {
 	}
 	e.supervisor = supervisor.New(supervisor.Options{
 		Records:      options.Home.Runs(),
+		Seeds:        options.Home.Seeds(),
 		Output:       printed,
 		StopGrace:    options.StopGrace,
 		RestartDelay: options.RestartDelay,

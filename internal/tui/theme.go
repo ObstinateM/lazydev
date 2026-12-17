@@ -122,6 +122,8 @@ func (t theme) state(state api.State) span {
 		return span{"◌", t.busy}
 	case api.StateStarting:
 		return span{"◔", t.busy}
+	case api.StateSeeding:
+		return span{"◎", t.busy}
 	case api.StateStopping:
 		return span{"◕", t.busy}
 	case api.StateRestarting:

@@ -149,7 +149,9 @@ type Service struct {
 	Container string `json:"container"`
 	// Data has the folders of the container that are kept. Only a reset empties
 	// them.
-	Data      []string   `json:"data"`
+	Data []string `json:"data"`
+	// Seed is null for a service that has none in the file.
+	Seed      *Seed      `json:"seed"`
 	Command   string     `json:"command"`
 	Path      string     `json:"path"`
 	StartedAt *time.Time `json:"started_at"`
@@ -186,6 +188,8 @@ const (
 	StateWaiting State = "waiting"
 	// StateStarting: it was started and is not ready yet.
 	StateStarting State = "starting"
+	// StateSeeding: the database runs and its seed fills it. What needs it waits.
+	StateSeeding State = "seeding"
 	// StateRunning: it runs and is ready. A task is running until it ends.
 	StateRunning State = "running"
 	// StateRestarting: it failed, and starts again after a delay.
@@ -211,7 +215,7 @@ const (
 // Active tells whether the service has, or is about to have, a process.
 func (s State) Active() bool {
 	switch s {
-	case StateWaiting, StateStarting, StateRunning, StateRestarting, StateStopping:
+	case StateWaiting, StateStarting, StateSeeding, StateRunning, StateRestarting, StateStopping:
 		return true
 	}
 	return false

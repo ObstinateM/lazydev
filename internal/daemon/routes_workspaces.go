@@ -50,6 +50,13 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 		}
 		return s.engine.SetConfig(r.PathValue("id"), request)
 	}))
+	mux.HandleFunc("POST /v1/workspaces/{id}/seed", s.answer(func(r *http.Request) (any, error) {
+		request, err := read[api.SeedRequest](r)
+		if err != nil {
+			return nil, err
+		}
+		return s.engine.Seed(r.Context(), r.PathValue("id"), request)
+	}))
 
 	type action func(ctx context.Context, id string, request api.ActionRequest) (api.ActionResult, error)
 	for name, act := range map[string]action{

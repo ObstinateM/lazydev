@@ -70,6 +70,13 @@ func (c *Client) Reset(ctx context.Context, id, service string) (api.ActionResul
 	return c.act(ctx, id, "reset", api.ActionRequest{Services: []string{service}, Env: os.Environ()})
 }
 
+// Seed runs the seed of a database by hand, and waits for its end. again allows
+// it on data that was already seeded.
+func (c *Client) Seed(ctx context.Context, id, service string, again bool) (api.ActionResult, error) {
+	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/seed",
+		api.SeedRequest{Service: service, Env: os.Environ(), Again: again})
+}
+
 // SetMode chooses the mode of services, with "" for the default one of the
 // file. Without services, it brings the whole workspace back to its defaults.
 func (c *Client) SetMode(ctx context.Context, id, mode string, services ...string) (api.ActionResult, error) {

@@ -82,6 +82,9 @@ func serviceInfo(t theme, ws api.Workspace, service api.Service, width int) []st
 		add("Image", span{service.Image, t.plain})
 		add("Command", t.optional(service.Command))
 		add("Data", t.optional(strings.Join(service.Data, ", ")))
+		if service.Seed != nil {
+			add("Seed", t.seed(service))
+		}
 	} else {
 		add("Command", span{service.Command, t.plain})
 		add("Folder", span{short(service.Path), t.plain})

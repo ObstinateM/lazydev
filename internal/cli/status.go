@@ -60,6 +60,7 @@ or "" means that there is no value.
     state           stopped
                     waiting     for what it needs, see missing
                     starting    started and not ready yet, see not_ready
+                    seeding     the database runs, and its seed fills it
                     running     and ready, except for a task
                     restarting  failed, and starts again at restart_at
                     stopping
@@ -78,6 +79,12 @@ or "" means that there is no value.
     image           the Docker image, or "" for a command of this machine
     container       the name of the container while it runs
     data            the folders of the container that are kept
+    seed            the command that fills a new database, or null:
+      command, path
+      done          whether the data was seeded, null for a database that does
+                    not run
+      skipped       why the seed did not run by itself
+      error         why the last seed failed
     started_at      RFC 3339 dates
     stopped_at
     exit_code       of the last run that ended, 128+n after signal n

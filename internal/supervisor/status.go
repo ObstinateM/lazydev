@@ -26,6 +26,8 @@ type Status struct {
 	StoppedAt time.Time
 	// ExitCode belongs to the last run that ended, nil when there is none.
 	ExitCode *int
+	// Seed says what is known of the data of a container.
+	Seed SeedStatus
 	// Error says why the last start, run or stop failed.
 	Error string
 	// Restarts counts the automatic restarts since the last start that was
@@ -45,8 +47,10 @@ func (s *Supervisor) Status(id string) Status {
 	if status.State.Active() && status.State != api.StateStopping {
 		for _, need := range status.Spec.Needs {
 			other := s.status(need.ID)
-			// A task has done its part once the service runs.
-			if !other.Ready && (status.State == api.StateWaiting || !other.Spec.Task) {
+			// A task has done its part once the service runs. A database that gets
+			// its seed again still answers.
+			lost := !other.Spec.Task && other.State != api.StateSeeding
+			if !other.Ready && (status.State == api.StateWaiting || lost) {
 				status.Missing = append(status.Missing, need.Name)
 			}
 		}

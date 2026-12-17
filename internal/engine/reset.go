@@ -118,12 +118,9 @@ func notEmptied(p plan, s *workspace.Service) string {
 	if len(s.Data) == 0 {
 		return fmt.Sprintf("service %q has no data in the workspace file, so LazyDev keeps nothing that it could empty", s.Name)
 	}
-	where := "remote (" + p.mode(s) + ")"
-	switch p.mode(s) {
-	case workspace.Local:
+	where := elsewhere(p, s)
+	if where == "" {
 		return ""
-	case workspace.Off:
-		where = "off"
 	}
 	return fmt.Sprintf("%s is %s, and LazyDev only empties a database that runs on this machine. Choose its mode local first", s.Name, where)
 }

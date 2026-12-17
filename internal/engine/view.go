@@ -95,6 +95,7 @@ func (e *Engine) viewService(p plan, s *workspace.Service, shared sharing) api.S
 			return other != nil && !p.local(other)
 		})
 	}
+	view.Seed = viewSeed(p, s, status)
 	viewMode(p, s, &view)
 	viewConfig(s, &view)
 	return view

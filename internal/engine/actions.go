@@ -214,6 +214,7 @@ func (e *Engine) spec(p plan, s *workspace.Service, given api.Environment) super
 	own := variables(p, s)
 	return supervisor.Spec{
 		Image:            image(s),
+		Seed:             e.seed(p, s, given),
 		ID:               s.ID,
 		Label:            s.Origin + "/" + s.Name,
 		Shell:            s.Shell.Value,

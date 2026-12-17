@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -102,12 +103,15 @@ func printResult(cmd *cobra.Command, result api.ActionResult, named bool) error 
 	if slices.ContainsFunc(result.Workspace.Services, func(s api.Service) bool { return s.State.Active() && !s.Ready && result.Workspace.Uses(s) }) {
 		fmt.Fprintln(cmd.OutOrStdout(), "\nThe start goes on in the background, and \"lazydev status\" follows it.")
 	}
-	for _, failure := range result.Failures {
+	return cmp.Or(printFailures(cmd, result.Failures), printKept(cmd, result.Kept, named))
+}
+
+func printFailures(cmd *cobra.Command, failures []api.Failure) error {
+	for _, failure := range failures {
 		fmt.Fprintf(cmd.ErrOrStderr(), "%s: %s\n", failure.Service, failure.Message)
 	}
-	err := printKept(cmd, result.Kept, named)
-	if len(result.Failures) > 0 {
+	if len(failures) > 0 {
 		return errReported
 	}
-	return err
+	return nil
 }
