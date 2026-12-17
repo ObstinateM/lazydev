@@ -59,12 +59,12 @@ func (m *model) bindings() []section {
 	if m.focus.main {
 		return []section{
 			{m.tab().title(), slices.Concat(m.tab().keys(), m.fullKeys(), mainKeys)},
-			{panel.title, m.rowKeys()},
+			{panel.title, m.withMarks(m.rowKeys())},
 			{"Global", globalKeys()},
 			{"Navigation", append(m.jumpKeys(), scrollKeys...)},
 		}
 	}
-	local := slices.Clone(m.rowKeys())
+	local := slices.Clone(m.withMarks(m.rowKeys()))
 	if panel.enter.run != nil {
 		local = append(local, panel.enter)
 	}
@@ -146,6 +146,7 @@ func globalKeys() []binding {
 			keys: []string{"R"}, label: "Restart all", hint: true, off: (*model).noWorkspace,
 			now: unless((*model).noServices, "Restart all"), run: (*model).restartAll,
 		},
+		startAllKey, stopAllKey,
 		{
 			keys: []string{"e"}, label: "Edit file", hint: true, off: (*model).noFile,
 			now: unless((*model).noFile, "Edit file"), run: (*model).edit,

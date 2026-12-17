@@ -5,6 +5,7 @@
 ## Contents
 
 - [Panels and rows](#panels-and-rows)
+- [Marks](#marks)
 - [All the logs](#all-the-logs)
 - [Logs](#logs)
 
@@ -21,6 +22,12 @@ The Services and Databases panels show the mode of each service, and `outdated` 
 The logs follow new lines. When you scroll up, they stay still and the bottom border says `Paused`. They follow again once you are back at the end, and `>` goes there at once. Older lines load as you go up, and `<` goes to the first one. Long lines wrap.
 
 Quitting leaves the services running, and the next `lazydev` shows them again. When the daemon was stopped with `lazydev daemon stop`, the UI asks before it starts another one. After a crash it starts one by itself and says so.
+
+## Marks
+
+To start three services out of twenty, mark them with `x`, anywhere in Services and Databases, then press `s`. They start with one request, as with `lazydev up web orders search`: what they need starts once and in order, and nothing else does. `S` stops them, `r` restarts them, and `space` starts them when one of them is stopped, and stops them otherwise. The bottom line counts the marks and says what `space` will do. A marked row has `▌` before its state.
+
+The marks stay while you move, go to another panel, and after they served. `esc` in the list clears them, and they go when you select another workspace. Without marks, `s` and `S` act on the selected row. `a` and `A` start and stop the whole workspace from any panel, as `lazydev up` and `lazydev down` do.
 
 ## All the logs
 

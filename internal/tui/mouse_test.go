@@ -48,7 +48,7 @@ func TestMouse(t *testing.T) {
 }
 
 func TestMouseInAMenu(t *testing.T) {
-	screen := newShop(t, twoServices).open(80, 24)
+	screen := newShop(t, twoServices).open(80, 26)
 	screen.Press("?")
 	screen.Click("Next tab")
 	screen.Click("Next tab")
