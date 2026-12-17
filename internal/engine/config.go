@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/files"
 	"github.com/ObstinateM/lazydev/internal/workspace"
 )
 
@@ -16,10 +17,11 @@ func (e *Engine) Config(id, name string) (api.Config, error) {
 		return api.Config{}, err
 	}
 	service := target.services[0]
+	e.askGit(target.services)
 	status := e.supervisor.Status(service.ID)
-	running := map[string]string{}
+	running, received := map[string]string{}, []files.File(nil)
 	if status.State.Active() {
-		running = values(status.Spec.Env)
+		running, received = values(status.Spec.Env), status.Spec.Files
 	}
 	own := service.Using
 	from := func(set bool) string {
@@ -46,12 +48,8 @@ func (e *Engine) Config(id, name string) (api.Config, error) {
 		config.Settings = append(config.Settings, setting)
 	}
 	for _, v := range variables(target.plan, service) {
-		variable := api.Variable{
-			Name: v.name, Value: v.value, Source: v.source, Error: v.problem, From: from(slices.Contains(own.Variables, v.name)),
-		}
-		if value, found := running[v.name]; found {
-			variable.Running = &value
-		}
+		variable := v.view(running)
+		variable.From = from(slices.Contains(own.Variables, v.name))
 		config.Variables = append(config.Variables, variable)
 	}
 	absent := map[string]string{} // the From of each, by name
@@ -71,5 +69,6 @@ func (e *Engine) Config(id, name string) (api.Config, error) {
 		}
 		config.Removed = append(config.Removed, variable)
 	}
+	config.Files = e.configFiles(target.plan, service, from(slices.Contains(own.Keys, "files")), received)
 	return config, nil
 }

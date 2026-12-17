@@ -28,7 +28,7 @@ type Config struct {
 // configKeys are those of a service that a config can change too. The others
 // would make it another service: another address, other data.
 var configKeys = slices.DeleteFunc(slices.Clone(serviceKeys), func(k key[Service]) bool {
-	return !slices.Contains([]string{"command", "env", "depends_on", "ready"}, k.name)
+	return !slices.Contains([]string{"command", "env", "files", "depends_on", "ready"}, k.name)
 })
 
 // ConfigNames returns every config of the service, Default first.

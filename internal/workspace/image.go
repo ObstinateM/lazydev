@@ -105,6 +105,10 @@ func (d *decoder) container(s *Service, found map[string]bool) {
 			d.add(key.pos, "service %q runs an image, so it cannot have %s, which is %s", s.Name, key.name, key.meaning)
 		}
 	}
+	if len(s.Files) > 0 {
+		d.add(s.Files[0].Target.Pos, "service %q runs an image, so it cannot have files: a container does not see the files of the project. "+
+			"Give it the values in env", s.Name)
+	}
 	s.Dir = ""
 	switch {
 	case !found["container_port"]:

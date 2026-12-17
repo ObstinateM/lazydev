@@ -18,7 +18,8 @@ import (
 // never changes, so it is safe to keep. Make one with newPlan.
 type plan struct {
 	*workspace.Workspace
-	choices choices.Workspace
+	choices   choices.Workspace
+	templates *templates
 	// taken has the services that already run here for another workspace, and that
 	// this one uses as they are. shared has all those that another one uses. Both
 	// are by id.
@@ -56,7 +57,7 @@ func (p plan) skipped(s *workspace.Service) string {
 		return ""
 	}
 	used := declared(s)
-	for _, r := range references(s) {
+	for _, r := range references(p, s) {
 		used = append(used, r.Name)
 	}
 	var remote []string

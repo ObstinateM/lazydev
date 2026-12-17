@@ -25,6 +25,8 @@ type decoder struct {
 	loader   *loader
 	ws       *Workspace
 	includes []Field[string]
+	// included has the files that could be read among them.
+	included []included
 	// route and parents say how this file was reached, see loader.file.
 	route   []Pos
 	parents []string

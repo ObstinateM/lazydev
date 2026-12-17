@@ -97,6 +97,11 @@ func (c *Client) Config(ctx context.Context, id, service string) (api.Config, er
 	return call[api.Config](ctx, c, http.MethodGet, path, nil)
 }
 
+// Restore gives files the content that they had before LazyDev.
+func (c *Client) Restore(ctx context.Context, id string, request api.RestoreRequest) (api.RestoreResult, error) {
+	return call[api.RestoreResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/files/restore", request)
+}
+
 func (c *Client) act(ctx context.Context, id, action string, request api.ActionRequest) (api.ActionResult, error) {
 	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/"+action, request)
 }

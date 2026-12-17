@@ -58,30 +58,49 @@ type variable struct {
 func variables(p plan, s *workspace.Service) []variable {
 	var all []variable
 	for _, name := range slices.Sorted(maps.Keys(s.Env)) {
-		text := s.Env[name].Value
-		v := variable{name: name, source: text.String()}
-		value, err := text.Resolve(func(r expand.Reference) (string, error) { return p.lookup(s, r) })
-		if err != nil {
-			v.problem = err.Error()
-		}
-		v.value = value
-		all = append(all, v)
+		all = append(all, p.resolve(s, name, s.Env[name].Value))
 	}
 	return all
 }
 
+// resolve gives its final value to a text that a service receives.
+func (p plan) resolve(s *workspace.Service, name string, text expand.Text) variable {
+	v := variable{name: name, source: text.String()}
+	value, err := text.Resolve(func(r expand.Reference) (string, error) { return p.lookup(s, r) })
+	if err != nil {
+		v.problem = err.Error()
+	}
+	v.value = value
+	return v
+}
+
+// view adds what the service runs with now.
+func (v variable) view(running map[string]string) api.Variable {
+	view := api.Variable{Name: v.name, Value: v.value, Source: v.source, Error: v.problem}
+	if value, found := running[v.name]; found {
+		view.Running = &value
+	}
+	return view
+}
+
 // references returns those of every variable of a service, by the name of the
-// variable.
-func references(s *workspace.Service) []expand.Reference {
+// variable, then those of its files.
+func references(p plan, s *workspace.Service) []expand.Reference {
 	var all []expand.Reference
 	for _, name := range slices.Sorted(maps.Keys(s.Env)) {
 		all = append(all, s.Env[name].Value.References()...)
 	}
+	for _, f := range s.Files {
+		for _, text := range p.texts(s, f) {
+			all = append(all, text.References()...)
+		}
+	}
 	return all
 }
 
-// unresolved says why a service cannot start with these variables, or "".
-func unresolved(all []variable) string {
+// withoutValue names the variables that have no value, and says why. It returns
+// "" when all of them have one.
+func withoutValue(all []variable) string {
 	var reasons []string
 	names := map[string][]string{}
 	for _, v := range all {

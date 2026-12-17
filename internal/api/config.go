@@ -7,7 +7,7 @@ const DefaultConfig = "default"
 // NamedConfig is one way to set a service up.
 type NamedConfig struct {
 	Name string `json:"name"`
-	// Changes names what the config sets instead of the base: command,
+	// Changes names what the config sets instead of the base: command, files,
 	// depends_on, ready, then variables by their name. It is empty for default.
 	Changes []string `json:"changes"`
 }
@@ -43,11 +43,13 @@ type Config struct {
 	// the base that the config takes away, and those that only the running process
 	// still has, with "" in From. They have no value.
 	Removed []Variable `json:"removed"`
+	// Files are written before each start, in the order of the workspace file.
+	Files []ConfigFile `json:"files"`
 }
 
 // Setting is a key of the service other than env.
 type Setting struct {
-	// Name is command, depends_on or ready.
+	// Name is command, files, depends_on or ready.
 	Name string `json:"name"`
 	// Value is a text for a person.
 	Value string `json:"value"`

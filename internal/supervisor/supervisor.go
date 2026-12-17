@@ -13,6 +13,7 @@ import (
 
 	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/docker"
+	"github.com/ObstinateM/lazydev/internal/files"
 	"github.com/ObstinateM/lazydev/internal/graph"
 	"github.com/ObstinateM/lazydev/internal/output"
 )
@@ -26,6 +27,7 @@ type Options struct {
 	// one of what is known of their data.
 	Records, Seeds string
 	Output         *output.Store
+	Files          *files.Store
 	// StopGrace is how long a service has to end before force is used.
 	StopGrace time.Duration
 	// RestartDelay is the first delay before an automatic restart. The other
@@ -83,8 +85,8 @@ func New(options Options) *Supervisor {
 // Start starts the asked services, and the needed ones which the asked ones
 // depend on. It leaves those that run alone, and does not wait for the others.
 // A needed task that already succeeded does not run again, unless it has
-// another command or other variables now: the migration of another database is
-// another task.
+// another command, other variables or other files now: the migration of another
+// database is another task.
 func (s *Supervisor) Start(asked, needed []Spec) error {
 	held, release := s.hold(idsOf(asked, needed))
 	defer release()
@@ -173,7 +175,8 @@ func (s *Supervisor) start(held map[string]*service, asked, needed []Spec) error
 			continue
 		}
 		last := s.Status(spec.ID)
-		done := last.State == api.StateDone && last.Spec.Command == spec.Command && slices.Equal(last.Spec.Env, spec.Env)
+		done := last.State == api.StateDone && last.Spec.Command == spec.Command && slices.Equal(last.Spec.Env, spec.Env) &&
+			files.Same(last.Spec.Files, spec.Files)
 		if i < len(asked) || !spec.Task || !done {
 			lives = append(lives, newLife(spec))
 		}

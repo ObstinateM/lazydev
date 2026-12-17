@@ -19,6 +19,12 @@ type Include struct {
 	File string
 }
 
+// included is what one entry of include gives.
+type included struct {
+	pos Pos
+	ws  *Workspace
+}
+
 // loader reads a file and all those that it includes, each one once.
 type loader struct {
 	// files has what was read, by canonical path, and order in which order.
@@ -92,6 +98,7 @@ func (d *decoder) include(ws *Workspace) {
 			continue
 		}
 		d.incomplete = d.incomplete || other.incomplete || len(other.problems) > 0
+		d.included = append(d.included, included{path.Pos, other.ws})
 		itself := Include{ID: other.ws.ID, Name: other.ws.Name, File: other.ws.File}
 		for _, include := range append([]Include{itself}, other.ws.Includes...) {
 			if !slices.Contains(ws.Includes, include) {

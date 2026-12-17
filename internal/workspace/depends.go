@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"slices"
-	"strings"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -50,7 +49,7 @@ func (d *decoder) dependencies(ws *Workspace) {
 				target := ws.Service(name.Value)
 				if target == nil {
 					if !d.incomplete {
-						d.add(name.Pos, "%s depends on %q, which does not exist. %s", config.Service.label(), name.Value, d.known(ws))
+						d.add(name.Pos, "%s depends on %q, which does not exist. %s", config.Service.label(), name.Value, d.scope().known())
 					}
 					continue
 				}
@@ -62,17 +61,4 @@ func (d *decoder) dependencies(ws *Workspace) {
 		}
 	}
 	d.cycles(names, needs)
-}
-
-// known ends the message about a name that does not exist.
-func (d *decoder) known(ws *Workspace) string {
-	names := make([]string, len(ws.Services))
-	for i, service := range ws.Services {
-		names[i] = service.Name
-	}
-	text := "The services are: " + strings.Join(names, ", ")
-	if len(d.parents) > 0 {
-		text += ". A file only sees its own services and those of the files that it includes"
-	}
-	return text
 }

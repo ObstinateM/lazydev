@@ -109,7 +109,7 @@ func (e *Engine) seed(p plan, s *workspace.Service, given api.Environment) *supe
 			Dir:       s.Seed.Dir,
 			Inherited: e.inherited(s, given),
 			Env:       environment(own),
-			Problem:   unresolved(own),
+			Problem:   unresolved(p, s.Seed),
 		},
 		Database: s.Name,
 		Skipped:  p.skipped(s.Seed),

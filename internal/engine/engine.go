@@ -13,6 +13,8 @@ import (
 
 	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/choices"
+	"github.com/ObstinateM/lazydev/internal/files"
+	"github.com/ObstinateM/lazydev/internal/git"
 	"github.com/ObstinateM/lazydev/internal/home"
 	"github.com/ObstinateM/lazydev/internal/output"
 	"github.com/ObstinateM/lazydev/internal/recents"
@@ -37,6 +39,7 @@ type Engine struct {
 	output     *output.Store
 	changes    *changes
 	choices    choices.Store
+	files      *files.Store
 	list       list
 	log        *slog.Logger
 
@@ -44,6 +47,8 @@ type Engine struct {
 	opened map[string]*opened
 	// usages says who needs each service, by its id.
 	usages map[string]*usage
+	// git has what git does with the generated files, by path.
+	git map[string]git.State
 }
 
 // opened is a workspace known to the daemon.
@@ -83,9 +88,15 @@ func New(options Options) (*Engine, error) {
 	if err != nil {
 		options.Log.Error("cannot read the list of recent workspaces, it starts again", "error", err)
 	}
+	generated, err := files.Open(files.Options{Dir: options.Home.Files(), Log: options.Log})
+	if err != nil {
+		return nil, err
+	}
 	e := &Engine{
 		opened:  map[string]*opened{},
 		usages:  map[string]*usage{},
+		git:     map[string]git.State{},
+		files:   generated,
 		output:  printed,
 		changes: newChanges(),
 		choices: choices.Store{Dir: options.Home.Choices()},
@@ -96,6 +107,7 @@ func New(options Options) (*Engine, error) {
 		Records:      options.Home.Runs(),
 		Seeds:        options.Home.Seeds(),
 		Output:       printed,
+		Files:        generated,
 		StopGrace:    options.StopGrace,
 		RestartDelay: options.RestartDelay,
 		Home:         dir,

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -14,13 +15,15 @@ import (
 	"github.com/ObstinateM/lazydev/internal/client"
 )
 
-// config is the tab with the variables that a service receives from its
-// workspace. The daemon only gives their values on demand, so the tab asks for
-// them while it is open, again after each change of the workspace.
+// config is the tab with the variables and the files that a service receives
+// from its workspace. The daemon only gives their values on demand, so the tab
+// asks for them when it opens, and again after each change of the workspace.
 type config struct {
 	page
 	// asked is what the last question was about. Other answers come too late.
 	asked question
+	// again is when to ask without such a change. It is zero for never.
+	again time.Time
 	// answer is nil until the daemon has answered about this service.
 	answer *api.Config
 	err    error
@@ -32,6 +35,10 @@ type question struct {
 	revision           int
 }
 
+// filesInterval is how long what the tab says about files may be old. A
+// template, a target and git change without a word from the daemon.
+const filesInterval = 2 * time.Second
+
 func configTab() tab {
 	c := &config{}
 	c.page = page{name: "Config", text: c.text}
@@ -42,19 +49,27 @@ func (c *config) watch(m *model, open bool) tea.Cmd {
 	ws, _ := m.workspace()
 	service, found := m.service()
 	now := question{m.link.client, ws.ID, service.Name, m.revision}
-	if !open || !found || now == c.asked || now.client == nil {
+	if !open {
+		c.again = time.Now()
+		return nil
+	}
+	late := !c.again.IsZero() && !time.Now().Before(c.again)
+	if !found || now.client == nil || now == c.asked && !late {
 		return nil
 	}
 	if now.workspace != c.asked.workspace || now.service != c.asked.service {
 		c.answer, c.err = nil, nil
 	}
-	c.asked = now
+	c.asked, c.again = now, time.Time{}
 	ctx := m.ctx
 	return func() tea.Msg {
 		answer, err := now.client.Config(ctx, now.workspace, now.service)
 		return update(func(*model) tea.Cmd {
 			if c.asked == now {
 				c.answer, c.err = &answer, err
+				if err != nil || len(answer.Files) > 0 {
+					c.again = time.Now().Add(filesInterval)
+				}
 			}
 			return nil
 		})
@@ -73,11 +88,11 @@ func (c *config) text(m *model, width int) []string {
 		return paragraph(t.bad, c.err.Error(), width)
 	case c.answer == nil: // it comes at once, so a text would only flicker
 		return nil
-	case len(c.answer.Variables)+len(c.answer.Removed) == 0 && !service.HasConfigs():
+	case len(c.answer.Variables)+len(c.answer.Removed)+len(c.answer.Files) == 0 && !service.HasConfigs():
 		return t.nothing(width, "No variables.", "",
 			service.Name+" only gets those of the terminal that starts it. Add others under env in the file.")
 	}
-	return t.values(service, *c.answer, width)
+	return append(t.values(service, *c.answer, width), t.files(service, *c.answer, width)...)
 }
 
 // values lists what a service receives. With configs, it also has the other
@@ -99,59 +114,81 @@ func (t theme) values(service api.Service, config api.Config, width int) []strin
 	for _, v := range slices.Concat(config.Variables, config.Removed) {
 		measure(v.Name, v.From)
 	}
-	names, origins = min(names, width/3), min(origins, width/4)
-
-	var lines []string
+	rows := values{theme: t, names: min(names, width/3), origins: min(origins, width/4), width: width}
 	if service.HasConfigs() {
-		lines = append(t.entry("Config", t.configInFull(service), names, width), "")
+		rows.lines = append(t.entry("Config", t.configInFull(service), rows.names, width), "")
 	}
-	add := func(name, from string, value span) {
-		origin := ""
-		if origins > 0 {
-			style := t.muted
-			if from != api.DefaultConfig {
-				style = t.changed
-			}
-			origin = style.Render(ansi.Truncate(from, origins-1, "…"))
-		}
-		lines = append(lines, t.sourced(name, origin, value, names, origins, width)...)
-	}
-	old := func(name string, running *string) {
-		now := "runs without it"
-		if running != nil {
-			now = "runs with " + visible(*running)
-		}
-		switch {
-		case slices.Contains(service.Outdated, name):
-			add("", "", span{now + " until a restart", t.busy})
-		case slices.Contains(service.Differs, name) && service.StartedBy != nil:
-			add("", "", span{now + ", as " + service.StartedBy.Name + " started it", t.busy})
-		}
-	}
-
 	for _, s := range config.Settings {
-		add(s.Name, s.From, t.optional(s.Value))
+		rows.add(s.Name, s.From, t.optional(s.Value))
 		if s.Running != nil && *s.Running == "" {
 			s.Running = nil
 		}
-		old(s.Name, s.Running)
+		rows.old(s.Running, why(service, s.Name))
 	}
 	for _, v := range config.Variables {
-		if v.Error != "" {
-			add(v.Name, v.From, span{"no value: " + v.Error, t.bad})
-		} else {
-			add(v.Name, v.From, span{visible(v.Value), t.plain})
-		}
-		if v.Source != v.Value {
-			add("", "", span{"from " + visible(v.Source), t.muted})
-		}
-		old(v.Name, v.Running)
+		rows.variable(v, why(service, v.Name))
 	}
 	for _, v := range config.Removed {
-		add(v.Name, v.From, span{"removed", t.muted})
-		old(v.Name, v.Running)
+		rows.add(v.Name, v.From, span{"removed", t.muted})
+		rows.old(v.Running, why(service, v.Name))
 	}
-	return lines
+	return rows.lines
+}
+
+// values is a list of names with their values.
+type values struct {
+	theme
+	// names and origins are the widths of their columns. Without the second one,
+	// nothing says which config gives a value.
+	names, origins, width int
+	lines                 []string
+}
+
+func (r *values) add(name, from string, value span) {
+	origin := ""
+	if r.origins > 0 {
+		style := r.muted
+		if from != api.DefaultConfig {
+			style = r.changed
+		}
+		origin = style.Render(ansi.Truncate(from, r.origins-1, "…"))
+	}
+	r.lines = append(r.lines, r.sourced(name, origin, value, r.names, r.origins, r.width)...)
+}
+
+// why says why a service runs with something else than what the workspace
+// gives it now, as the end of a sentence. It is "" when it does not.
+func why(service api.Service, name string) string {
+	switch {
+	case slices.Contains(service.Outdated, name):
+		return " until a restart"
+	case slices.Contains(service.Differs, name) && service.StartedBy != nil:
+		return ", as " + service.StartedBy.Name + " started it"
+	}
+	return ""
+}
+
+// old says what the service has instead of the value above, unless why is "".
+func (r *values) old(running *string, why string) {
+	now := "runs without it"
+	if running != nil {
+		now = "runs with " + visible(*running)
+	}
+	if why != "" {
+		r.add("", "", span{now + why, r.busy})
+	}
+}
+
+func (r *values) variable(v api.Variable, why string) {
+	if v.Error != "" {
+		r.add(v.Name, v.From, span{"no value: " + v.Error, r.bad})
+	} else {
+		r.add(v.Name, v.From, span{visible(v.Value), r.plain})
+	}
+	if v.Source != v.Value && v.Source != v.Name {
+		r.add("", "", span{"from " + visible(v.Source), r.muted})
+	}
+	r.old(v.Running, why)
 }
 
 // sourced is an entry with a word between its name and its value.
