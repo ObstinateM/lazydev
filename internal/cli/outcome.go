@@ -27,7 +27,8 @@ const (
 	exitBroken
 	// exitRequest: the command cannot be done as it is written. Nothing was done.
 	exitRequest
-	// exitWorkspace: the workspace file is missing or has mistakes.
+	// exitWorkspace: the workspace file is missing or has mistakes, or a variable
+	// that it reads is not set. Nothing was started.
 	exitWorkspace
 	// exitService: the rest was done, and a service failed.
 	exitService
@@ -40,7 +41,8 @@ const (
 const exitCodesHelp = `  0  done
   1  LazyDev itself failed, such as a daemon that cannot start
   2  wrong command, flag or name; nothing was done
-  3  the workspace file is missing or has mistakes
+  3  the workspace file is missing or has mistakes, or a ${env.NAME} that it
+     reads is not set; nothing was started
   4  a service failed, or could not start or stop
   5  the time of --timeout is over; the services go on starting
   6  refused, because something would be lost; the hint says how to insist`
@@ -51,7 +53,7 @@ func exitCode(code api.ErrorCode) int {
 	case api.CodeWrongUsage, api.CodeBadRequest, api.CodeAmbiguousName, api.CodeServiceNotFound,
 		api.CodeModeNotFound, api.CodeConfigNotFound, api.CodePresetNotFound:
 		return exitRequest
-	case api.CodeWorkspaceNotFound, api.CodeInvalidWorkspace:
+	case api.CodeWorkspaceNotFound, api.CodeInvalidWorkspace, api.CodeMissingVariable:
 		return exitWorkspace
 	case api.CodeServiceFailed:
 		return exitService

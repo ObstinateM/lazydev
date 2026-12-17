@@ -11,8 +11,8 @@ type Error struct {
 	// Workspace is the id of the one that was refused, for CodeInvalidWorkspace.
 	// It is in the list all the same.
 	Workspace string `json:"workspace,omitempty"`
-	// Hint says what to do next, often as a command. Only the command line fills
-	// it, because what to do depends on the client.
+	// Hint says what to do next, often as a command. The daemon fills it when the
+	// answer is the same for every client, and the command line adds the others.
 	Hint string `json:"hint,omitempty"`
 }
 

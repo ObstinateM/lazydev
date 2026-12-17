@@ -146,3 +146,26 @@ services:
 		t.Errorf("code %d, %+v", code, got)
 	}
 }
+
+// A start that lacks a variable is refused before anything starts: the file or
+// the terminal must change, not a service.
+func TestUpWaitWithoutAVariable(t *testing.T) {
+	t.Parallel()
+	term := newTerminal(t, `name: shop
+services:
+  db: { command: sleep 1000 }
+  orders: { command: sleep 1000, depends_on: [db], env: { TOKEN: "${env.LAZY_TOKEN_16}" } }
+`)
+	failure := term.fails(3, "up", "--wait")
+	if failure.Error.Code != "missing_variable" || len(failure.Error.Problems) != 1 || failure.Error.Problems[0].Line != 4 ||
+		!strings.Contains(failure.Error.Hint, "${env.LAZY_TOKEN_16:-value}") {
+		t.Errorf("%+v", failure.Error)
+	}
+	if state := term.status()["db"].State; state != api.StateStopped {
+		t.Errorf("db is %s", state)
+	}
+	term.env = []string{"LAZY_TOKEN_16=x"}
+	if got, code := term.act("up", "--wait"); code != 0 || got.ready() != "db orders" {
+		t.Errorf("code %d, %+v", code, got)
+	}
+}
