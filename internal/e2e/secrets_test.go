@@ -108,10 +108,10 @@ func TestLocalFileAndSecretsFromTheCommandLine(t *testing.T) {
 
 	// Nothing that a command prints has it, and nothing on the disk but the copies
 	// of generated files.
-	for _, args := range [][]string{{"status"}, {"status", "--json"}, {"config"}, {"config", "orders"}, {"files"}, {"mode"}, {"preset"}, {"preset", "--json"}, {"list", "--json"}, {"logs"}, {"logs", "--json"}} {
-		stdout, stderr, _ := term.run(args...)
-		if strings.Contains(stdout+stderr, theSecret) {
-			t.Errorf("lazydev %v shows the secret:\n%s%s", args, stdout, stderr)
+	for _, args := range [][]string{{"status"}, {"status", "--json"}, {"config"}, {"config", "orders"}, {"files"}, {"mode"}, {"preset"}, {"preset", "--json"}, {"ls"}, {"ls", "--json"}, {"logs"}, {"logs", "--json"}} {
+		stdout, stderr, code := term.run(args...)
+		if code != 0 || strings.Contains(stdout+stderr, theSecret) {
+			t.Errorf("lazydev %v ends with code %d, or shows the secret:\n%s%s", args, code, stdout, stderr)
 		}
 	}
 	err := filepath.WalkDir(term.home, func(path string, entry fs.DirEntry, err error) error {
