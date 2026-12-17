@@ -100,7 +100,7 @@ func Schema() ([]byte, error) {
 		"preset": map[string]any{"type": "object", "propertyNames": pattern(serviceName.String()), "additionalProperties": oneOf(text(), ref("choice"))},
 		"remote": map[string]any{"type": "string", "description": "Full address of the deployed service, such as https://billing.int.example.com."},
 	}
-	var missing []string
+	var missing, unknown []string
 	for _, m := range tables {
 		source := docs[m.name]
 		if m.name == "config" {
@@ -114,27 +114,25 @@ func Schema() ([]byte, error) {
 				continue
 			}
 			property := map[string]any{"description": d.about}
-			for k, v := range d.shape {
-				property[k] = v
-			}
+			maps.Copy(property, d.shape)
 			properties[name] = property
 		}
 		if m.name != "config" {
 			for name := range source {
 				if !slices.Contains(m.keys, name) {
-					missing = append(missing, m.name+"."+name+" is not a key of the format")
+					unknown = append(unknown, m.name+"."+name)
 				}
 			}
 		}
 		object := map[string]any{"type": "object", "additionalProperties": false, "properties": properties}
-		for k, v := range m.extra {
-			object[k] = v
-		}
+		maps.Copy(object, m.extra)
 		definitions[m.name] = object
 	}
-	if len(missing) > 0 {
+	if len(missing) > 0 || len(unknown) > 0 {
 		slices.Sort(missing)
-		return nil, fmt.Errorf("the schema has no description for: %s", strings.Join(missing, ", "))
+		slices.Sort(unknown)
+		return nil, fmt.Errorf("the schema has no description for [%s], and describes keys that the parser does not know: [%s]",
+			strings.Join(missing, ", "), strings.Join(unknown, ", "))
 	}
 	root := definitions["workspace"].(map[string]any)
 	delete(definitions, "workspace")
@@ -178,11 +176,11 @@ func portShape() map[string]any {
 }
 
 // scalar is a single value, which the file may write as a number or a boolean.
-func scalar() map[string]any { return typed2("string", "number", "boolean") }
+func scalar() map[string]any { return types("string", "number", "boolean") }
 
 // variables have single values. In a config, null removes one.
 func variables() map[string]any {
-	return map[string]any{"type": "object", "additionalProperties": typed2("string", "number", "boolean", "null")}
+	return map[string]any{"type": "object", "additionalProperties": types("string", "number", "boolean", "null")}
 }
 
 // named is a map whose keys are names, such as services.
@@ -192,4 +190,4 @@ func named(definition string) map[string]any {
 	}
 }
 
-func typed2(names ...string) map[string]any { return map[string]any{"type": names} }
+func types(names ...string) map[string]any { return map[string]any{"type": names} }
