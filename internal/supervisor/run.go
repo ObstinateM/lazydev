@@ -52,10 +52,11 @@ func (r *result) logged() string {
 // or because its life ended. Without any process, for the same reason, it
 // returns nil.
 func (s *Supervisor) run(l *life, restarts int) *result {
-	ctx, spec := l.ctx, l.spec
+	ctx, spec := l.ctx, s.specOf(l)
 	interrupted := false
 	s.update(spec.ID, func(status *Status) {
 		if interrupted = ctx.Err() != nil; !interrupted {
+			spec = l.spec // from here on, an amendment waits for the process
 			*status = Status{State: api.StateStarting, Spec: spec, ExitCode: status.ExitCode, Restarts: restarts}
 		}
 	})

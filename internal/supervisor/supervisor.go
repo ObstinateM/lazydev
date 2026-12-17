@@ -109,6 +109,20 @@ func (s *Supervisor) Restart(asked, needed []Spec) error {
 	return err
 }
 
+// Halt stops services that start again soon. What waits for one of them keeps
+// waiting, so the caller must either start them or Stop them after. It returns
+// those that could not be stopped.
+func (s *Supervisor) Halt(ids []string) map[string]error {
+	held, release := s.hold(ids)
+	defer release()
+	return s.stop(held, ids, func(id string) {
+		// Also one that waited, or that crashed on its own in the meantime.
+		s.update(id, func(status *Status) {
+			status.State, status.Ready, status.NotReady = api.StateStopping, false, ""
+		})
+	})
+}
+
 // Stop ends the services with everything they started, each one after those
 // that need it. It is not an error when a service does not run. The result has
 // the services that could not be stopped.

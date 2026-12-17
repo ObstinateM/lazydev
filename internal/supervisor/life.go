@@ -20,6 +20,7 @@ const (
 // life is one start that was asked for, until the service is over. It covers
 // the wait for what the service needs, its runs, and the delays between them.
 type life struct {
+	// spec belongs to mu once the life has begun: see Amend.
 	spec   Spec
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -47,10 +48,10 @@ func (l *life) end() error {
 func (s *Supervisor) live(l *life) {
 	defer close(l.over)
 	defer l.cancel()
-	spec := l.spec
 	// row counts the failures that follow each other.
 	for row, restarts := 0, 0; ; {
-		result := s.await(l.ctx, spec, restarts)
+		spec := s.specOf(l)
+		result := s.await(l, restarts)
 		began := time.Now()
 		if result == nil {
 			result = s.run(l, restarts)
@@ -102,15 +103,17 @@ func (s *Supervisor) conclude(spec Spec, result *result) {
 }
 
 // await waits until everything that the service needs is ready. It returns a
-// failure when that cannot come any more.
-func (s *Supervisor) await(ctx context.Context, spec Spec, restarts int) *result {
+// failure when that cannot come any more. An amendment of the needs counts at
+// once.
+func (s *Supervisor) await(l *life, restarts int) *result {
+	spec := s.specOf(l)
 	if spec.Problem != "" {
 		return &result{state: api.StateFailed, reason: spec.Problem}
 	}
 	var lost *result
 	check := func() (met bool) {
 		met = true
-		for _, need := range spec.Needs {
+		for _, need := range l.spec.Needs {
 			status := s.status(need.ID)
 			if status.Ready {
 				continue
@@ -128,9 +131,9 @@ func (s *Supervisor) await(ctx context.Context, spec Spec, restarts int) *result
 	s.mu.Unlock()
 	if !met {
 		s.update(spec.ID, func(status *Status) {
-			*status = Status{State: api.StateWaiting, Spec: spec, ExitCode: status.ExitCode, Restarts: restarts}
+			*status = Status{State: api.StateWaiting, Spec: l.spec, ExitCode: status.ExitCode, Restarts: restarts}
 		})
-		_ = s.until(ctx, check)
+		_ = s.until(l.ctx, check)
 	}
 	return lost
 }
