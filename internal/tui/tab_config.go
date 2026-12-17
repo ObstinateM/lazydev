@@ -63,7 +63,6 @@ func (c *config) watch(m *model, open bool) tea.Cmd {
 
 func (c *config) text(m *model, width int) []string {
 	t := m.theme
-	ws, _ := m.workspace()
 	service, found := m.service()
 	switch {
 	case m.onAll():
@@ -78,12 +77,12 @@ func (c *config) text(m *model, width int) []string {
 		return t.nothing(width, "No variables.", "",
 			service.Name+" only gets those of the terminal that starts it. Add others under env in the file.")
 	}
-	return t.values(ws, service, *c.answer, width)
+	return t.values(service, *c.answer, width)
 }
 
 // values lists what a service receives. With configs, it also has the other
 // keys that they can change, and a column says where each value comes from.
-func (t theme) values(ws api.Workspace, service api.Service, config api.Config, width int) []string {
+func (t theme) values(service api.Service, config api.Config, width int) []string {
 	if !service.HasConfigs() {
 		config.Settings = nil // the Info tab has them
 	}
@@ -117,50 +116,40 @@ func (t theme) values(ws api.Workspace, service api.Service, config api.Config, 
 		}
 		lines = append(lines, t.sourced(name, origin, value, names, origins, width)...)
 	}
-	old := func(name string, value, running *string) {
+	old := func(name string, running *string) {
 		now := "runs without it"
 		if running != nil {
 			now = "runs with " + visible(*running)
 		}
-		same := value == nil && running == nil || value != nil && running != nil && *value == *running
-		switch others := ws.Others(service); {
+		switch {
 		case slices.Contains(service.Outdated, name):
 			add("", "", span{now + " until a restart", t.busy})
-		case !same && len(others) > 0 && service.State.Active():
-			// One of them started it, with its own choices.
-			add("", "", span{now + ", for " + workspaceNames(others), t.busy})
+		case slices.Contains(service.Differs, name) && service.StartedBy != nil:
+			add("", "", span{now + ", as " + service.StartedBy.Name + " started it", t.busy})
 		}
-	}
-	some := func(value string) *string {
-		if value == "" {
-			return nil
-		}
-		return &value
 	}
 
 	for _, s := range config.Settings {
 		add(s.Name, s.From, t.optional(s.Value))
-		if s.Running != nil {
-			s.Running = some(*s.Running)
+		if s.Running != nil && *s.Running == "" {
+			s.Running = nil
 		}
-		old(s.Name, some(s.Value), s.Running)
+		old(s.Name, s.Running)
 	}
 	for _, v := range config.Variables {
-		var value *string
 		if v.Error != "" {
 			add(v.Name, v.From, span{"no value: " + v.Error, t.bad})
 		} else {
-			value = &v.Value
 			add(v.Name, v.From, span{visible(v.Value), t.plain})
 		}
 		if v.Source != v.Value {
 			add("", "", span{"from " + visible(v.Source), t.muted})
 		}
-		old(v.Name, value, v.Running)
+		old(v.Name, v.Running)
 	}
 	for _, v := range config.Removed {
 		add(v.Name, v.From, span{"removed", t.muted})
-		old(v.Name, nil, v.Running)
+		old(v.Name, v.Running)
 	}
 	return lines
 }

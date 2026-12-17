@@ -41,6 +41,9 @@ func serviceInfo(t theme, ws api.Workspace, service api.Service, width int) []st
 	if len(service.Outdated) > 0 {
 		add("Outdated", span{strings.Join(service.Outdated, ", ") + " changed since its start, r restarts it", t.busy})
 	}
+	if len(service.Differs) > 0 && service.StartedBy != nil {
+		add("Differs", span{strings.Join(service.Differs, ", ") + ", as " + service.StartedBy.Name + " started it, r restarts it for all", t.busy})
+	}
 	if service.File != ws.File {
 		add("From", span{service.Origin, t.plain})
 		add("", span{short(service.File), t.path})

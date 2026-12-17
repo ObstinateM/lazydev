@@ -110,6 +110,8 @@ func serviceDetail(t theme, service api.Service) span {
 			return span{"without " + missing, t.busy}
 		case len(service.Outdated) > 0:
 			return span{"outdated", t.busy}
+		case len(service.Differs) > 0 && service.StartedBy != nil:
+			return span{"as in " + service.StartedBy.Name, t.busy}
 		case service.Port != nil:
 			return span{":" + strconv.Itoa(*service.Port), t.muted}
 		}

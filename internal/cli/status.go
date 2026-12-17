@@ -40,6 +40,8 @@ or "" means that there is no value.
     file, origin    the file that defines it, and the name of its workspace
     used_by         the workspaces that it runs for, a list of id, name and file
     shared_with     the other workspaces with this service, as a same list
+    started_by      the one whose modes and configs the current run has, or null
+    differs         like outdated, but because another workspace started it
     type            service, or task for a command that ends
     mode            local, off, or the name of a remote
     wanted_mode     the one chosen here; mode is still local while another

@@ -196,3 +196,23 @@ func TestEditTheFileOfAnIncludedService(t *testing.T) {
 		t.Errorf("the file of shop is %s", got)
 	}
 }
+
+// The config of a service that runs is the one of the workspace that started it.
+func TestConfigOfAServiceThatAnotherWorkspaceStarted(t *testing.T) {
+	s, shop, blog := newTeam(t, "  db: { command: sleep 1000, env: { LEVEL: info }, configs: { debug: { env: { LEVEL: debug } } } }\n")
+	s.up(shop)
+	s.up(blog)
+	screen := s.start("blog", 120, 35)
+	screen.ExpectLine("● db")
+	screen.Press("j", "c", "j", "enter")
+	screen.ExpectLine("● db", "+debug", "as in shop")
+	screen.ExpectLine("blog", "1 warning")
+	screen.Press("]")
+	screen.ExpectLine("LEVEL", "debug")
+	screen.ExpectLine("runs with info, as shop started it")
+	screen.Press("]")
+	screen.ExpectLine("Differs", "LEVEL, as shop started it, r restarts it for all")
+	screen.Press("r")
+	screen.ExpectNo("as in shop", "Differs", "1 warning")
+	screen.ExpectLine("● db", "+debug")
+}

@@ -94,8 +94,11 @@ type Service struct {
 	// SharedWith has the other known workspaces with this service, whether they
 	// run or not.
 	SharedWith []WorkspaceRef `json:"shared_with"`
-	Type       ServiceType    `json:"type"`
-	State      State          `json:"state"`
+	// StartedBy is the workspace whose modes and configs the current run has, or
+	// null when it does not run or when that workspace does not use it any more.
+	StartedBy *WorkspaceRef `json:"started_by"`
+	Type      ServiceType   `json:"type"`
+	State     State         `json:"state"`
 	// Mode is where the service runs: local, off, or the name of a remote.
 	Mode string `json:"mode"`
 	// WantedMode is the one that was chosen here, or else the one of the file. It
@@ -118,6 +121,10 @@ type Service struct {
 	// container_port, data, depends_on, ready and mode. A restart applies the
 	// new values.
 	Outdated []string `json:"outdated"`
+	// Differs names in the same way what the service has because another
+	// workspace started it, with its own modes and configs. A restart from here
+	// changes it for all.
+	Differs []string `json:"differs"`
 	// Skipped says why a task does not run in the current modes: it would run
 	// against something remote. It goes with the state skipped, and is ""
 	// otherwise.

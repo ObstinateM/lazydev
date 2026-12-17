@@ -19,9 +19,10 @@ type sharing struct {
 	users []api.WorkspaceRef
 	// with has the other known workspaces that have it, running or not.
 	with []api.WorkspaceRef
-	// starter is who started it with its own modes, when that is another workspace
-	// which still uses it.
-	starter *plan
+	// starter is who started the current run, if that workspace still uses the
+	// service, and plan is its plan when it is not this one.
+	starter *api.WorkspaceRef
+	plan    *plan
 	// called names the other users, as in "shop uses it".
 	called string
 }
@@ -38,10 +39,14 @@ func (e *Engine) sharing(target selection) map[string]sharing {
 		if len(others) > 0 {
 			now.called = e.called(others)
 		}
-		for _, o := range others {
-			if starter := e.usages[s.ID].starter; starter == o.definition.ID && has(o.definition, s) {
+		for _, o := range users {
+			if e.usages[s.ID].starter != o.definition.ID || !e.supervisor.Status(s.ID).State.Active() {
+				continue
+			}
+			now.starter = &refs([]*opened{o})[0]
+			if o.definition.ID != id && has(o.definition, s) {
 				p := e.planOf(o)
-				now.starter = &p
+				now.plan = &p
 			}
 		}
 		var with []*opened
@@ -57,13 +62,17 @@ func (e *Engine) sharing(target selection) map[string]sharing {
 	return all
 }
 
-// outdated is what a restart would change for the workspace that started the
-// service. The choices of another one are no change: see sharedWarnings.
-func (s sharing) outdated(p plan, service *workspace.Service, received supervisor.Spec) []string {
-	if s.starter != nil {
-		return outdated(*s.starter, s.starter.Service(service.Name), received)
+// changes compares what a service was started with and the plan of who started
+// it: what is outdated is so for every workspace. Where the plan of this
+// workspace says something else again, the service only differs, because each
+// workspace has its own modes and configs.
+func (s sharing) changes(p plan, service *workspace.Service, received supervisor.Spec) (old, differs []string) {
+	here := outdated(p, service, received)
+	if s.plan == nil {
+		return here, nil
 	}
-	return outdated(p, service, received)
+	old = outdated(*s.plan, s.plan.Service(service.Name), received)
+	return old, slices.DeleteFunc(here, func(name string) bool { return slices.Contains(old, name) })
 }
 
 // sharedWarnings says where a service is not as this workspace wants it, because
@@ -78,14 +87,18 @@ func (e *Engine) sharedWarnings(p plan, s *workspace.Service, shared sharing) []
 		}
 		all = append(all, fmt.Sprintf("%s is local here too, because %s. Its mode %s applies once it has stopped", s.Name, reason, wanted))
 	}
-	if shared.starter == nil || !shared.uses || !status.State.Active() || status.State == api.StateStopping {
+	if !shared.uses || !status.State.Active() || status.State == api.StateStopping {
 		return all
 	}
-	before := shared.outdated(p, s, status.Spec)
-	here := slices.DeleteFunc(outdated(p, s, status.Spec), func(name string) bool { return slices.Contains(before, name) })
-	if len(here) > 0 {
+	_, differs := shared.changes(p, s, status.Spec)
+	switch config := status.Spec.Written[configKey]; {
+	case len(differs) == 0:
+	case config != s.Using.Name:
+		all = append(all, fmt.Sprintf("%s keeps its config %s, because %s started it. To restart it with %s, for all: lazydev restart %[1]s",
+			s.Name, config, shared.starter.Name, s.Using.Name))
+	default:
 		all = append(all, fmt.Sprintf("%s runs as %s started it, with another %s than here. To restart it as here, for all: lazydev restart %[1]s",
-			s.Name, shared.starter.Name, joinNames(here)))
+			s.Name, shared.starter.Name, joinNames(differs)))
 	}
 	return all
 }

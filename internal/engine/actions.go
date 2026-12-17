@@ -159,12 +159,12 @@ func (e *Engine) begin(id string, request api.ActionRequest, restart bool) (
 // have to be there: they start if they are down. It returns the ids of all.
 func (e *Engine) start(p plan, services, joined []*workspace.Service, restart bool, given api.Environment) (started []string, err error) {
 	all := withNeeds(p, slices.Concat(services, joined))
-	waiting, done := e.join(p, all, services, restart)
+	settled, done := e.join(p, all, services, restart)
 	defer done()
 	var asked, needed []supervisor.Spec
 	for _, service := range all {
 		started = append(started, service.ID)
-		if waiting[service.ID] {
+		if settled[service.ID] {
 			continue
 		}
 		spec := e.spec(p, service, given)

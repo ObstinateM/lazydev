@@ -76,8 +76,11 @@ func settings(s *workspace.Service) []setting {
 	}
 }
 
+// configKey has the name of the config next to its settings.
+const configKey = "config"
+
 func settingsByName(s *workspace.Service) map[string]string {
-	all := map[string]string{}
+	all := map[string]string{configKey: s.Using.Name}
 	for _, setting := range settings(s) {
 		all[setting.name] = setting.value
 	}

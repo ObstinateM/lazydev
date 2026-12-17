@@ -69,6 +69,7 @@ func (e *Engine) viewService(p plan, s *workspace.Service, shared sharing) api.S
 		ExitCode:   status.ExitCode,
 		Error:      status.Error,
 		Outdated:   []string{},
+		Differs:    []string{},
 		Restarts:   status.Restarts,
 		RestartAt:  optional(status.RestartAt),
 	}
@@ -76,7 +77,7 @@ func (e *Engine) viewService(p plan, s *workspace.Service, shared sharing) api.S
 		view.Type = api.TypeTask
 	}
 	if status.State != api.StateStopped {
-		view.UsedBy = append(view.UsedBy, shared.users...)
+		view.UsedBy, view.StartedBy = append(view.UsedBy, shared.users...), shared.starter
 	}
 	if status.State.Active() {
 		view.Port, view.Command, view.Path = optional(status.Spec.Port), status.Spec.Command, status.Spec.Dir
@@ -85,7 +86,8 @@ func (e *Engine) viewService(p plan, s *workspace.Service, shared sharing) api.S
 			view.Image, view.Data = image.Name, image.Data
 		}
 		if status.State != api.StateStopping && has(p.Workspace, s) {
-			view.Outdated = append(view.Outdated, shared.outdated(p, s, status.Spec)...)
+			old, differs := shared.changes(p, s, status.Spec)
+			view.Outdated, view.Differs = append(view.Outdated, old...), append(view.Differs, differs...)
 		}
 		// It may have started with a service that has left this machine since.
 		view.Missing = slices.DeleteFunc(view.Missing, func(name string) bool {

@@ -105,31 +105,34 @@ func (e *Engine) plan(id string) plan {
 // join makes a workspace use the services that it is about to start, and those
 // that it finds up. The named ones are those that this start is about, the others
 // are only needed. It returns the ids of those that wait for something on behalf
-// of another workspace, which must not get the plan of this one. done is for when
-// the supervisor has the rest.
-func (e *Engine) join(p plan, all, named []*workspace.Service, restart bool) (waiting map[string]bool, done func()) {
+// of another workspace, or are done for it: they must not get the plan of this
+// one. done is for when the supervisor has the rest.
+func (e *Engine) join(p plan, all, named []*workspace.Service, restart bool) (settled map[string]bool, done func()) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	o := e.opened[p.ID]
 	if !e.running(o) {
 		o.taken = maps.Clone(p.taken)
 	}
-	waiting = map[string]bool{}
+	settled = map[string]bool{}
 	for _, s := range all {
 		status := e.supervisor.Status(s.ID)
 		asked, shared := slices.Contains(named, s), len(e.others(p.ID, s.ID)) > 0
 		idle := status.State == api.StateWaiting || status.State == api.StateRestarting
 		switch {
+		case !asked && shared && status.State == api.StateDone && e.followsStarter(s, status.Spec):
+			// It is done for all, also when this workspace would run it otherwise.
+			settled[s.ID] = true
 		case !status.State.Active(), asked && (restart || idle), idle && !shared:
 			e.renew(s.ID, p.ID)
 		case shared:
-			waiting[s.ID] = idle
+			settled[s.ID] = idle
 			e.joinNeeds(o, status.Spec)
 		}
 		e.usages[s.ID].by[p.ID] = true
 	}
 	o.launching++
-	return waiting, func() {
+	return settled, func() {
 		e.mu.Lock()
 		o.launching--
 		e.mu.Unlock()
@@ -137,6 +140,17 @@ func (e *Engine) join(p plan, all, named []*workspace.Service, restart bool) (wa
 			e.serviceChanged(s.ID)
 		}
 	}
+}
+
+// followsStarter tells whether a task that another workspace started did what
+// that one would still start it for. e.mu is held.
+func (e *Engine) followsStarter(s *workspace.Service, received supervisor.Spec) bool {
+	starter := e.opened[e.usages[s.ID].starter]
+	if starter == nil || !has(starter.definition, s) || !e.uses(starter.definition.ID, s.ID) {
+		return false
+	}
+	other := e.planOf(starter)
+	return len(outdated(other, other.Service(s.Name), received)) == 0
 }
 
 // take decides what a new choice of modes means for the services that also run
