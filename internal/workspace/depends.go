@@ -45,11 +45,15 @@ func (d *decoder) dependencies(ws *Workspace) {
 				continue // it has those of the base
 			}
 			for _, name := range config.Service.DependsOn {
-				if slices.Contains(names, name.Value) {
-					needs[service.Name] = append(needs[service.Name], need{name, config.Name})
-				} else {
+				target := ws.Service(name.Value)
+				if target == nil {
 					d.add(name.Pos, "%s depends on %q, which does not exist. The services are: %s",
 						config.Service.label(), name.Value, strings.Join(names, ", "))
+					continue
+				}
+				needs[service.Name] = append(needs[service.Name], need{name, config.Name})
+				for _, definition := range target.Configs {
+					definition.Service.Serves = true
 				}
 			}
 		}

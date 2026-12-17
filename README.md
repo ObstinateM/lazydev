@@ -101,7 +101,7 @@ When something fails:
 
 `lazydev down` stops a service after those that need it. `lazydev down orders-db` stops only the database, and leaves what needs it running.
 
-A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for the whole workspace, or with its name. When it is only needed by the service that you start, it runs if it has not succeeded since the last `lazydev down` or the start of the daemon. So `lazydev restart orders` does not run the migrations again, unless their variables changed, for example the address of the database.
+A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for the whole workspace, or with its name. When it is only needed by the service that you start, it runs if it has not succeeded since the last `lazydev down` or the start of the daemon. So `lazydev restart orders` does not run the migrations again, unless their command or their variables changed, for example the address of the database.
 
 ## Local or remote
 
@@ -188,6 +188,57 @@ A service with an `image` has the same modes, `remotes` and `${...}`. See [Datab
 - A database that is remote or `off` has no container here, and its local data waits for its return. `lazydev db reset` and `D` refuse it, so that nobody takes the local data for the remote one.
 - The port of an image answers on `127.0.0.1` only. Node 17 to 19 try `::1` first for `localhost` and stop there: with them, write `127.0.0.1:${orders-db.port}`.
 
+## Named configs
+
+A service can be set up in several ways. Give each one a name under `configs`, with only what it changes:
+
+```yaml
+name: shop
+services:
+  orders:
+    path: apps/orders
+    command: pnpm start:dev
+    port: 3001
+    depends_on: [billing]
+    ready: { http: /health }
+    env: { LOG_LEVEL: info, BILLING_URL: "${billing.url}" }
+    configs:
+      debug:
+        command: pnpm start:debug
+        env: { LOG_LEVEL: debug }          # BILLING_URL stays
+      mock-billing:
+        depends_on: []                     # replaces the list
+        env: { BILLING_URL: null, BILLING: mock }
+  billing: { path: apps/billing, command: pnpm start:dev, port: 3002 }
+```
+
+```sh
+lazydev config                    # the config of each service
+lazydev config orders             # the configs of orders, and what they change
+lazydev config orders debug       # choose one
+lazydev config orders --default   # back to the config of the file
+lazydev config --default          # the same for every service
+```
+
+In the terminal UI, `c` opens a menu that does the same.
+
+The service without any config is called `default`. `config: debug` next to `configs` makes another one the default of the file. LazyDev remembers the choice in the same way as a mode. When the file does not have the chosen config any more, the default applies and `lazydev status` says so.
+
+| Key of a config | What it does |
+| --- | --- |
+| `env` | Each variable replaces or completes those of the base. `null` removes one: the service then gets the one of your terminal, if there is one. |
+| `command` | Replaces the command. |
+| `depends_on` | Replaces the whole list. `[]` empties it. |
+| `ready` | Replaces the whole check, with its `timeout`. `{}` goes back to the port. |
+
+These are the only keys, also for an image. The others, such as `port`, `image` or `data`, would change the address of the service or the data that it keeps.
+
+The mode says where a service runs, and the config how it is set up. They are two separate choices: the config of a remote or `off` service waits until it is `local` again.
+
+A service that runs keeps what it has and shows as `outdated` until you restart it. The restart also starts what the new config needs. `lazydev up` for the whole workspace leaves out what only other configs need, such as a mock or the service that it replaces. One that was still waiting has received nothing yet, so it goes on with the new config.
+
+Every config is checked when the file is read, also those that are not in use. This includes cycles: a file is refused as soon as some combination of configs would make services wait for each other. So once the file is accepted, every combination can start.
+
 ## Logs
 
 The Logs tab of the terminal UI shows the selected service live, and `lazydev logs` prints the same lines:
@@ -216,6 +267,7 @@ LazyDev keeps 20 MB for each service, on disk and not in memory. When they are f
 | `space` | Start or stop the selected service, or the whole selected workspace |
 | `r`, `R` | Restart the selected service, or the whole workspace |
 | `m` | Choose where the selected service runs, or go back to the modes of the file |
+| `c` | Choose the config of the selected service, or go back to the configs of the file |
 | `D` | Destroy the data of the selected database, after a confirmation |
 | `e` | Edit the workspace file in `$EDITOR` |
 | `ctrl+r` | Go to a recent workspace. Type to filter by name, state or path |
@@ -235,7 +287,7 @@ In a project, its workspace is selected. Elsewhere, what runs comes first. Movin
 
 The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns by 12 lines.
 
-The Services and Databases panels show the mode of each service, and `outdated` when a restart would give it something new. In a narrow panel, `local` is the first thing to go. The Config tab has the variables that the service receives from the file, with their final value.
+The Services and Databases panels show the mode of each service, and `outdated` when a restart would give it something new. In a narrow panel, `local` is the first thing to go. A config that is not the one of the file comes after the mode, as `+debug`. The Config tab has the variables that the service receives from the file, with their final value. For a service with configs, it also has the other keys that a config can change, and says which config gives each value.
 
 | Symbol | State |
 | --- | --- |
@@ -349,7 +401,9 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `services[].mode`, `services[].default_mode` | `local`, `off` or the name of a remote: the current mode, and the one of the file. |
 | `services[].modes` | Those that can be chosen, each with its `name` and its `url`. |
 | `services[].url` | Where the other services reach it in its current mode. |
-| `services[].outdated` | What it received and that changed since: names of variables, or `command`, `path`, `port`, `shell`, `image`, `container_port`, `data` and `mode`. |
+| `services[].config`, `services[].default_config` | `default` or the name of a config: the current one, and the one of the file. |
+| `services[].configs` | Those that can be chosen, each with its `name` and its `changes`: the names of the variables and of the other keys that it sets. |
+| `services[].outdated` | What changed since its start: names of variables, or `command`, `path`, `port`, `shell`, `image`, `container_port`, `data`, `depends_on`, `ready` and `mode`. |
 | `services[].skipped` | Why a task does not run in the current modes. Empty unless its state is `skipped`. |
 | `services[].state` | One of the states below. More may come. |
 | `services[].ready` | `true` when the services that need this one may start. |

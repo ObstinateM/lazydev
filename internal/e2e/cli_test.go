@@ -86,7 +86,7 @@ func TestStatusJSONFields(t *testing.T) {
 		t.Errorf("workspace fields = %v, want %v", got, want)
 	}
 	orders, web := ws["services"].([]any)[0].(map[string]any), ws["services"].([]any)[1].(map[string]any)
-	want := []string{"command", "container", "data", "default_mode", "depends_on", "error", "exit_code", "image", "missing", "mode", "modes",
+	want := []string{"command", "config", "configs", "container", "data", "default_config", "default_mode", "depends_on", "error", "exit_code", "image", "missing", "mode", "modes",
 		"name", "not_ready", "outdated", "path", "pid", "port", "ready", "restart_at", "restarts", "skipped", "started_at", "state",
 		"stopped_at", "type", "url"}
 	for _, service := range []map[string]any{orders, web} {
@@ -97,7 +97,8 @@ func TestStatusJSONFields(t *testing.T) {
 	if orders["state"] != "running" || orders["port"] != nil || orders["exit_code"] != nil || orders["pid"] == nil ||
 		orders["ready"] != true || orders["type"] != "service" || len(orders["depends_on"].([]any)) != 0 ||
 		orders["mode"] != "local" || orders["url"] != "" || len(orders["outdated"].([]any)) != 0 ||
-		fmt.Sprint(orders["modes"]) != "[map[name:local url:] map[name:off url:]]" {
+		fmt.Sprint(orders["modes"]) != "[map[name:local url:] map[name:off url:]]" ||
+		orders["config"] != "default" || orders["default_config"] != "default" || fmt.Sprint(orders["configs"]) != "[map[changes:[] name:default]]" {
 		t.Errorf("unexpected running service: %v", orders)
 	}
 	if web["exit_code"] != 2.0 || web["pid"] != nil || web["stopped_at"] == nil || web["ready"] != false ||

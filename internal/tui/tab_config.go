@@ -75,21 +75,19 @@ func (c *config) text(m *model, width int) []string {
 		return t.nothing(width, "No variables.", "",
 			service.Name+" only gets those of the terminal that starts it. Add others under env in the file.")
 	}
-	if !service.HasConfigs() {
-		// The Info tab has the rest, and there is nothing to tell apart.
-		return t.values(service, api.Config{Variables: c.answer.Variables, Removed: c.answer.Removed}, width)
-	}
-	lines := t.field("Config", t.configInFull(service), width)
-	return append(append(lines, ""), t.values(service, *c.answer, width)...)
+	return t.values(service, *c.answer, width)
 }
 
-// values lists what a service receives. When the settings are there too, a
-// column says which config gives each value.
+// values lists what a service receives. With configs, it also has the other
+// keys that they can change, and a column says where each value comes from.
 func (t theme) values(service api.Service, config api.Config, width int) []string {
+	if !service.HasConfigs() {
+		config.Settings = nil // the Info tab has them
+	}
 	names, origins := 0, 0
 	measure := func(name, from string) {
 		names = max(names, len(name)+2)
-		if len(config.Settings) > 0 {
+		if service.HasConfigs() {
 			origins = max(origins, len(from)+2)
 		}
 	}
@@ -102,6 +100,9 @@ func (t theme) values(service api.Service, config api.Config, width int) []strin
 	names, origins = min(names, width/3), min(origins, width/4)
 
 	var lines []string
+	if service.HasConfigs() {
+		lines = append(t.entry("Config", t.configInFull(service), names, width), "")
+	}
 	add := func(name, from string, value span) {
 		origin := ""
 		if origins > 0 {

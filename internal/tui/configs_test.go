@@ -86,7 +86,10 @@ func TestGoBackToTheConfigsOfTheFile(t *testing.T) {
 
 func TestServiceWithoutConfigs(t *testing.T) {
 	screen := newShop(t, ordersWithConfigs).open(120, 35)
-	screen.Press("j", "c")
+	screen.ExpectLine("Mode: m", "Config: c", "Keybindings: ?")
+	screen.Press("j")
+	screen.ExpectNo("Config: c")
+	screen.Press("c")
 	screen.ExpectLine("Disabled: web has no configs, add them under configs in the file")
 }
 
@@ -143,7 +146,7 @@ func TestConfigTabSaysWhereValuesComeFrom(t *testing.T) {
 	// Without configs, there is nothing to tell apart.
 	screen.Press("j")
 	screen.Expect("No variables")
-	screen.ExpectNo("mock-payments   ")
+	screen.ExpectNo("LOG_LEVEL", "depends_on")
 	screen.Press("k")
 	screen.Resize(50, 12)
 	screen.Press("0", "+")
@@ -191,7 +194,7 @@ func TestConfigsInANarrowPanel(t *testing.T) {
 	screen.Resize(50, 12)
 	screen.ExpectLine("● ord", "+moc")
 	checkFrames(t, screen)
-	screen.Resize(160, 35)
+	screen.Resize(200, 35)
 	screen.ExpectLine("● orders", "local +mock-payments-and-more", "outdated")
 	screen.ExpectLine("◇ billing-and-more", "integration +debug")
 	checkFrames(t, screen)

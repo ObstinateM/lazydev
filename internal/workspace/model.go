@@ -57,7 +57,10 @@ type Service struct {
 	AllowRemote Field[bool]
 	// DependsOn has the names of services of the same workspace.
 	DependsOn []Field[string]
-	Ready     Ready
+	// Serves tells whether another service has this one in its depends_on, with
+	// at least one of its configs.
+	Serves bool
+	Ready  Ready
 	// Restart is "no", "on-failure" or not set.
 	Restart Field[string]
 }

@@ -120,6 +120,37 @@ func TestConfigChangesWhatAServiceNeeds(t *testing.T) {
 	expect(restart(t, c, ws, "orders"), "orders=running billing=running billing-db=running")
 }
 
+// A mock that one config needs does not start with the others, and neither does
+// what the mock replaces.
+func TestOnlyWhatTheConfigsNeedStarts(t *testing.T) {
+	c, _ := testkit.Daemon(t, "")
+	ws := open(t, c, `services:
+  orders:
+    command: sleep 1000
+    depends_on: [billing]
+    configs:
+      mock: { depends_on: [billing-mock] }
+      alone: { depends_on: [] }
+  billing: { command: sleep 1000, depends_on: [db] }
+  billing-mock: { command: sleep 1000 }
+  db: { command: sleep 1000 }
+  web: { command: sleep 1000 }
+`)
+	for config, want := range map[string]string{
+		"":      "orders=running billing=running billing-mock=stopped db=running web=running",
+		"mock":  "orders=running billing=stopped billing-mock=running db=stopped web=running",
+		"alone": "orders=running billing=stopped billing-mock=stopped db=stopped web=running",
+	} {
+		setConfig(t, c, ws, config, "orders")
+		if got := states(mustUp(t, c, ws)); got != want {
+			t.Errorf("with the config %q, states are %s\nwant %s", config, got, want)
+		}
+		if _, err := c.Down(t.Context(), ws.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // What waits has received nothing yet, so it goes on with the new config.
 func TestWaitingServiceFollowsItsConfig(t *testing.T) {
 	c, h := testkit.Daemon(t, "")

@@ -59,7 +59,10 @@ func serviceKeys() []binding {
 		},
 		{keys: []string{"r"}, label: "Restart", hint: true, off: (*model).nothingToStart, run: (*model).restart},
 		{keys: []string{"m"}, label: "Mode", hint: true, off: (*model).noService, run: (*model).chooseMode},
-		{keys: []string{"c"}, label: "Config", hint: true, off: (*model).noConfigs, run: (*model).chooseConfig},
+		{
+			keys: []string{"c"}, label: "Config", hint: true, off: (*model).noConfigs,
+			now: unless((*model).noConfigs, "Config"), run: (*model).chooseConfig,
+		},
 	}
 }
 
