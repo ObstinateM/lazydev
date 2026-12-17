@@ -79,6 +79,8 @@ type Service struct {
 	Ready  Ready
 	// Restart is "no", "on-failure" or not set.
 	Restart Field[string]
+	// OnChange is "restart", "none" or not set. See RestartsOnChange.
+	OnChange Field[string]
 }
 
 // IsTask tells whether the command is meant to end.

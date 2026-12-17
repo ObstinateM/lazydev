@@ -35,6 +35,7 @@ var serviceKeys = []key[Service]{
 	{"restart", func(d *decoder, s *Service, v *yaml.Node) {
 		s.Restart = d.choice(v, s.what("restart"), "no", onFailure)
 	}},
+	{"on_change", decodeOnChange},
 }
 
 const (
@@ -64,6 +65,7 @@ func (d *decoder) service(file string, e entry) *Service {
 	}
 	d.check(s, found)
 	d.seed(s, found)
+	d.change(s, found)
 	d.configs(s, d.pending, found)
 	return s
 }
