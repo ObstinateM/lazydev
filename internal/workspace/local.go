@@ -207,7 +207,7 @@ func (l *loader) blame(path string, problems Problems) Problems {
 	if len(locals) == 0 {
 		return problems
 	}
-	without := &loader{files: map[string]*decoder{}, sharedOnly: true}
+	without := &loader{files: map[string]*decoder{}, sharedOnly: true, instead: l.instead}
 	if _, err := without.file(path, nil, nil); err != nil {
 		return problems
 	}

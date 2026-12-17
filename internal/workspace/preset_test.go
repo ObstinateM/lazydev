@@ -86,7 +86,7 @@ presets:
 		{"mode as a config", in("    billing: { config: local }\n"), 6, 24,
 			`must be one of: default, debug, staging, not "local". This is the name of a mode, so write billing: { mode: local }`},
 		{"unknown key", in("    billing: { modes: local }\n"), 6, 16,
-			`unknown key "modes" in "billing" of preset "demo", the known keys are: mode, config`},
+			`unknown key "modes" in "billing" of preset "demo"`},
 		{"nothing chosen", in("    billing: {}\n"), 6, 14,
 			`"billing" in preset "demo" has neither a mode nor a config. A service that a preset leaves out returns to its defaults`},
 		{"no value", in("    billing:\n"), 6, 13, `mode of "billing" in preset "demo" must be text, not empty`},

@@ -147,7 +147,7 @@ func (e *Engine) begin(id string, request api.UpRequest, restart bool) (
 		return target, started, nil, err
 	}
 	if target.problem != nil {
-		return target, started, nil, translate(target.problem)
+		return target, started, nil, workspace.Public(target.problem)
 	}
 	if err := e.incomplete(target, request, restart); err != nil {
 		return target, started, nil, err

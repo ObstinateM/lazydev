@@ -23,7 +23,7 @@ func (e *Engine) Reset(ctx context.Context, id string, request api.ActionRequest
 		return api.ActionResult{}, err
 	}
 	if target.problem != nil {
-		return api.ActionResult{}, translate(target.problem)
+		return api.ActionResult{}, workspace.Public(target.problem)
 	}
 	p, database := target.plan, target.services[0]
 	if reason := notEmptied(p, database); reason != "" {

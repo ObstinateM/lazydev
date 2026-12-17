@@ -58,7 +58,7 @@ Without a command, lazydev opens its terminal UI. Press "?" there to see the key
 	root.MarkFlagsMutuallyExclusive("file", "workspace")
 	root.AddCommand(
 		a.upCommand(), a.downCommand(), a.restartCommand(), a.modeCommand(), a.configCommand(), a.presetCommand(),
-		a.statusCommand(), a.logsCommand(),
+		a.statusCommand(), a.logsCommand(), a.validateCommand(),
 		a.listCommand(), a.forgetCommand(), a.filesCommand(), a.dbCommand(), a.daemonCommand(),
 	)
 	a.watch(root)

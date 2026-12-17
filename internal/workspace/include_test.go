@@ -188,8 +188,7 @@ func TestIncludeRefusesMistakes(t *testing.T) {
 			"c.yaml":       "services:\n\tc: { command: run }\n",
 		}, []string{
 			`DIR/b.yaml:3:28: port of service "b" must be a whole number, not "high"`,
-			`DIR/b.yaml:4:3: service "d" has no command and no image`,
-			`DIR/b.yaml:4:8: unknown key "comand" in service "d", the known keys are: *`,
+			`DIR/b.yaml:4:8: unknown key "comand" in service "d". Did you mean "command"?`,
 			"  included by DIR/lazydev.yaml:1:11",
 			"DIR/c.yaml:2:1: a tab cannot indent YAML, use spaces",
 			"  included by DIR/b.yaml:1:11",

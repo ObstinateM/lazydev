@@ -44,7 +44,7 @@ func (e *Engine) beginSeed(id string, request api.SeedRequest) (target selection
 		return target, nil, err
 	}
 	if target.problem != nil {
-		return target, nil, translate(target.problem)
+		return target, nil, workspace.Public(target.problem)
 	}
 	e.received(id, request.Env)
 	p, s := target.plan, target.services[0]

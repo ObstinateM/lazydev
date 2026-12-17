@@ -81,6 +81,7 @@ func (d *decoder) configs(base *Service, node *yaml.Node, found map[string]bool)
 	if base.Config.IsSet() && base.With(base.Config.Value) == nil {
 		d.add(base.Config.Pos, "%s must be one of: %s, not %q",
 			base.what("config"), strings.Join(base.ConfigNames(), ", "), base.Config.Value)
+		d.near(base.Config.Value, base.ConfigNames())
 	}
 }
 

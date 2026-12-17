@@ -792,13 +792,9 @@ func TestMistakesOfATemplate(t *testing.T) {
 	p := newProject(t, templateFile)
 	template := p.write("out.tmpl", "é = `${biling.url}`;\n\n  x = `${name}`, `$${name}`;\r\n  y = `${billing.uri}`;\n")
 	reason := p.fails()
-	if want := template + ":3:8: ${name} is not a reference such as ${billing.url}. For this exact text, write $${name}"; reason != want {
-		t.Errorf("got  %s\nwant %s", reason, want)
-	}
-	p.write("out.tmpl", "é = `${biling.url}`;\n  y = `${billing.uri}`;\n")
-	reason = p.fails()
-	if want := template + `:1:6: ${biling.url}, but no service is named "biling". The services are: billing, orders. For this exact text, write $${biling.url}` +
-		"\n" + template + ":2:8: ${billing.uri}, but the fields of a service are: url, host, port. For this exact text, write $${billing.uri}"; reason != want {
+	if want := template + `:1:6: ${biling.url}, but no service is named "biling". The services are: billing, orders. For this exact text, write $${biling.url}. Did you mean "billing"?` +
+		"\n" + template + ":3:8: ${name} is not a reference such as ${billing.url}. For this exact text, write $${name}" +
+		"\n" + template + `:4:8: ${billing.uri}, but the fields of a service are: url, host, port. For this exact text, write $${billing.uri}. Did you mean "url"?`; reason != want {
 		t.Errorf("got  %s\nwant %s", reason, want)
 	}
 	p.write("out.tmpl", strings.Repeat("${a} ", 12)+"${")

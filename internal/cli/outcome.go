@@ -223,7 +223,7 @@ func countProblems(problems []api.Problem) string {
 // come once, after the last mistake in it.
 func printProblems(w io.Writer, problems []api.Problem) {
 	for i, problem := range problems {
-		fmt.Fprintf(w, "%s:%d:%d: %s\n", near(problem.File), problem.Line, problem.Column, problem.Message)
+		fmt.Fprintf(w, "%s:%d:%d: %s\n", near(problem.File), problem.Line, problem.Column, said(problem))
 		if i+1 < len(problems) && problems[i+1].File == problem.File {
 			continue
 		}
@@ -231,6 +231,13 @@ func printProblems(w io.Writer, problems []api.Problem) {
 			fmt.Fprintf(w, "  included by %s:%d:%d\n", near(include.File), include.Line, include.Column)
 		}
 	}
+}
+
+func said(problem api.Problem) string {
+	if problem.Suggestion == "" {
+		return problem.Message
+	}
+	return fmt.Sprintf("%s. Did you mean %q?", problem.Message, problem.Suggestion)
 }
 
 // near shortens the path of a file that is below the current folder.

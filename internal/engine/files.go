@@ -4,15 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"unicode/utf8"
 
 	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/edit"
@@ -48,53 +45,29 @@ func (all *templates) get(path string, s *workspace.Service) template {
 	key := [2]string{path, s.File}
 	found, known := all.read[key]
 	if !known {
-		found = readTemplate(path, s.Check)
+		found = readTemplate(path, s)
 		all.read[key] = found
 	}
 	return found
 }
 
-func readTemplate(path string, check func(expand.Reference) string) template {
-	content, err := os.ReadFile(path)
+func readTemplate(path string, s *workspace.Service) template {
+	text, err := s.ReadTemplate(path)
+	var problems workspace.Problems
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return template{problem: "the template " + path + " does not exist"}
-	case err != nil:
-		return template{problem: fmt.Sprintf("cannot read the template: %v", err)}
+	case err == nil:
+		return template{text: text}
+	case !errors.As(err, &problems):
+		return template{problem: err.Error()}
 	}
-	source := string(content)
 	var mistakes []string
-	mistake := func(offset int, message string) {
-		before := source[:offset]
-		start := strings.LastIndexByte(before, '\n') + 1
-		mistakes = append(mistakes, fmt.Sprintf("%s:%d:%d: %s", path,
-			strings.Count(before, "\n")+1, utf8.RuneCountInString(before[start:])+1, message))
+	for _, problem := range problems[:min(len(problems), maxMistakes)] {
+		mistakes = append(mistakes, problem.String())
 	}
-	// Each turn goes on after a mistake, so that a person sees all of them.
-	var text expand.Text
-	for from := 0; ; {
-		var wrong *expand.Error
-		text, err = expand.Parse(source[from:])
-		if !errors.As(err, &wrong) {
-			break
-		}
-		mistake(from+wrong.Offset, wrong.Message)
-		from += wrong.Offset + len(expand.Open)
+	if more := len(problems) - maxMistakes; more > 0 {
+		mistakes = append(mistakes, fmt.Sprintf("and %d more", more))
 	}
-	if len(mistakes) == 0 {
-		for _, r := range text.References() {
-			if problem := check(r); problem != "" {
-				mistake(r.Offset, fmt.Sprintf("%s. For this exact text, write $%s", problem, r))
-			}
-		}
-	}
-	if more := len(mistakes) - maxMistakes; more > 0 {
-		mistakes = append(mistakes[:maxMistakes], fmt.Sprintf("and %d more", more))
-	}
-	if len(mistakes) > 0 {
-		return template{problem: strings.Join(mistakes, "\n")}
-	}
-	return template{text: text}
+	return template{problem: strings.Join(mistakes, "\n")}
 }
 
 // texts returns what the content of a file comes from. A template that cannot

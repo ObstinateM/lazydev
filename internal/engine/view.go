@@ -30,7 +30,7 @@ func (e *Engine) view(target selection) api.Workspace {
 	}
 	if target.problem != nil {
 		ws.Error = target.problem.Error()
-		ws.Problems = append(ws.Problems, translate(target.problem).Problems...)
+		ws.Problems = append(ws.Problems, workspace.Public(target.problem).Problems...)
 	}
 	for i, include := range target.plan.Includes {
 		ws.Includes[i] = api.WorkspaceRef(include)

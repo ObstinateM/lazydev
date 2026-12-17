@@ -110,6 +110,7 @@ func (d *decoder) presets(ws *Workspace) {
 			}
 			if service == nil {
 				d.add(choice.Pos, "preset %q has %q, which does not exist. %s", preset.Name, choice.Service, d.scope().known())
+				d.near(choice.Service, d.scope().names())
 				continue
 			}
 			d.oneOf(choice, "mode", choice.Mode, service.Modes(), "config", service.ConfigNames())
@@ -122,6 +123,7 @@ func (d *decoder) presets(ws *Workspace) {
 		d.add(ws.Preset.Pos, "preset is %q, but the file has no presets", ws.Preset.Value)
 	default:
 		d.add(ws.Preset.Pos, "preset must be one of: %s, not %q", strings.Join(names, ", "), ws.Preset.Value)
+		d.near(ws.Preset.Value, names)
 	}
 }
 
@@ -136,4 +138,7 @@ func (d *decoder) oneOf(c Choice, key string, value Field[string], known []strin
 		hint = fmt.Sprintf(". This is the name of a %s, so write %s: { %[1]s: %[3]s }", otherKey, c.Service, value.Value)
 	}
 	d.add(value.Pos, "%s must be one of: %s, not %q%s", c.what(key), strings.Join(known, ", "), value.Value, hint)
+	if hint == "" {
+		d.near(value.Value, known)
+	}
 }

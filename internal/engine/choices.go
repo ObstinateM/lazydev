@@ -79,7 +79,7 @@ func (e *Engine) decide(id string, c choice) (decided, error) {
 		return decided{}, err
 	}
 	if target.problem != nil {
-		return decided{}, translate(target.problem)
+		return decided{}, workspace.Public(target.problem)
 	}
 	all, err := c.change(target)
 	if err != nil {

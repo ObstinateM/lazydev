@@ -82,6 +82,7 @@ func (d *decoder) references(ws *Workspace) {
 		}
 		if problem := d.scope().check(u.Reference); problem != "" {
 			d.add(u.pos, "%s uses %s", u.what, problem)
+			d.problems[len(d.problems)-1].Suggestion = d.scope().meant(u.Reference)
 		}
 	}
 }
@@ -99,22 +100,16 @@ func (d *decoder) scope() scope { return scope{d.ws, len(d.parents) > 0} }
 
 // known ends the message about a name that does not exist.
 func (s scope) known() string {
-	names := make([]string, len(s.ws.Services))
-	for i, service := range s.ws.Services {
-		names[i] = service.Name
-	}
-	text := "The services are: " + strings.Join(names, ", ")
+	text := "The services are: " + strings.Join(s.names(), ", ")
 	if s.included {
 		text += ". A file only sees its own services and those of the files that it includes"
 	}
 	return text
 }
 
-// Check says what is wrong with a reference in a text of this service, or "".
-// It is refused when no mode can ever give it a value. When only the current
-// mode cannot, that is an error of the start.
-func (s *Service) Check(r expand.Reference) string { return s.scope.check(r) }
-
+// check says what is wrong with a reference, or "". It is refused when no mode can
+// ever give it a value. When only the current mode cannot, that is an error of the
+// start.
 func (s scope) check(r expand.Reference) string {
 	target := s.ws.Service(r.Name)
 	gives := func(field string) bool {

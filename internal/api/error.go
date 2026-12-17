@@ -29,6 +29,8 @@ type Problem struct {
 	Line    int    `json:"line"`
 	Column  int    `json:"column"`
 	Message string `json:"message"`
+	// Suggestion is the name that was probably meant, or "".
+	Suggestion string `json:"suggestion"`
 	// IncludedBy has the places that include this file, the nearest first. It is
 	// empty when the mistake is in the file of the workspace itself.
 	IncludedBy []Place `json:"included_by"`

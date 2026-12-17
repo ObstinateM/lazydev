@@ -33,12 +33,18 @@ type loader struct {
 	sources Sources
 	// sharedOnly leaves the local files out.
 	sharedOnly bool
+	// instead has the content of the first file, when it is not the one on the
+	// disk.
+	instead []byte
 }
 
 // file reads a file whose path is canonical. route has the includes that lead
 // to it, the nearest first, and parents the files that have them, from the top.
 func (l *loader) file(file string, route []Pos, parents []string) (*decoder, error) {
-	data, err := os.ReadFile(file)
+	data, err := l.instead, error(nil)
+	if data == nil || len(l.order) > 0 {
+		data, err = os.ReadFile(file)
+	}
 	if err != nil {
 		return nil, err
 	}

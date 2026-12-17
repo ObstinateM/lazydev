@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -246,27 +245,4 @@ func choose(workspaceName string, all []*workspace.Service, names []string) ([]*
 	return slices.DeleteFunc(slices.Clone(all), func(s *workspace.Service) bool {
 		return !slices.Contains(names, s.Name)
 	}), nil
-}
-
-// translate gives the errors of the loader their public form.
-func translate(err error) *api.Error {
-	var problems workspace.Problems
-	switch {
-	case errors.As(err, &problems):
-		public := &api.Error{Code: api.CodeInvalidWorkspace, Message: err.Error()}
-		for _, p := range problems {
-			route := make([]api.Place, len(p.Route))
-			for i, pos := range p.Route {
-				route[i] = api.Place(pos)
-			}
-			public.Problems = append(public.Problems, api.Problem{
-				File: p.Pos.File, Line: p.Pos.Line, Column: p.Pos.Column, Message: p.Message, IncludedBy: route,
-			})
-		}
-		return public
-	case errors.Is(err, workspace.ErrNotFound):
-		return &api.Error{Code: api.CodeWorkspaceNotFound, Message: err.Error()}
-	default:
-		return &api.Error{Code: api.CodeBadRequest, Message: err.Error()}
-	}
 }
