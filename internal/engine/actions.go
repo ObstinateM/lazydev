@@ -240,11 +240,16 @@ func (e *Engine) start(p plan, l launch) (started []string, err error) {
 		if settled[service.ID] {
 			continue
 		}
+		given := l.given
 		if !slices.Contains(l.asked, service) {
-			needed = append(needed, e.spec(p, service, l.given))
+			// In a switch, a task that is done keeps its environment like the services
+			// that it ran for. With the one of another terminal, it would run again.
+			if p.keeps != nil && p.keeps(service.ID) {
+				given = nil
+			}
+			needed = append(needed, e.spec(p, service, given))
 			continue
 		}
-		given := l.given
 		if l.keep {
 			given = nil
 		}

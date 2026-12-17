@@ -91,6 +91,7 @@ func (e *Engine) planWith(o *opened, ws *workspace.Workspace, chosen choices.Wor
 		latest = e.latest
 	}
 	p.environment = func(service string) api.Environment { return e.environmentOf(service, latest) }
+	p.keeps = func(service string) bool { return keepsItsOwn(e.supervisor.Status(service)) }
 	running := e.running(o)
 	for _, s := range ws.Services {
 		if e.usages[s.ID] == nil {

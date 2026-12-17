@@ -32,6 +32,9 @@ type plan struct {
 	// environment returns what ${env.NAME} reads for a service, by its id. A plan
 	// does not change, but this answer does: what runs keeps what it started with.
 	environment func(service string) api.Environment
+	// keeps tells whether that is the environment of an earlier start, and not the
+	// one of the client. It is nil when every service gets the one of the client.
+	keeps func(service string) bool
 }
 
 // mode is where a service runs.

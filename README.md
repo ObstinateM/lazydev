@@ -278,7 +278,7 @@ The values change with each mode, so they should not end up in a commit. When gi
 - tell git not to look at your changes, with `git update-index --skip-worktree <file>`. The warning stops too;
 - run `lazydev files restore` before you commit.
 
-**A file that receives a [secret](#what-is-hidden) is another matter.** When git tracks it, LazyDev does not write it and the service does not start, because the next `git commit -a` would take the secret. Use one of the first two ways above. When git does not track the file and does not ignore it either, LazyDev writes it, with a stronger warning. A new file with a secret can only be read by you.
+**A file that receives a [secret](#what-is-hidden) is another matter.** When git tracks it, LazyDev does not write it, because the next `git commit -a` would take the secret. The service does not start, and one that runs keeps its old configuration after a switch. Use one of the first two ways above. When git does not track the file and does not ignore it either, LazyDev writes it, with a stronger warning. A new file with a secret can only be read by you.
 
 ### The keys of set
 
@@ -504,7 +504,7 @@ Add `*.local.yaml` to your `.gitignore`. As long as git can see the local file, 
 - **Each shared file has its own local file**, with its name: `databases.local.yaml` beside `databases.yaml`. It also counts in the workspaces that include `databases.yaml`, so change a service of an included file there.
 - **Paths** are relative to the folder of both files.
 - **Mistakes** show the file that they come from, with the line. When the shared file is only wrong because of yours, the message says so.
-- **It is not a workspace.** LazyDev does not list it and does not open it alone. It follows its changes like those of the shared file.
+- **It is not a workspace.** LazyDev does not list it and does not open it alone. It follows its changes like those of the shared file: what they touch shows as `outdated`, and nothing restarts by itself.
 
 ### Variables of your environment
 
@@ -518,7 +518,7 @@ Nothing was started. Set it in this terminal, or write a default value in the fi
 
 It works in `env`, in the `env` of a seed, and in `content` and `set` of [files](#config-files). A template reads it too. It does not work in `port`, `path`, `remotes`, `command` and the other keys: where a service is must not depend on the terminal that looks at it. Write your own value in the local file instead, as `port: 3101` above. A service cannot have the name `env`.
 
-Several terminals can have different values. A service keeps those of the terminal that started it, until its next start: looking at it from another terminal changes nothing and does not make it `outdated`. For what does not run, LazyDev shows the values of the terminal that used the workspace last. They stay in the memory of the daemon, and it does not write them to the disk.
+Several terminals can have different values. A service keeps those of the terminal that started it, until you start or restart it yourself: looking at it from another terminal changes nothing and does not make it `outdated`. A [switch](#switch-while-everything-runs) from another terminal keeps them too, also for the services that it restarts. For what does not run, LazyDev shows the values of the terminal that used the workspace last. They stay in the memory of the daemon, and it does not write them to the disk.
 
 ### What is hidden
 

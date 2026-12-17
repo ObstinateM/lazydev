@@ -27,11 +27,12 @@ import (
 //
 // What runs keeps the environment of its own start. So a look from another
 // terminal, where a variable may have another value, changes nothing about it:
-// only a restart does.
+// only a restart does. The same goes for a task that is done: otherwise a switch
+// from another terminal would run a migration again.
 func (e *Engine) environmentOf(service string, latest api.Environment) api.Environment {
 	status := e.supervisor.Status(service)
 	switch {
-	case status.State.Active():
+	case keepsItsOwn(status):
 		return status.Spec.Inherited
 	case latest != nil:
 		return latest
@@ -41,13 +42,17 @@ func (e *Engine) environmentOf(service string, latest api.Environment) api.Envir
 	return cleaned(os.Environ())
 }
 
+func keepsItsOwn(status supervisor.Status) bool {
+	return status.State.Active() || status.State == api.StateDone
+}
+
 // with returns the plan of a start that a client asked for: every service of it
 // gets the environment of this client. Without one, each service has the one
 // that environmentOf tells.
 func (p plan) with(given api.Environment) plan {
 	if given != nil {
 		given = cleaned(given)
-		p.environment = func(string) api.Environment { return given }
+		p.environment, p.keeps = func(string) api.Environment { return given }, nil
 	}
 	return p
 }
@@ -90,6 +95,9 @@ func (p plan) outside(service string, r expand.Reference) (string, error) {
 		return value, nil
 	case personal(r.Field):
 		return "", fmt.Errorf("LazyDev does not pass %s on to the services", r.Field)
+	}
+	if p.keeps != nil && p.keeps(service) {
+		return "", fmt.Errorf("%s was not set in the terminal that started it", r.Field)
 	}
 	return "", fmt.Errorf("%s is not set in your environment", r.Field)
 }
@@ -160,6 +168,20 @@ func hidden(p plan, s *workspace.Service) (shown map[string]string, secrets []st
 		keep(g.file.Target, g.values)
 	}
 	return shown, secrets
+}
+
+// rewritten returns the same for a service that gets new files while it runs: its
+// variables are still those that it started with.
+func rewritten(p plan, s *workspace.Service, received supervisor.Spec) (shown map[string]string, secrets secret.Values) {
+	shown, now := hidden(p, s)
+	ofVariable := func(key, _ string) bool { return strings.HasPrefix(key, shownKey("", "")) }
+	maps.DeleteFunc(shown, ofVariable)
+	for key, value := range received.Shown {
+		if ofVariable(key, value) {
+			shown[key] = value
+		}
+	}
+	return shown, secret.NewValues(now)
 }
 
 // lack is a ${env.NAME} without a value, and where it is.

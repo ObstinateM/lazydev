@@ -54,9 +54,24 @@ func NewValues(values []string) Values {
 			}
 		}
 	}
-	// One may be a part of another.
+	return sorted(all)
+}
+
+// sorted puts the longest first, because one may be a part of another.
+func sorted(all []string) Values {
 	slices.SortStableFunc(all, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
 	return Values{all}
+}
+
+// And returns the secrets of two lists together.
+func (v Values) And(others Values) Values {
+	all := slices.Clone(v.all)
+	for _, other := range others.all {
+		if !slices.Contains(all, other) {
+			all = append(all, other)
+		}
+	}
+	return sorted(all)
 }
 
 // Hide returns a text without the secrets that it repeats.

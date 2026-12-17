@@ -81,6 +81,7 @@ type Run struct {
 	journal *journal
 	seq     uint64
 	source  string
+	// secrets can grow while the program runs. The mu of the journal protects it.
 	secrets secret.Values
 	outputs [2]*stream
 }
@@ -99,6 +100,17 @@ func (s *Store) Open(service, source string, secrets secret.Values) *Run {
 	return r
 }
 
+// Hide adds secrets to those of the programs of a service that print now. They
+// count from the next line on.
+func (s *Store) Hide(service string, secrets secret.Values) {
+	j := s.journal(service)
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for r := range j.runs {
+		r.secrets = r.secrets.And(secrets)
+	}
+}
+
 // Output receives the standard output of the program. Writing never fails.
 func (r *Run) Output() io.Writer { return r.outputs[0] }
 
@@ -110,7 +122,7 @@ func (r *Run) Errors() io.Writer { return r.outputs[1] }
 func (r *Run) End(how string) {
 	var c cleaner
 	c.feed([]byte(strings.Join(strings.Fields(how), " ")), func([]byte, bool) {})
-	r.journal.end(r, r.secrets.Hide(ansi.Strip(string(c.current()))))
+	r.journal.end(r, ansi.Strip(string(c.current())))
 }
 
 // stream is one of the two outputs of a run.

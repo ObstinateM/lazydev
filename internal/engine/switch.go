@@ -250,6 +250,7 @@ func (e *Engine) prepare(o *opened, t *turn) (begun []string, ok bool) {
 	defer release()
 	w := e.plot(o, t)
 	p := w.plan
+	e.lookForGit(p, p.Services)
 	if e.refresh(p, w.work, t.given) != nil {
 		return nil, false
 	}
@@ -353,6 +354,8 @@ func (e *Engine) halt(o *opened, t *turn, begun []string) (again []*workspace.Se
 	}
 	defer release()
 	w := e.plot(o, t)
+	// What had to be ready can take long, and git may follow a file since then.
+	e.lookForGit(w.plan, w.those(restart, update))
 	stuck = e.stuckOn(o, t, w, begun)
 	again = slices.DeleteFunc(w.those(restart), func(s *workspace.Service) bool { return slices.Contains(stuck, s.ID) })
 	e.mu.Lock()
@@ -487,7 +490,8 @@ func (e *Engine) resume(o *opened, t *turn, stuck []string, unstopped []api.Fail
 
 // rewrite writes the files of a service that does not restart for them.
 func (e *Engine) rewrite(t *turn, w plot, s *workspace.Service) {
-	if err := e.supervisor.Rewrite(s.ID, written(w.plan, s)); err != nil {
+	shown, secrets := rewritten(w.plan, s, e.supervisor.Status(s.ID).Spec)
+	if err := e.supervisor.Rewrite(s.ID, written(w.plan, s), shown, secrets); err != nil {
 		e.fail(t, s, "its files are as before: "+err.Error())
 		return
 	}

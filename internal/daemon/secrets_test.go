@@ -315,7 +315,8 @@ func TestNothingShowsASecret(t *testing.T) {
 		t.Helper()
 		for _, path := range []string{
 			"/v1/workspaces", "/v1/workspaces/" + ws.ID, "/v1/workspaces/" + ws.ID + "/services/a/config",
-			"/v1/workspaces/" + ws.ID + "/services/b/config", "/v1/workspaces/" + ws.ID + "/logs", "/v1/daemon",
+			"/v1/workspaces/" + ws.ID + "/services/b/config", "/v1/workspaces/" + ws.ID + "/services/a/options",
+			"/v1/workspaces/" + ws.ID + "/logs", "/v1/daemon",
 		} {
 			body := testkit.Request(t, h, "GET", path, "")
 			content, err := io.ReadAll(body)
