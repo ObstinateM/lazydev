@@ -31,15 +31,35 @@ func useful(p plan) []*workspace.Service {
 			first = append(first, service.Name)
 		}
 	}
-	return p.reach(first, func(name string) []string {
-		all := needs(p, name)
-		for _, r := range references(p, p.Service(name)) {
-			if p.local(p.Service(r.Name)) {
-				all = append(all, r.Name)
-			}
+	return p.reach(first, func(name string) []string { return used(p, name) })
+}
+
+// named returns the services that have these names, in the order of the file.
+func (p plan) named(names []string) []*workspace.Service {
+	return slices.DeleteFunc(slices.Clone(p.Services), func(s *workspace.Service) bool { return !slices.Contains(names, s.Name) })
+}
+
+// usedIDs is used, as ids.
+func usedIDs(p plan, s *workspace.Service) []string {
+	var ids []string
+	for _, name := range used(p, s.Name) {
+		if id := p.Service(name).ID; !slices.Contains(ids, id) {
+			ids = append(ids, id)
 		}
-		return all
-	})
+	}
+	return ids
+}
+
+// used returns the names of what a service needs here, or whose address it
+// receives while that one is local.
+func used(p plan, name string) []string {
+	all := needs(p, name)
+	for _, r := range references(p, p.Service(name)) {
+		if p.local(p.Service(r.Name)) && r.Name != name {
+			all = append(all, r.Name)
+		}
+	}
+	return all
 }
 
 // declared returns the names written in the file.

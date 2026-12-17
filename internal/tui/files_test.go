@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/testkit"
 )
 
@@ -82,7 +83,7 @@ func TestConfigTabShowsTheFilesOfASharedService(t *testing.T) {
     files: [{ target: .env, set: { URL: "${mail.url}" } }]
   mail: { command: sleep 1000, port: 4001, remotes: { int: https://mail.int } }
 `)
-	if _, err := s.client.SetMode(t.Context(), s.open(blog).ID, "int", "mail"); err != nil {
+	if _, err := s.client.SetMode(t.Context(), s.open(blog).ID, api.ModeRequest{Services: []string{"mail"}, Mode: "int", SwitchOptions: noRestart}); err != nil {
 		t.Fatal(err)
 	}
 	s.up(shop, "web")

@@ -19,7 +19,7 @@ func (m *team) expectPreview(name, preset, want string) {
 // preset chooses one, and returns what stays for other workspaces.
 func (m *team) preset(name, preset string) []api.Kept {
 	m.t.Helper()
-	result, err := m.client.SetPreset(m.t.Context(), m.open(name).ID, preset)
+	result, err := m.client.SetPreset(m.t.Context(), m.open(name).ID, api.PresetRequest{Preset: preset, SwitchOptions: noRestart})
 	if err != nil || len(result.Failures) != 0 {
 		m.t.Fatalf("preset: %+v, %v", result.Failures, err)
 	}
@@ -66,7 +66,7 @@ func TestAPresetDoesNotMoveWhatAnotherWorkspaceUses(t *testing.T) {
 	m.preset("blog", "away")
 	m.down("shop")
 	m.expect("blog", "site=running(blog) db=running(blog)")
-	m.expectPreview("blog", "away", "site outdated:DB; db stops")
+	m.expectPreview("blog", "away", "site restarts:DB; db stops")
 	if kept := m.preset("blog", "away"); len(kept) != 0 {
 		t.Errorf("kept = %+v", kept)
 	}
@@ -100,7 +100,7 @@ func TestAPresetOfAWorkspaceThatRunsWithoutTheSharedService(t *testing.T) {
 	m.up("blog")
 	m.up("shop")
 	pid := m.pid("shop", "db")
-	m.expectPreview("blog", "quiet", "site outdated:DB; db int>off")
+	m.expectPreview("blog", "quiet", "site restarts:DB; db int>off")
 	if kept := m.preset("blog", "quiet"); len(kept) != 0 {
 		t.Errorf("kept = %+v", kept)
 	}
@@ -121,7 +121,7 @@ func TestAPresetWithAConfigForASharedService(t *testing.T) {
 	m.up("blog")
 	pid := m.pid("shop", "api")
 	m.expectPreview("blog", "alone", "api +default>alone as in shop")
-	m.expectPreview("shop", "alone", "api +default>alone outdated:command,depends_on")
+	m.expectPreview("shop", "alone", "api +default>alone restarts:command,depends_on also for blog")
 	m.preset("blog", "alone")
 	if api := service(t, m.open("shop"), "api"); len(api.Outdated) != 0 || m.pid("shop", "api") != pid {
 		t.Errorf("the preset of blog changed the service of shop: %+v", api)

@@ -126,6 +126,7 @@ func (e *Engine) read(path, lastName string) (id string, problem error) {
 		return "", problem
 	case o == nil:
 		o = &opened{definition: definition, choices: e.recall(definition.ID), taken: map[string]bool{}}
+		o.forget()
 		e.opened[definition.ID] = o
 	case problem == nil || missing || len(o.definition.Services) == 0:
 		o.replace(definition)
@@ -337,6 +338,10 @@ func (e *Engine) DownAll() []api.ActionResult {
 	var targets []selection
 	var ids []string
 	for _, id := range e.order() {
+		// What a switch had left to do there must not start anything again.
+		release := e.hold(id)
+		e.abandon(id, nil)
+		release()
 		target, err := e.selection(id, nil, true)
 		if err != nil {
 			continue
@@ -360,7 +365,7 @@ func (e *Engine) DownAll() []api.ActionResult {
 	results := make([]api.ActionResult, len(targets))
 	for i, target := range targets {
 		target.plan = e.plan(target.plan.ID)
-		results[i] = api.ActionResult{Workspace: e.view(target), Failures: failuresOf(target.services, failed), Kept: []api.Kept{}}
+		results[i] = resultOf(e.view(target), failuresOf(target.services, failed), nil)
 	}
 	return results
 }

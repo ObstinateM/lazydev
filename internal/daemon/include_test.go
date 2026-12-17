@@ -356,7 +356,7 @@ func TestAWorkspaceThatStartsTakesWhatRuns(t *testing.T) {
 	m := newTeam(t, "", files)
 	shop := m.up("shop")
 	blog := setMode(t, m.client, m.open("blog"), "")
-	result, err := m.client.SetMode(t.Context(), blog.ID, "int", "db")
+	result, err := m.client.SetMode(t.Context(), blog.ID, api.ModeRequest{Services: []string{"db"}, Mode: "int", SwitchOptions: noRestart})
 	if err != nil || len(result.Kept) != 1 || !strings.Contains(result.Kept[0].Message, "workspace shop uses it") {
 		t.Errorf("%+v, %v", result.Kept, err)
 	}
@@ -394,7 +394,7 @@ func TestAModeDoesNotStopWhatAnotherWorkspaceUses(t *testing.T) {
 	m.up("blog")
 	pid := m.pid("shop", "db")
 	for _, mode := range []string{"int", "off"} {
-		result, err := m.client.SetMode(t.Context(), m.open("blog").ID, mode, "db")
+		result, err := m.client.SetMode(t.Context(), m.open("blog").ID, api.ModeRequest{Services: []string{"db"}, Mode: mode, SwitchOptions: noRestart})
 		if err != nil || len(result.Failures) != 0 || len(result.Kept) != 1 || workspaceNames(result.Kept[0].UsedBy) != "shop" {
 			t.Errorf("%+v, %v", result, err)
 		}

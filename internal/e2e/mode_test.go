@@ -43,7 +43,7 @@ func TestModeFromTheCommandLine(t *testing.T) {
 		t.Errorf("modes of billing: %s, want %s", got, want)
 	}
 
-	out := term.must("mode", "billing", "integration")
+	out := term.must("mode", "billing", "integration", "--no-restart")
 	if got := row(t, out, "billing"); got != "integration remote - - -" {
 		t.Errorf("billing is shown as %s", got)
 	}
@@ -53,7 +53,9 @@ func TestModeFromTheCommandLine(t *testing.T) {
 	if want := "orders: started before a change of BILLING_URL. To apply it: lazydev restart orders"; !strings.Contains(out, want) {
 		t.Errorf("missing %q in:\n%s", want, out)
 	}
-	term.must("restart", "orders")
+	if out = term.must("mode", "billing", "integration"); !strings.Contains(out, "\norders: restarted, for BILLING_URL\n") {
+		t.Errorf("the restart is not shown:\n%s", out)
+	}
 	term.expectFile("seen", "https://billing.int.example.com")
 
 	// The choice outlives the daemon.

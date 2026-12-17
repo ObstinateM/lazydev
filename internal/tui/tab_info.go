@@ -39,8 +39,11 @@ func serviceInfo(t theme, ws api.Workspace, service api.Service, width int) []st
 	if service.Skipped != "" {
 		add("Skipped", span{service.Skipped, t.busy})
 	}
-	if len(service.Outdated) > 0 {
-		add("Outdated", span{strings.Join(service.Outdated, ", ") + " changed since its start, r restarts it", t.busy})
+	switch old := strings.Join(service.Outdated, ", "); {
+	case service.Next != "":
+		add("Next", span{upcoming[service.Next] + ", for the switch under way", t.busy})
+	case old != "":
+		add("Outdated", span{old + " changed since its start, r restarts it", t.busy})
 	}
 	if len(service.Differs) > 0 && service.StartedBy != nil {
 		add("Differs", span{strings.Join(service.Differs, ", ") + ", as " + service.StartedBy.Name + " started it, r restarts it for all", t.busy})

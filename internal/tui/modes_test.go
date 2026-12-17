@@ -10,10 +10,14 @@ import (
 	"github.com/ObstinateM/lazydev/internal/testkit"
 )
 
+// noRestart makes a choice without bringing it to what runs. Most tests are about
+// the choice itself, and those of the switch are apart.
+var noRestart = api.SwitchOptions{NoRestart: true}
+
 // setMode changes a mode as another client does.
 func (s *shop) setMode(mode string, services ...string) {
 	s.t.Helper()
-	result, err := s.client.SetMode(s.t.Context(), s.workspace().ID, mode, services...)
+	result, err := s.client.SetMode(s.t.Context(), s.workspace().ID, api.ModeRequest{Services: services, Mode: mode, SwitchOptions: noRestart})
 	if err != nil || len(result.Failures) > 0 {
 		s.t.Fatal(err, result.Failures)
 	}
@@ -55,21 +59,25 @@ func TestChooseAModeInTheMenu(t *testing.T) {
 
 	screen.Press("m", "j", "enter")
 	screen.ExpectLine("◇ billing", "integration")
-	screen.ExpectLine("● orders", "local", "outdated")
+	screen.ExpectNo("Switching billing to integration...")
+	screen.ExpectLine("● orders", "local")
+	screen.ExpectNo("outdated")
 	screen.ExpectLine("shop", "1/1")
 	if now := shop.service("billing"); now.Mode != "integration" || now.State != api.StateRemote {
 		t.Errorf("billing is %s in the mode %s", now.State, now.Mode)
 	}
-	screen.Press("k", "r")
-	screen.ExpectNo("outdated")
-	screen.ExpectLine("● orders", "local")
 
 	// The menu opens on the current mode, so this is the one after it.
-	screen.Press("j", "m")
+	screen.Press("m")
 	screen.ExpectLine("* integration", "https://billing.int.example.com")
-	screen.Press("j", "j", "enter")
+	screen.Press("j", "j")
+	screen.ExpectLine("orders", "BILLING_URL has no value", "stays as is")
+	screen.Press("enter")
 	screen.ExpectLine("– billing", "off")
-	screen.ExpectLine("shop", "1 warning")
+	screen.Expect("Switching billing to off failed", "orders: still runs with its old configuration")
+	screen.Press("esc")
+	screen.ExpectLine("● orders", "local", "outdated")
+	screen.ExpectLine("shop", "2 warnings")
 }
 
 func TestGoBackToTheModesOfTheFile(t *testing.T) {

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -105,57 +106,28 @@ func (p plan) lookup(from *workspace.Service, r expand.Reference) (string, error
 	}
 }
 
-// SetMode chooses where services run, and remembers it. Those that leave this
-// machine stop. The others keep running as they are: the answer shows which
-// ones received something that changed. Those that only wait have received
-// nothing yet, so they go on with the new modes.
+// SetMode chooses where services run, and remembers it. The switch brings it to
+// what runs.
 //
 // What another workspace runs here stays here, also for this one: the choice
 // then applies once it has stopped.
-func (e *Engine) SetMode(id string, request api.ModeRequest) (api.ActionResult, error) {
+func (e *Engine) SetMode(ctx context.Context, id string, request api.ModeRequest) (api.ActionResult, error) {
 	if len(request.Services) == 0 && request.Mode != "" {
 		return api.ActionResult{}, &api.Error{Code: api.CodeBadRequest, Message: "name the services that get this mode"}
 	}
-	defer e.hold(id)()
-	now, failures, err := e.relocate(id, request.Services, func(target selection) (choices.Workspace, error) {
-		for _, s := range target.services {
-			if request.Mode != "" && !slices.Contains(s.Modes(), request.Mode) {
-				return choices.Workspace{}, &api.Error{Code: api.CodeModeNotFound, Message: fmt.Sprintf(
-					"%s has no mode %q, it has: %s", s.Name, request.Mode, strings.Join(s.Modes(), ", "))}
-			}
-		}
-		return target.plan.change(request.Services, func(choice *choices.Service) *string { return &choice.Mode }, request.Mode), nil
-	})
-	if err != nil {
-		return api.ActionResult{}, err
-	}
-	return api.ActionResult{Workspace: e.view(now), Failures: failures, Kept: now.kept}, nil
+	return e.choose(ctx, id, choiceOfMode(request.Services, request.Mode), request.SwitchOptions)
 }
 
-// relocate is decide for choices that may move the named services, or all of
-// them without names. Those that are not on this machine any more stop, unless
-// another workspace uses them: the selection has these as kept.
-func (e *Engine) relocate(
-	id string, names []string, change func(target selection) (choices.Workspace, error),
-) (now selection, failures []api.Failure, err error) {
-	var held []*workspace.Service
-	now, leaving, err := e.decide(id, names, change, func(services []*workspace.Service) { held = e.take(id, services) })
-	if err != nil {
-		return selection{}, nil, err
-	}
-	// The stop also forgets a past failure, which says nothing about a service
-	// that is elsewhere.
-	for _, service := range now.plan.Services {
-		named := len(names) == 0 || slices.Contains(names, service.Name)
-		if named && !now.plan.local(service) && !slices.Contains(leaving, service) {
-			leaving = append(leaving, service)
+func choiceOfMode(names []string, mode string) choice {
+	return choice{names: names, moves: true, change: func(target selection) (choices.Workspace, error) {
+		for _, s := range target.services {
+			if mode != "" && !slices.Contains(s.Modes(), mode) {
+				return choices.Workspace{}, &api.Error{Code: api.CodeModeNotFound, Message: fmt.Sprintf(
+					"%s has no mode %q, it has: %s", s.Name, mode, strings.Join(s.Modes(), ", "))}
+			}
 		}
-	}
-	failures = e.leave(id, leaving)
-	now.kept = e.kept(id, held, func(name, users string) string {
-		return fmt.Sprintf("stays local, because %s. The mode %s applies once it has stopped", users, now.plan.wanted(now.plan.Service(name)))
-	})
-	return now, failures, nil
+		return target.plan.change(names, func(choice *choices.Service) *string { return &choice.Mode }, mode), nil
+	}}
 }
 
 // viewMode fills the part of a service that depends on its modes.

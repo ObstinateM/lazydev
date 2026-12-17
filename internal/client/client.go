@@ -84,25 +84,35 @@ func (c *Client) Seed(ctx context.Context, id, service string, again bool) (api.
 		api.SeedRequest{Service: service, Env: os.Environ(), Again: again})
 }
 
-// SetMode chooses the mode of services, with "" for the default one of the
-// file. Without services, it brings the whole workspace back to its defaults.
-func (c *Client) SetMode(ctx context.Context, id, mode string, services ...string) (api.ActionResult, error) {
-	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/mode",
-		api.ModeRequest{Services: services, Mode: mode})
+// SetMode chooses the mode of services, and brings it to what runs. Without
+// services, the mode must be "", and the whole workspace goes back to the modes of
+// the file.
+func (c *Client) SetMode(ctx context.Context, id string, request api.ModeRequest) (api.ActionResult, error) {
+	request.Env = os.Environ()
+	return c.choose(ctx, id, "mode", request)
 }
 
-// SetConfig chooses the config of services, with "" for the default one of the
-// file. Without services, it brings the whole workspace back to its defaults.
-func (c *Client) SetConfig(ctx context.Context, id, config string, services ...string) (api.ActionResult, error) {
-	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/config",
-		api.ConfigRequest{Services: services, Config: config})
+// SetConfig chooses the config of services, like SetMode.
+func (c *Client) SetConfig(ctx context.Context, id string, request api.ConfigRequest) (api.ActionResult, error) {
+	request.Env = os.Environ()
+	return c.choose(ctx, id, "config", request)
 }
 
 // SetPreset chooses a preset for the whole workspace. With "", it forgets every
 // choice, so that the file decides again.
-func (c *Client) SetPreset(ctx context.Context, id, preset string) (api.ActionResult, error) {
-	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/preset",
-		api.PresetRequest{Preset: preset})
+func (c *Client) SetPreset(ctx context.Context, id string, request api.PresetRequest) (api.ActionResult, error) {
+	request.Env = os.Environ()
+	return c.choose(ctx, id, "preset", request)
+}
+
+func (c *Client) choose(ctx context.Context, id, what string, request any) (api.ActionResult, error) {
+	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/"+what, request)
+}
+
+// Options returns what each mode and each config of a service would change.
+func (c *Client) Options(ctx context.Context, id, service string) (api.Options, error) {
+	path := "/v1/workspaces/" + url.PathEscape(id) + "/services/" + url.PathEscape(service) + "/options"
+	return call[api.Options](ctx, c, http.MethodGet, path, nil)
 }
 
 // Config returns what a service receives from its workspace.

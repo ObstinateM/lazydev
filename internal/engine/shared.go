@@ -25,6 +25,10 @@ type sharing struct {
 	plan    *plan
 	// called names the other users, as in "the workspace shop uses it".
 	called string
+	// next is what the switch of this workspace will do with the service, and
+	// stuck why the last one left it as it was. Both may be "".
+	next  api.Next
+	stuck string
 }
 
 // sharing returns it for each service of a selection, by id.
@@ -39,6 +43,12 @@ func (e *Engine) sharing(target selection) map[string]sharing {
 		now := sharing{uses: e.uses(id, s.ID) || len(users) == 0, users: refs(users)}
 		if len(others) > 0 {
 			now.called = e.called(others)
+		}
+		if o := e.opened[id]; o != nil {
+			now.stuck = o.stuck[s.ID]
+			if o.turn != nil {
+				now.next = o.turn.next[s.ID]
+			}
 		}
 		for _, o := range users {
 			if e.usages[s.ID].starter != o.definition.ID || !e.supervisor.Status(s.ID).State.Active() {

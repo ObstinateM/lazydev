@@ -110,6 +110,8 @@ func serviceDetail(t theme, service api.Service) span {
 		}
 	case api.StateRunning:
 		switch {
+		case service.Next != "":
+			return span{upcoming[service.Next], t.busy}
 		case missing != "":
 			return span{"without " + missing, t.busy}
 		case len(service.Outdated) > 0:
@@ -134,6 +136,11 @@ func serviceDetail(t theme, service api.Service) span {
 		}
 	}
 	return span{string(service.State), style}
+}
+
+// upcoming says what the switch under way will do.
+var upcoming = map[api.Next]string{
+	api.NextRestart: "restarts soon", api.NextUpdate: "new files soon", api.NextStop: "stops soon",
 }
 
 func until(date time.Time) string { return max(0, time.Until(date)).Round(time.Second).String() }

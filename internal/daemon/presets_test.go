@@ -16,7 +16,7 @@ import (
 // setPreset chooses a preset, and has to succeed.
 func setPreset(t *testing.T, c *client.Client, ws api.Workspace, preset string) api.Workspace {
 	t.Helper()
-	return succeeds(t)(c.SetPreset(t.Context(), ws.ID, preset))
+	return succeeds(t)(c.SetPreset(t.Context(), ws.ID, api.PresetRequest{Preset: preset, SwitchOptions: noRestart}))
 }
 
 // chosen describes the preset in force, then the mode and the config of each
@@ -51,6 +51,11 @@ func preview(t *testing.T, ws api.Workspace, preset string) string {
 		}
 		changes = ws.Presets[i].Changes
 	}
+	return describe(changes)
+}
+
+// describe has one line for each change, such as "web restarts:ORDERS".
+func describe(changes []api.Change) string {
 	var all []string
 	for _, c := range changes {
 		line := c.Service
@@ -63,8 +68,22 @@ func preview(t *testing.T, ws api.Workspace, preset string) string {
 		if c.Stops {
 			line += " stops"
 		}
-		if len(c.Outdated) > 0 {
-			line += " outdated:" + strings.Join(c.Outdated, ",")
+		if c.Starts {
+			line += " starts"
+		}
+		switch old := strings.Join(c.Outdated, ","); {
+		case c.Restarts:
+			line += " restarts:" + old
+		case c.Updates:
+			line += " updates:" + old
+		case old != "":
+			line += " outdated:" + old
+		}
+		if len(c.Keeps) > 0 {
+			line += " keeps:" + strings.Join(c.Keeps, ",")
+		}
+		if len(c.AlsoFor) > 0 {
+			line += " also for " + strings.Join(c.AlsoFor, ",")
 		}
 		if len(c.StaysFor) > 0 {
 			line += " stays for " + strings.Join(c.StaysFor, ",")
@@ -300,8 +319,8 @@ presets:
 	}
 
 	for _, test := range []struct{ preset, want string }{
-		{"front-only", "web outdated:ORDERS; orders local>int stops; billing local>int +default>debug stops"},
-		{"debug", "web +default>debug outdated:LEVEL; billing +default>debug outdated:A; idle +default>debug"},
+		{"front-only", "web restarts:ORDERS; orders local>int stops; billing local>int +default>debug stops"},
+		{"debug", "web +default>debug restarts:LEVEL; billing +default>debug restarts:A; idle +default>debug"},
 		{"same", "billing +default>same"},
 		{"alone", "slow local>off stops; gate local>off stops"},
 		{"everything", ""},
@@ -314,9 +333,10 @@ presets:
 		if got := preview(t, now, test.preset); got != test.want {
 			t.Errorf("%s: the preview is\n%s\nwant\n%s", test.preset, got, test.want)
 		}
-		after := setPreset(t, c, ws, test.preset)
+		result, err = c.SetPreset(t.Context(), ws.ID, api.PresetRequest{Preset: test.preset, SwitchOptions: patient()})
+		after := succeeds(t)(result, err)
 		for _, was := range now.Services {
-			is, change := service(t, after, was.Name), api.PresetChange{}
+			is, change := service(t, after, was.Name), api.Change{}
 			for _, preset := range now.Presets {
 				for _, c := range preset.Changes {
 					if preset.Name == test.preset && c.Service == was.Name {
@@ -324,8 +344,10 @@ presets:
 					}
 				}
 			}
-			if stopped := was.State.Active() && !is.State.Active(); stopped != change.Stops || !slices.Equal(is.Outdated, append([]string{}, change.Outdated...)) {
-				t.Errorf("%s: %s is %s and outdated by %v, not as in the preview", test.preset, was.Name, is.State, is.Outdated)
+			stopped := was.State.Active() && !is.State.Active()
+			restarted := is.State == api.StateRunning && runOf(is) != runOf(was)
+			if stopped != change.Stops || restarted != change.Restarts || len(is.Outdated) > 0 {
+				t.Errorf("%s: %s is %s, restarted: %v, outdated by %v, not as in the preview", test.preset, was.Name, is.State, restarted, is.Outdated)
 			}
 		}
 		if got := preview(t, after, test.preset); got != "" {
@@ -365,8 +387,8 @@ presets:
 	expect(succeeds(t)(c.UpPreset(t.Context(), ws.ID, "front-only")), "front-only: web=running orders=remote orders-db=stopped")
 	expect(succeeds(t)(c.UpPreset(t.Context(), ws.ID, "everything", "orders")), "everything: orders=running orders-db=running")
 	expect(succeeds(t)(c.UpPreset(t.Context(), ws.ID, "front-only", "web")), "front-only: web=running")
-	// The database does not leave this machine, so it keeps running.
-	expect(current(t, c, ws), "front-only: web=running orders=remote orders-db=running")
+	// The database was only there for orders.
+	expect(current(t, c, ws), "front-only: web=running orders=remote orders-db=stopped")
 
 	// After an error, everything is as it was.
 	for name, request := range map[string]struct {
@@ -380,7 +402,7 @@ presets:
 		if _, err := c.UpPreset(t.Context(), ws.ID, request.preset, request.services...); errorCode(err) != request.code {
 			t.Errorf("%s: got %v", name, err)
 		}
-		expect(current(t, c, ws), "front-only: web=running orders=remote orders-db=running")
+		expect(current(t, c, ws), "front-only: web=running orders=remote orders-db=stopped")
 	}
 	testkit.Write(t, ws.File, strings.Replace(content, "depends_on: [orders]", "depends_on: [order]", 1))
 	if _, err := c.Open(t.Context(), api.OpenRequest{Dir: filepath.Dir(ws.File)}); err != nil {
@@ -389,19 +411,19 @@ presets:
 	if _, err := c.UpPreset(t.Context(), ws.ID, "everything"); errorCode(err) != api.CodeInvalidWorkspace {
 		t.Errorf("invalid file: got %v", err)
 	}
-	expect(current(t, c, ws), "front-only: web=running orders=remote orders-db=running")
+	expect(current(t, c, ws), "front-only: web=running orders=remote orders-db=stopped")
 }
 
 func TestPresetRefusals(t *testing.T) {
 	c, h := testkit.Daemon(t, "")
 	ws := open(t, c, modifiable)
 	setPreset(t, c, ws, "front-only")
-	_, err := c.SetPreset(t.Context(), ws.ID, "front")
+	_, err := c.SetPreset(t.Context(), ws.ID, api.PresetRequest{Preset: "front", SwitchOptions: noRestart})
 	if want := `has no preset "front", it has: front-only, back-only`; errorCode(err) != api.CodePresetNotFound || !strings.Contains(err.Error(), want) {
 		t.Errorf("got %v, want %s", err, want)
 	}
 	expectChosen(t, current(t, c, ws), "[front-only] web=local+default orders=int+default")
-	if _, err := c.SetPreset(t.Context(), "absent", "front-only"); errorCode(err) != api.CodeWorkspaceNotFound {
+	if _, err := c.SetPreset(t.Context(), "absent", api.PresetRequest{Preset: "front-only", SwitchOptions: noRestart}); errorCode(err) != api.CodeWorkspaceNotFound {
 		t.Errorf("unknown workspace: got %v", err)
 	}
 	// Only a start takes a preset.
@@ -412,7 +434,7 @@ func TestPresetRefusals(t *testing.T) {
 	}
 
 	none := open(t, c, "services: { web: { command: sleep 1000 } }\n")
-	if _, err := c.SetPreset(t.Context(), none.ID, "front-only"); errorCode(err) != api.CodePresetNotFound ||
+	if _, err := c.SetPreset(t.Context(), none.ID, api.PresetRequest{Preset: "front-only", SwitchOptions: noRestart}); errorCode(err) != api.CodePresetNotFound ||
 		!strings.Contains(err.Error(), "has no presets, add them under presets in the file") {
 		t.Errorf("without presets: got %v", err)
 	}

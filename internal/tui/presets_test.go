@@ -12,7 +12,7 @@ import (
 // setPreset chooses a preset as another client does.
 func (s *shop) setPreset(preset string) {
 	s.t.Helper()
-	result, err := s.client.SetPreset(s.t.Context(), s.workspace().ID, preset)
+	result, err := s.client.SetPreset(s.t.Context(), s.workspace().ID, api.PresetRequest{Preset: preset, SwitchOptions: noRestart})
 	if err != nil || len(result.Failures) > 0 {
 		s.t.Fatal(err, result.Failures)
 	}
@@ -37,12 +37,12 @@ func TestChooseAPresetInTheMenu(t *testing.T) {
 
 	screen.Press("p")
 	screen.Expect("Presets of shop")
-	screen.ExpectLine("front-only", "1 change, 1 stops, 1 outdated")
+	screen.ExpectLine("front-only", "1 change, 1 restarts, 1 stops")
 	screen.ExpectLine("billing-debug", "1 change")
 	screen.ExpectLine("everything", "nothing changes")
 	// The details are those of the selected one.
 	screen.Expect("─── What front-only changes")
-	screen.ExpectLine("web", "ORDERS changes", "outdated")
+	screen.ExpectLine("web", "ORDERS changes", "restarts")
 	screen.ExpectLine("orders", "local to integration", "stops")
 	screen.ExpectNo("config default to debug")
 	screen.Press("j")
@@ -56,7 +56,9 @@ func TestChooseAPresetInTheMenu(t *testing.T) {
 	screen.ExpectNo("Presets of shop")
 	screen.ExpectLine("● shop", "front-only", "2/2")
 	screen.ExpectLine("◇ orders", "integration")
-	screen.ExpectLine("● web", "outdated")
+	screen.ExpectNo("Applying front-only...")
+	screen.ExpectLine("● web", "local")
+	screen.ExpectNo("outdated")
 	if ws := shop.workspace(); ws.Preset != "front-only" || ws.PresetModified {
 		t.Errorf("the preset is %q, modified: %v", ws.Preset, ws.PresetModified)
 	}
@@ -240,7 +242,7 @@ func TestPresetWithASharedService(t *testing.T) {
 	// The row All has no service, and a preset is for all of them.
 	screen.Press("<", "p")
 	screen.ExpectLine("away", "1 change, 1 stays")
-	screen.ExpectLine("db", "local to int", "stays for shop")
+	screen.ExpectLine("db", "local to int", "stays local for shop")
 	screen.Press("enter")
 	screen.ExpectLine("db is left to shop")
 	// The warning about db takes room, and the preset stays readable.

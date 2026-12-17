@@ -34,8 +34,22 @@ the address that matches the mode.
   lazydev mode --default             go back to it for every service
 
 LazyDev remembers the choice for this workspace, and does not write it in the
-file. A service that leaves this machine stops. Those that run and use its
-address keep the old one until they restart, and this command names them.
+file. When services run, it brings the choice to them, in this order:
+
+  1. What becomes necessary starts. Nothing else moves until it is ready.
+  2. The services that would receive something else restart, in the order of
+     their needs. No other service does. When something of step 1 fails, those
+     that need it keep running with their old configuration.
+  3. What left this machine stops, and so does what only ran because something
+     needed it, when nothing does any more.
+
+A service with "on_change: none" in the file does not restart: its files are
+written while it runs, and the command says what still needs a restart. So does an
+image without "data", because a restart would lose what it holds.
+
+The command gives all this 2 seconds, then shows where the services are. The rest
+goes on in the background. When another choice comes meanwhile, the last one wins.
+` + noRestartHelp + `
 
 The choice is the one of this workspace. A service of an included file that
 another running workspace uses stays local for both. The choice then applies
@@ -44,15 +58,30 @@ once the service has stopped, and the command ends with code 1.
 A task that would use something remote is skipped, so that a migration never
 changes a shared database by accident. "allow_remote: true" in the file lets it
 run.`,
-	}, "mode", printModes, (*client.Client).SetMode)
+	}, "mode", printModes, func(
+		c *client.Client, ctx context.Context, id, mode string, services []string, options api.SwitchOptions,
+	) (api.ActionResult, error) {
+		return c.SetMode(ctx, id, api.ModeRequest{Services: services, Mode: mode, SwitchOptions: options})
+	})
+}
+
+const noRestartHelp = `
+With --no-restart, only the choice changes: what leaves this machine stops, and
+the rest keeps running as it is. The same command without it applies the choice
+later, and so does "lazydev restart" with the name of a service.`
+
+func addNoRestart(command *cobra.Command, options *api.SwitchOptions) {
+	command.Flags().BoolVar(&options.NoRestart, "no-restart", false, "remember the choice, and restart nothing")
 }
 
 // choice completes a command that chooses something for a service, such as its
 // mode. Without a value, the command shows what can be chosen.
 func (a *app) choice(
 	command *cobra.Command, what string, show func(w io.Writer, ws api.Workspace, services []string) error,
-	set func(c *client.Client, ctx context.Context, id, value string, services ...string) (api.ActionResult, error),
+	set func(c *client.Client, ctx context.Context, id, value string, services []string, options api.SwitchOptions) (api.ActionResult, error),
 ) *cobra.Command {
+	var options api.SwitchOptions
+	addNoRestart(command, &options)
 	byDefault := command.Flags().Bool("default", false, "go back to the "+what+" of the workspace file")
 	command.Args = cobra.MaximumNArgs(2)
 	command.RunE = func(cmd *cobra.Command, args []string) error {
@@ -75,7 +104,7 @@ func (a *app) choice(
 		if !*byDefault {
 			value = args[1]
 		}
-		result, err := set(c, cmd.Context(), ws.ID, value, services...)
+		result, err := set(c, cmd.Context(), ws.ID, value, services, options)
 		if err != nil {
 			return err
 		}

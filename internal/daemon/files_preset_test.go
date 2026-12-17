@@ -45,11 +45,11 @@ func TestPresetSaysWhichFilesWouldChange(t *testing.T) {
 	}
 
 	for _, test := range []struct{ preset, want string }{
-		{"away", "billing local>int stops; content outdated:content.txt; template outdated:template.txt; set outdated:.env; " +
-			"orders outdated:orders.env; check skips task"},
-		{"debug", "orders +default>debug outdated:debug.json,base.env"},
-		{"both", "billing local>int stops; content outdated:content.txt; template outdated:template.txt; set outdated:.env; " +
-			"orders +default>debug outdated:orders.env,debug.json,base.env; check skips task"},
+		{"away", "billing local>int stops; content restarts:content.txt; template restarts:template.txt; set restarts:.env; " +
+			"orders restarts:orders.env; check skips task"},
+		{"debug", "orders +default>debug restarts:debug.json,base.env"},
+		{"both", "billing local>int stops; content restarts:content.txt; template restarts:template.txt; set restarts:.env; " +
+			"orders +default>debug restarts:orders.env,debug.json,base.env; check skips task"},
 	} {
 		mustUp(t, c, ws)
 		now := waitStates(t, c, ws, "billing=running content=running template=running set=running orders=running check=done alone=running")

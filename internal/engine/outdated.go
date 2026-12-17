@@ -75,6 +75,9 @@ func (e *Engine) warnings(target selection, sharing map[string]sharing) []string
 			continue
 		}
 		status := e.supervisor.Status(s.ID)
+		if stuck := stuckWarning(p, s, sharing[s.ID].stuck, status); stuck != "" {
+			all = append(all, stuck)
+		}
 		if problem := e.unstartable(p, s); problem != "" && status.Error != problem {
 			all = append(all, fmt.Sprintf("%s cannot start: %s", s.Name, problem))
 		}

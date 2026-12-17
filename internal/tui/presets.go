@@ -54,7 +54,7 @@ func (m *model) choosePreset() tea.Cmd {
 // applying is the request for a preset, or for what the file says when it is "".
 func applying(preset string) request {
 	return fresh(func(c *client.Client, ctx context.Context, id string, _ ...string) (api.ActionResult, error) {
-		return c.SetPreset(ctx, id, preset)
+		return c.SetPreset(ctx, id, api.PresetRequest{Preset: preset, SwitchOptions: untilTheEnd()})
 	})
 }
 
@@ -72,27 +72,15 @@ func (m *model) noPresets() string {
 
 // summaryOf counts the services that get another mode or config, then what
 // happens to those that run.
-func summaryOf(changes []api.PresetChange) string {
-	changed, stopped, kept, outdated, skipped := 0, 0, 0, 0, 0
-	for _, change := range changes {
-		if change.String() != "" {
-			changed++
-		}
-		if change.Stops {
-			stopped++
-		}
-		if len(change.StaysFor) > 0 {
-			kept++
-		}
-		if len(change.Outdated) > 0 {
-			outdated++
-		}
-		if change.Skips != "" {
-			skipped++
-		}
-	}
+func summaryOf(changes []api.Change) string {
 	var parts []string
-	add := func(count int, one, many string) {
+	add := func(one, many string, counts func(api.Change) bool) {
+		count := 0
+		for _, change := range changes {
+			if counts(change) {
+				count++
+			}
+		}
 		switch count {
 		case 0:
 		case 1:
@@ -101,11 +89,15 @@ func summaryOf(changes []api.PresetChange) string {
 			parts = append(parts, fmt.Sprintf("%d %s", count, many))
 		}
 	}
-	add(changed, "change", "changes")
-	add(stopped, "stops", "stop")
-	add(kept, "stays", "stay")
-	add(outdated, "outdated", "outdated")
-	add(skipped, "skipped", "skipped")
+	add("change", "changes", func(c api.Change) bool { return c.String() != "" })
+	add("starts", "start", func(c api.Change) bool { return c.Starts })
+	add("restarts", "restart", func(c api.Change) bool { return c.Restarts && c.Problem == "" })
+	add("cannot restart", "cannot restart", func(c api.Change) bool { return c.Problem != "" })
+	add("gets new files", "get new files", func(c api.Change) bool { return c.Updates && c.Problem == "" })
+	add("needs a restart", "need a restart", func(c api.Change) bool { return len(c.Keeps) > 0 })
+	add("stops", "stop", func(c api.Change) bool { return c.Stops })
+	add("stays", "stay", func(c api.Change) bool { return len(c.StaysFor) > 0 })
+	add("skipped", "skipped", func(c api.Change) bool { return c.Skips != "" })
 	if len(parts) == 0 {
 		return "nothing changes"
 	}
@@ -113,7 +105,7 @@ func summaryOf(changes []api.PresetChange) string {
 }
 
 // changes has one line for each service to which something happens.
-func (t theme) changes(title string, changes []api.PresetChange) *note {
+func (t theme) changes(title string, changes []api.Change) *note {
 	const most = 24
 	n, width := &note{title: title}, 0
 	for _, change := range changes {
@@ -122,7 +114,9 @@ func (t theme) changes(title string, changes []api.PresetChange) *note {
 	for _, change := range changes {
 		name := shorten(change.Service, width)
 		r := row{left: []span{{name + strings.Repeat(" ", width-lipgloss.Width(name)+2), t.plain}}}
-		if text := change.String(); text != "" {
+		if text := change.String(); change.Problem != "" {
+			r.left = append(r.left, span{strings.ReplaceAll(change.Problem, "\n", " "), t.muted})
+		} else if text != "" {
 			r.left = append(r.left, span{text, t.changed})
 		} else if len(change.Outdated) > 0 {
 			verb := " changes"
@@ -133,17 +127,17 @@ func (t theme) changes(title string, changes []api.PresetChange) *note {
 		} else if change.Skips == "seed" {
 			r.left = append(r.left, span{"if its data is new", t.muted})
 		}
-		switch {
-		case change.Stops:
-			r.right = []span{{"stops", t.bad}}
-		case len(change.StaysFor) > 0:
-			r.right = []span{{"stays for " + strings.Join(change.StaysFor, ", "), t.busy}}
-		case len(change.Outdated) > 0:
-			r.right = []span{{"outdated", t.busy}}
-		case change.RunsAs != "":
-			r.right = []span{{"as in " + change.RunsAs, t.busy}}
-		case change.Skips != "":
-			r.right = []span{{change.Skips + " skipped", t.busy}}
+		if effect := change.Effect(); effect != "" {
+			style := t.busy
+			switch {
+			case change.Stops:
+				style = t.bad
+			case change.Starts:
+				style = t.good
+			case change.Problem != "":
+				effect = "stays as is" // short, because the reason needs the room
+			}
+			r.right = []span{{effect, style}}
 		}
 		n.rows = append(n.rows, r)
 	}
