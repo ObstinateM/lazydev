@@ -73,7 +73,7 @@ func TestConfigFromTheCommandLine(t *testing.T) {
 		`no service named "order"`: {"config", "order", "debug"},
 		"not both":                 {"config", "orders", "debug", "--default"},
 	} {
-		if _, stderr, code := term.run(args...); code != 1 || !strings.Contains(stderr, want) {
+		if _, stderr, code := term.run(args...); code != 2 || !strings.Contains(stderr, want) {
 			t.Errorf("lazydev %v gives code %d, %s", args, code, stderr)
 		}
 	}
@@ -110,7 +110,7 @@ func TestMistakeInAConfig(t *testing.T) {
 	term := newTerminal(t, strings.Replace(withConfigs, "[web]", "[wbe]", 1))
 	_, stderr, code := term.run("up")
 	want := `lazydev.yaml:7:62: config "mock-payments" of service "orders" depends on "wbe", which does not exist. The services are: orders, web`
-	if code != 1 || !strings.Contains(stderr, want) {
+	if code != 3 || !strings.Contains(stderr, want) {
 		t.Errorf("code %d, %s\nwant %s", code, stderr, want)
 	}
 }

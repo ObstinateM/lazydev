@@ -70,7 +70,7 @@ services:
 	testkit.Write(t, path(".env"), testkit.Read(path(".env"))+"\nMINE=1\n")
 	row(term.must("files"), "orders", ".env", "set", "edited", "tracked")
 	out, stderr, code := term.run("files", "restore", "orders")
-	if code != 1 || !strings.Contains(stderr, "orders: .env was left alone: it was changed since LazyDev first wrote it") ||
+	if code != 6 || !strings.Contains(stderr, "orders: .env was left alone: it was changed since LazyDev first wrote it") ||
 		!strings.Contains(stderr, "lazydev files restore orders .env --yes") || !strings.Contains(out, "orders: app.ini is removed, because it did not exist before") {
 		t.Errorf("code %d\n%s%s", code, out, stderr)
 	}
@@ -89,7 +89,7 @@ services:
 	if !strings.HasPrefix(kept, term.home) || !strings.Contains(testkit.Read(kept), "MINE=1") {
 		t.Errorf("the copy %q has %q", kept, testkit.Read(kept))
 	}
-	if _, stderr, code := term.run("files", "restore", "orders", "other"); code != 1 || !strings.Contains(stderr, `LazyDev writes no file "other" there`) {
+	if _, stderr, code := term.run("files", "restore", "orders", "other"); code != 2 || !strings.Contains(stderr, `LazyDev writes no file "other" there`) {
 		t.Errorf("code %d: %s", code, stderr)
 	}
 }
@@ -97,12 +97,12 @@ services:
 func TestTemplateMistakeOnTheCommandLine(t *testing.T) {
 	t.Parallel()
 	term := newTerminal(t, "services: { orders: { command: touch ran, files: [{ target: out, template: out.tmpl }] } }\n")
-	if _, stderr, code := term.run("up"); code != 1 || !strings.Contains(stderr, "the template "+filepath.Join(term.dir, "out.tmpl")+" does not exist") {
+	if _, stderr, code := term.run("up"); code != 4 || !strings.Contains(stderr, "the template "+filepath.Join(term.dir, "out.tmpl")+" does not exist") {
 		t.Errorf("code %d: %s", code, stderr)
 	}
 	testkit.Write(t, filepath.Join(term.dir, "out.tmpl"), "one\ntwo ${order.url}\n")
 	_, stderr, code := term.run("up")
-	if code != 1 || !strings.Contains(stderr, "out.tmpl:2:5: ${order.url}, but no service is named \"order\"") || !strings.Contains(stderr, "write $${order.url}") {
+	if code != 4 || !strings.Contains(stderr, "out.tmpl:2:5: ${order.url}, but no service is named \"order\"") || !strings.Contains(stderr, "write $${order.url}") {
 		t.Errorf("code %d: %s", code, stderr)
 	}
 	for _, name := range []string{"ran", "out"} {

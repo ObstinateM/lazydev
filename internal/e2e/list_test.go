@@ -103,7 +103,7 @@ func TestDownByNameAndDownAll(t *testing.T) {
 	}
 
 	for _, args := range [][]string{{"down", "--all", "a"}, {"down", "--all", "-w", "shop"}, {"down", "--all", "-f", files["shop"]}} {
-		if _, stderr, code := term.run(args...); code != 1 || !strings.Contains(stderr, "--all") {
+		if _, stderr, code := term.run(args...); code != 2 || !strings.Contains(stderr, "--all") {
 			t.Errorf("lazydev %v: code %d, %s", args, code, stderr)
 		}
 	}
@@ -121,7 +121,7 @@ func TestSameNameInTwoFolders(t *testing.T) {
 	line(t, out, "shop", "stopped", two)
 
 	stdout, stderr, code := term.run("down", "-w", "shop")
-	if code != 1 || stdout != "" || !strings.Contains(stderr, "-f") || !strings.Contains(stderr, one) || !strings.Contains(stderr, two) {
+	if code != 2 || stdout != "" || !strings.Contains(stderr, "-f") || !strings.Contains(stderr, one) || !strings.Contains(stderr, two) {
 		t.Errorf("code %d, %s%s", code, stdout, stderr)
 	}
 	line(t, term.must("ls"), "shop", "running", one)
@@ -143,7 +143,7 @@ func TestForgetAWorkspace(t *testing.T) {
 	if out := term.must("ls"); strings.Contains(out, "retired") {
 		t.Errorf("retired is still listed:\n%s", out)
 	}
-	if _, stderr, code := term.run("forget", "-w", "retired"); code != 1 || !strings.Contains(stderr, `"retired"`) {
+	if _, stderr, code := term.run("forget", "-w", "retired"); code != 3 || !strings.Contains(stderr, `"retired"`) {
 		t.Errorf("a second time: code %d, %s", code, stderr)
 	}
 }

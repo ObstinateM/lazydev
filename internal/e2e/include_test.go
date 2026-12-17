@@ -40,7 +40,7 @@ func TestTwoWorkspacesShareAService(t *testing.T) {
 
 	// By its name, the service does not do what was asked.
 	stdout, stderr, code := term.run("-f", "shop.yaml", "down", "db")
-	if code != 1 || stderr != "db: still runs, because the workspace blog uses it. It stops with the last workspace that uses it\n" {
+	if code != 6 || stderr != "db: still runs, because the workspace blog uses it. It stops with the last workspace that uses it\n" {
 		t.Errorf("code %d, %s", code, stderr)
 	}
 	line(t, stdout, "db", "running for blog")
@@ -70,7 +70,7 @@ func TestModeOfASharedService(t *testing.T) {
 		testkit.Helper(t, "listen", port), port))
 	term.must("-f", "shop.yaml", "up")
 	stdout, stderr, code := term.run("-f", "blog.yaml", "mode", "db", "int")
-	if code != 1 || !strings.Contains(stderr, "db: stays local, because the workspace shop uses it. The mode int applies once it has stopped") {
+	if code != 6 || !strings.Contains(stderr, "db: stays local, because the workspace shop uses it. The mode int applies once it has stopped") {
 		t.Errorf("code %d, %s", code, stderr)
 	}
 	line(t, stdout, "db", "local", "running for shop")
@@ -85,7 +85,7 @@ func TestResetNamesTheOtherWorkspaces(t *testing.T) {
 	term := newTeamTerminal(t, "{ image: postgres:18, data: /a }")
 	term.must("-f", "shop.yaml", "status")
 	_, stderr, code := term.run("-f", "blog.yaml", "db", "reset", "db")
-	if code != 1 || !strings.Contains(stderr, "It is the same data in shop. Nothing was done: add --yes to do it.") {
+	if code != 6 || !strings.Contains(stderr, "It is the same data in shop. Nothing was done.\nTo do it: lazydev -f blog.yaml db reset db --yes\n") {
 		t.Errorf("code %d, %s", code, stderr)
 	}
 }
@@ -100,7 +100,7 @@ func TestErrorsOfIncludedFiles(t *testing.T) {
 		"cycle.yaml": {"billing.yaml:1:11: include makes a cycle: ", "included by ", "cycle.yaml:1:11"},
 		"twice.yaml": {"twice.yaml:3:3: two different services are named \"db\": this one and the one at ", "databases.yaml:1:13. Rename one of them"},
 	} {
-		if _, stderr, code := term.run("-f", file, "status"); code != 1 {
+		if _, stderr, code := term.run("-f", file, "status"); code != 3 {
 			t.Errorf("%s: code %d", file, code)
 		} else {
 			expect(t, stderr, wants...)

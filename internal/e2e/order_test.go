@@ -64,7 +64,7 @@ func TestFailedDependency(t *testing.T) {
   loop: { command: exit 4, restart: on-failure }
 `, testkit.FreePort(t)))
 	stdout, stderr, code := term.run("up", "web")
-	if code != 1 {
+	if code != 4 {
 		t.Errorf("code = %d", code)
 	}
 	expect(t, stdout, "web local failed", "db local failed")
@@ -84,8 +84,8 @@ func TestCycleInTheFile(t *testing.T) {
   billing: { command: run, depends_on: [web] }
 `)
 	_, stderr, code := term.run("up")
-	want := filepath.Join(term.dir, "lazydev.yaml") + ":4:41: depends_on makes a cycle: web needs orders, orders needs billing, billing needs web"
-	if code != 1 || !strings.Contains(stderr, want) {
+	want := "lazydev.yaml:4:41: depends_on makes a cycle: web needs orders, orders needs billing, billing needs web"
+	if code != 3 || !strings.Contains(stderr, want) {
 		t.Errorf("code %d, %s\nwant %s", code, stderr, want)
 	}
 }

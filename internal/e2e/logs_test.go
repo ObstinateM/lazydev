@@ -113,7 +113,7 @@ func TestTailOfLogs(t *testing.T) {
 	}
 
 	for _, args := range [][]string{{"--tail", "many"}, {"--tail", "-1"}, {"--since", "yesterday"}, {"nope"}} {
-		if stdout, stderr, code := term.run(append([]string{"logs"}, args...)...); code != 1 || stdout != "" || !strings.Contains(stderr, args[len(args)-1]) {
+		if stdout, stderr, code := term.run(append([]string{"logs"}, args...)...); code != 2 || stdout != "" || !strings.Contains(stderr, args[len(args)-1]) {
 			t.Errorf("logs %v: code %d, %s%s", args, code, stdout, stderr)
 		}
 	}
