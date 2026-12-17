@@ -222,6 +222,8 @@ A command uses the `lazydev.yaml` of the current folder or of the closest parent
 | --- | --- |
 | `space` on a service | `lazydev up orders`, `lazydev down orders` |
 | `space` on a workspace | `lazydev -w shop up`, `lazydev -w shop down` |
+| `s`, `S` with marks on orders, web and billing | `lazydev up orders web billing`, `lazydev down orders web billing` |
+| `a`, `A` | `lazydev up`, `lazydev down` |
 | `r`, `R` | `lazydev restart orders`, `lazydev restart` |
 | `m` | `lazydev mode orders`, then `lazydev mode orders integration` |
 | `c` | `lazydev config orders`, then `lazydev config orders debug` |
@@ -244,8 +246,12 @@ A command uses the `lazydev.yaml` of the current folder or of the closest parent
 
 | Key | Action |
 | --- | --- |
-| `space` | Start or stop the selected service, or the whole workspace on its row and on `All` |
-| `r`, `R` | Restart the selected service, or the whole workspace |
+| `space` | Start or stop the selected service, or the whole workspace on its row and on `All`. With marks, start them when one of them is stopped, and stop them otherwise: the bottom line says which |
+| `r`, `R` | Restart the selected service, or the marked ones, or the whole workspace |
+| `x` | Mark or unmark the selected service. Mark as many as you want, anywhere in the list. Another workspace forgets them |
+| `esc` | In the list of the services, clear the marks |
+| `s`, `S` | Start or stop the marked services, or the selected one when none is marked, with what they need |
+| `a`, `A` | Start or stop every service of the workspace, from any panel |
 | `m` | Choose where the selected service runs, or go back to the modes of the file. The menu says what would start, restart and stop |
 | `c` | The same for the config of the selected service |
 | `p` | The same with a preset for the whole workspace |
@@ -278,6 +284,7 @@ A command uses the `lazydev.yaml` of the current folder or of the closest parent
 | `◇` | remote: the mode says where |
 | `–` | off |
 | `»` | a task that is skipped, because it would use something remote |
+| `▌` | before the name: marked with `x` |
 
 Quitting leaves the services running, and the next `lazydev` shows them again. [The terminal UI and the logs](docs/terminal-ui.md) describes the panels, the logs of a whole workspace and the search.
 

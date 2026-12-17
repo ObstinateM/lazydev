@@ -54,6 +54,8 @@ type model struct {
 	popups []popup
 	// prompt is the text that the user types, or nil.
 	prompt *prompt
+	// marks are the services that x picked, see marks.go.
+	marks marks
 
 	// notice is a short remark about the last key.
 	notice string
@@ -133,6 +135,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	for _, p := range m.panels {
 		p.list.follow(p.rows(m))
 	}
+	ws, _ := m.workspace()
+	m.marks.follow(ws)
 	return m, tea.Batch(cmd, m.watch())
 }
 

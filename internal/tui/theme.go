@@ -37,6 +37,8 @@ type theme struct {
 	// away is for what is not on this machine, changed for what a config sets.
 	away    lipgloss.Style
 	changed lipgloss.Style
+	// marked is the sign of a service that x marked.
+	marked lipgloss.Style
 
 	// selected marks the row that keys act on, parked the same row while the
 	// focus is elsewhere.
@@ -93,6 +95,7 @@ func newTheme(dark bool, profile colorprofile.Profile) theme {
 		match:    plain.Foreground(fixed(lipgloss.Black, "16")).Background(fixed(lipgloss.Yellow, "220")),
 		current:  plain.Foreground(fixed(lipgloss.Black, "16")).Background(fixed(lipgloss.Cyan, "45")),
 		changed:  plain.Foreground(lipgloss.Cyan),
+		marked:   plain.Foreground(lipgloss.Cyan),
 		selected: mark{bold: true, background: lipgloss.Blue, flat: true},
 		parked:   mark{bold: true, background: lipgloss.Color("#4d4d4d")},
 	}

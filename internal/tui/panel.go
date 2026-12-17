@@ -47,7 +47,7 @@ func (m *model) drawPanel(index int, area rect) string {
 		selected = t.parked
 	}
 
-	rows := p.rows(m)
+	rows := m.withMarkSigns(p, p.rows(m))
 	b := box{
 		number: panelNumber(index), titles: []string{p.title}, focused: focused,
 		footer: p.list.footer(rows), total: len(rows),

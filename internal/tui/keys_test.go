@@ -63,7 +63,7 @@ func TestTabsGoRound(t *testing.T) {
 }
 
 func TestHelpListsTheKeysOfTheFocusedPanel(t *testing.T) {
-	screen := newShop(t, twoServices).open(120, 35)
+	screen := newShop(t, twoServices).open(120, 40)
 	screen.Press("?")
 	screen.Expect("Keybindings", "─── Services", "─── Global", "─── Navigation")
 	for _, row := range [][]string{
