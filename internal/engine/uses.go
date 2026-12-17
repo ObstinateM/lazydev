@@ -181,7 +181,9 @@ func (e *Engine) planAfter(now plan, chosen choices.Workspace) plan {
 	for _, s := range p.Services {
 		taken[s.ID] = e.stays(o, p, s)
 	}
-	return e.planWith(o, now.Workspace, chosen, taken)
+	p = e.planWith(o, now.Workspace, chosen, taken)
+	p.templates = now.templates // so that the two only differ by their choices
+	return p
 }
 
 // take decides what a new choice of modes means for the services that also run
