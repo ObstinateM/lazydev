@@ -14,3 +14,6 @@ AGENTS.md
 docs/agents/
 
 .DS_Store
+
+# Python caches, such as those of docs/demo
+__pycache__/
