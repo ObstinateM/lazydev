@@ -130,7 +130,8 @@ func (p *project) expectState(target string, want api.FileState) {
 // warnings reads the workspace again, as each command does.
 func (p *project) warnings() string {
 	p.t.Helper()
-	return strings.Join(reopen(p.t, p.c, p.ws, "").Warnings, "\n")
+	ws := reopen(p.t, p.c, p.ws, "")
+	return strings.Join(slices.Concat(ws.Warnings, ws.GitWarnings), "\n")
 }
 
 // restore asks for the originals, and returns the only answer.
@@ -1036,20 +1037,13 @@ func TestGitStates(t *testing.T) {
 	}
 	p.start()
 	p.expect("tracked.conf", "Z=1\nA=1\n")
-	warnings := p.warnings()
-	for _, want := range []string{
-		"orders: LazyDev writes tracked.conf, which git tracks, so its values can end up in a commit. To put the original back before that: lazydev files restore orders",
-		"orders: LazyDev writes new.conf, and git does not ignore it. Add it to .gitignore, or it can end up in a commit",
-	} {
-		if !strings.Contains(warnings, want) {
-			t.Errorf("missing %q in:\n%s", want, warnings)
-		}
-	}
-	if got := strings.Count(warnings, "\n") + 1; got != 4 {
-		t.Errorf("%d warnings:\n%s", got, warnings)
+	// One line for all the files of the service.
+	if got, want := p.warnings(), "orders: git tracks tracked.conf and does not ignore new.conf, [a-z]*.conf, :odd name.conf, "+
+		"which LazyDev writes, so their values can end up in a commit. See: lazydev files orders"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
 	}
 	succeeds(t)(p.c.Down(t.Context(), p.ws.ID))
-	if !strings.Contains(p.warnings(), "which git tracks") {
+	if !strings.Contains(p.warnings(), "git tracks") {
 		t.Error("the warning ends with the service, although the file stays")
 	}
 	if _, err := p.c.Restore(t.Context(), p.ws.ID, api.RestoreRequest{}); err != nil {

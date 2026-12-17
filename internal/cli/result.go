@@ -52,7 +52,7 @@ const outcomeHelp = `With --json, the answer is one object:
 func newOutcome(result api.ActionResult, failure *api.Error) outcome {
 	o := outcome{
 		Workspace: result.Workspace.Name, Services: []brief{}, Steps: append([]api.Step{}, result.Steps...), Failures: append([]api.Failure{}, result.Failures...),
-		Kept: append([]api.Kept{}, result.Kept...), Warnings: append([]string{}, result.Workspace.Warnings...), Error: failure,
+		Kept: append([]api.Kept{}, result.Kept...), Warnings: slices.Concat([]string{}, result.Workspace.Warnings, result.Workspace.GitWarnings), Error: failure,
 	}
 	for _, s := range result.Workspace.Services {
 		o.Services = append(o.Services, brief{s.Name, s.State, s.Ready, s.Mode, s.Config, s.URL, s.Outdated, s.Next})

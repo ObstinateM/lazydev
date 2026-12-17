@@ -20,7 +20,6 @@ func (e *Engine) view(target selection) api.Workspace {
 		Missing:    target.listed.missing,
 		Personal:   target.listed.personal != "",
 		OpenedAt:   optional(target.listed.openedAt),
-		Warnings:   e.warnings(target, sharing),
 		Problems:   []api.Problem{},
 		LocalFiles: append([]string{}, target.plan.Locals...),
 		Includes:   make([]api.WorkspaceRef, len(target.plan.Includes)),
@@ -28,6 +27,7 @@ func (e *Engine) view(target selection) api.Workspace {
 
 		PresetState: e.viewPresets(target.plan),
 	}
+	ws.Warnings, ws.GitWarnings = e.warnings(target, sharing)
 	if target.problem != nil {
 		ws.Error = target.problem.Error()
 		ws.Problems = append(ws.Problems, workspace.Public(target.problem).Problems...)

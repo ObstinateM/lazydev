@@ -60,8 +60,13 @@ services:
 	// The warning does not prevent the write.
 	term.must("mode", "billing", "int")
 	out = term.must("up", "orders")
-	if !strings.Contains(out, "orders: LazyDev writes .env, which git tracks") {
+	const warning = "orders: git tracks .env and does not ignore app.ini, which LazyDev writes"
+	if !strings.Contains(out, warning) || !strings.Contains(term.must("files"), warning) {
 		t.Errorf("no warning in:\n%s", out)
+	}
+	// A command that writes nothing does not repeat it.
+	if out := term.must("status"); strings.Contains(out, "git") {
+		t.Errorf("status repeats it:\n%s", out)
 	}
 	expect(".env", "# mine\nBILLING_URL=https://billing.int.example.com")
 	expect("app.ini", "url = https://billing.int.example.com")

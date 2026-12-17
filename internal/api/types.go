@@ -57,6 +57,10 @@ type Workspace struct {
 	// LocalFiles has the paths of the local files that complete the workspace, such
 	// as lazydev.local.yaml: the one of its own file, then those of the includes.
 	LocalFiles []string `json:"local_files"`
+	// GitWarnings say which files that LazyDev writes git may put in a commit,
+	// one text per service at most. A file that receives a secret is in Warnings
+	// instead, with a louder text.
+	GitWarnings []string `json:"git_warnings"`
 	// Includes has the other files that the services come from.
 	Includes []WorkspaceRef `json:"includes"`
 	PresetState

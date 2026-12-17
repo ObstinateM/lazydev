@@ -72,7 +72,7 @@ func printFiles(w io.Writer, ws api.Workspace) error {
 	if err := table.Flush(); err != nil {
 		return err
 	}
-	printWarnings(w, ws)
+	printWarnings(w, ws, true)
 	return nil
 }
 

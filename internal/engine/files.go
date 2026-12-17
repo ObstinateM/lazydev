@@ -282,22 +282,63 @@ func (e *Engine) configFiles(p plan, s *workspace.Service, from string, was star
 	return all
 }
 
-// fileWarnings says what the generated files of a service may do to its
+// gitWarning says in one line which generated files of a service git may put
+// in a commit, or "". A file that receives a secret has a louder warning of its
+// own, among the others: see fileWarnings.
+func (e *Engine) gitWarning(p plan, s *workspace.Service) string {
+	var tracked, untracked []string
+	secrets := e.secretsOf(p, s)
+	for _, f := range slices.Concat(s.Files, s.OtherFiles()) {
+		status := e.files.Status(s.Dir, f.Target.Value)
+		if status.State != files.Generated && status.State != files.Edited || len(secrets[f.Target.Value]) > 0 {
+			continue
+		}
+		switch e.gitState(status.Path) {
+		case git.Tracked:
+			tracked = append(tracked, f.Target.Value)
+		case git.Untracked:
+			untracked = append(untracked, f.Target.Value)
+		}
+	}
+	switch {
+	case len(tracked) > 0 && len(untracked) > 0:
+		return fmt.Sprintf("%s: git tracks %s and does not ignore %s, which LazyDev writes, so their values can end up in a commit. "+
+			"See: lazydev files %[1]s", s.Name, joinNames(tracked), joinNames(untracked))
+	case len(tracked) > 0:
+		return fmt.Sprintf("%s: git tracks %s, which LazyDev writes, so the values can end up in a commit. "+
+			"To put the originals back before that: lazydev files restore %[1]s", s.Name, joinNames(tracked))
+	case len(untracked) > 0:
+		them := "it"
+		if len(untracked) > 1 {
+			them = "them"
+		}
+		return fmt.Sprintf("%s: git does not ignore %s, which LazyDev writes. Add %s to .gitignore, or the values can end up in a commit",
+			s.Name, joinNames(untracked), them)
+	}
+	return ""
+}
+
+// secretsOf returns the files of a service that receive a secret: those of what
+// runs, or else those of a start.
+func (e *Engine) secretsOf(p plan, s *workspace.Service) map[string][]string {
+	if status := e.supervisor.Status(s.ID); status.State.Active() && status.Spec.Problem == "" {
+		return receivedSecrets(status.Spec)
+	}
+	return secretTargets(p, s)
+}
+
+// fileWarnings says what else the generated files of a service may do to its
 // project.
 func (e *Engine) fileWarnings(p plan, s *workspace.Service) []string {
 	var all []string
-	targets := secretTargets(p, s)
-	if status := e.supervisor.Status(s.ID); status.State.Active() && status.Spec.Problem == "" {
-		targets = receivedSecrets(status.Spec)
-	}
+	targets := e.secretsOf(p, s)
 	for _, f := range slices.Concat(s.Files, s.OtherFiles()) {
 		target, status := f.Target.Value, e.files.Status(s.Dir, f.Target.Value)
 		if status.State != files.Generated && status.State != files.Edited {
 			continue
 		}
 		names, state := joinNames(targets[target]), e.gitState(status.Path)
-		switch {
-		case names != "" && (state == git.Tracked || state == git.Untracked):
+		if names != "" && (state == git.Tracked || state == git.Untracked) {
 			// .gitignore alone does nothing for a file that git already follows.
 			does, advice := "tracks it", "Take it out of git with git rm --cached and add it to .gitignore"
 			if state == git.Untracked {
@@ -305,12 +346,6 @@ func (e *Engine) fileWarnings(p plan, s *workspace.Service) []string {
 			}
 			all = append(all, fmt.Sprintf("%s: A SECRET CAN END UP IN A COMMIT. LazyDev writes %s in %s, and git %s. "+
 				"%s before you commit anything", s.Name, names, target, does, advice))
-		case state == git.Tracked:
-			all = append(all, fmt.Sprintf("%s: LazyDev writes %s, which git tracks, so its values can end up in a commit. "+
-				`To put the original back before that: lazydev files restore %[1]s`, s.Name, target))
-		case state == git.Untracked:
-			all = append(all, fmt.Sprintf("%s: LazyDev writes %s, and git does not ignore it. Add it to .gitignore, or it can end up in a commit",
-				s.Name, target))
 		}
 		if !slices.Contains(s.Files, f) && status.State == files.Edited {
 			all = append(all, fmt.Sprintf("%s: %s can still have values of another config, because somebody changed it since. "+

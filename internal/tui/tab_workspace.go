@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/ObstinateM/lazydev/internal/api"
@@ -43,7 +44,7 @@ func workspaceTab() tab {
 			opened = ws.OpenedAt.Local().Format("2006-01-02 15:04")
 		}
 		add("Last opened", t.optional(opened))
-		for _, warning := range ws.Warnings {
+		for _, warning := range slices.Concat(ws.Warnings, ws.GitWarnings) {
 			add("Warning", span{warning, t.busy})
 		}
 		switch {

@@ -159,7 +159,7 @@ func (a *app) printResult(cmd *cobra.Command, result api.ActionResult, named boo
 	printSteps(cmd.OutOrStdout(), result)
 	printSkipped(cmd.OutOrStdout(), result.Workspace, result.Failures)
 	printShared(cmd.OutOrStdout(), result.Workspace, result.Kept)
-	printAdvice(cmd.OutOrStdout(), result.Workspace)
+	printAdvice(cmd.OutOrStdout(), result.Workspace, true)
 	switch some := result.Workspace.Services; {
 	case failure != nil && failure.Code == api.CodeTimeout: // its hint says it
 	case result.Overtaken:
