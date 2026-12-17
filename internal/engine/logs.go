@@ -30,6 +30,26 @@ func (e *Engine) FollowLogs(
 	return e.output.Follow(ctx, end, q, func(page output.Page) error { return send(publicPage(page, names)) })
 }
 
+// SearchLogs sends where a text is, then again when that changes, until the
+// context or the daemon ends. See output.Store.FollowSearch.
+func (e *Engine) SearchLogs(
+	ctx context.Context, end <-chan struct{}, id string, search api.LogSearch, send func(api.LogMatches) error,
+) error {
+	q, _, err := e.logQuery(id, api.LogQuery{Services: search.Services})
+	if err != nil {
+		return err
+	}
+	return e.output.FollowSearch(ctx, end, output.Search{
+		Services: q.Services, Text: search.Text, Started: api.LogStarted, Near: search.Near, Limit: api.LogMatchesNear,
+	}, func(found output.Matches) error {
+		lines := make([]api.LogMatch, len(found.Lines))
+		for i, line := range found.Lines {
+			lines[i] = api.LogMatch(line)
+		}
+		return send(api.LogMatches{Total: found.Total, Before: found.Before, Lines: lines})
+	})
+}
+
 // logQuery also returns the name of each service, by id.
 func (e *Engine) logQuery(id string, query api.LogQuery) (output.Query, map[string]string, error) {
 	target, err := e.selection(id, query.Services, true)
