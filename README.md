@@ -2,6 +2,8 @@
 
 Run the microservices of a project on your machine, and choose for each one whether it runs here, uses a deployed environment, or is off. The others follow: LazyDev gives them the right address, in their variables or in the config files that they read, and restarts only those that need it.
 
+![The terminal UI of LazyDev: billing goes to the integration environment, orders restarts with its new address, and the other services keep running](docs/demo/demo.gif)
+
 Say that you work on `web` and `orders`, and that `billing` is not your concern today. It can run in the integration environment, and `orders` then gets its address there:
 
 ```
