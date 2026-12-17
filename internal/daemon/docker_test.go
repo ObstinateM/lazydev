@@ -371,48 +371,129 @@ func TestContainerWithoutItsFollower(t *testing.T) {
 	}
 }
 
+const removedOutside = "the container was removed outside LazyDev"
+
 func TestContainerLostWhileItRuns(t *testing.T) {
 	t.Parallel()
 	c, _ := testkit.Daemon(t, testkit.Docker(t))
 	ws := open(t, c, "services:\n  db: "+image(idle, "")+"\n")
 	container := service(t, up(t, c, ws, "db=running"), "db").Container
 	testkit.RunDocker(t, "rm", "--force", container)
-	// Docker kills it, then removes it. Either may be what LazyDev sees.
-	got := service(t, waitStates(t, c, ws, "db=failed"), "db")
-	if *got.ExitCode != 137 && !strings.Contains(got.Error, "the container is lost") {
-		t.Errorf("%+v", got)
+	if got := service(t, waitStates(t, c, ws, "db=failed"), "db").Error; got != removedOutside {
+		t.Errorf("error = %q", got)
+	}
+	if said := texts(logs(t, c, ws, api.LogQuery{}).Lines); !strings.HasSuffix(said, "\n[end ended, "+removedOutside+"]") {
+		t.Errorf("logs:\n%s", said)
 	}
 	up(t, c, ws, "db=running")
+
+	// This one leaves the container, so its exit code is all there is to say.
+	testkit.RunDocker(t, "kill", container)
+	if got := service(t, waitStates(t, c, ws, "db=failed"), "db"); *got.ExitCode != 137 || got.Error != "" {
+		t.Errorf("after a kill: %+v", got)
+	}
+}
+
+// A removal has several steps, and LazyDev may look between any two of them.
+// Here a docker command plays the other program: it removes the container right
+// after a look of LazyDev, and lets the real one answer. Nothing that a start
+// does goes through the script.
+func TestContainerThatSomebodyIsRemoving(t *testing.T) {
+	for name, test := range map[string]struct {
+		// script runs before the real docker, with a folder for its marks in $D.
+		// The id is the last argument.
+		script string
+		// begin is the mark that starts the removal, after which the container
+		// gets a kill when kill is true.
+		begin string
+		kill  bool
+	}{
+		// Docker refuses the logs of a container that is marked for removal, and
+		// says that it runs until its end.
+		"before its end": {
+			script: `case "$1" in
+logs) until [ -e $D/begin ]; do sleep 0.02; done; echo "Error response from daemon: can not get logs from container which is dead or marked for removal" >&2; exit 1 ;;
+container) [ -e $D/gone ] || { "$REAL" "$@"; touch $D/gone; "$REAL" rm --force "$5" >/dev/null 2>&1 & exit; } ;;
+esac`,
+			begin: "begin",
+		},
+		// Docker refuses to remove a container that another program removes, and
+		// then says "removing".
+		"after its end": {
+			script: `case "$1" in
+rm) [ -e $D/refused ] || { touch $D/refused; echo "Error response from daemon: removal of container x is already in progress" >&2; exit 1; } ;;
+container) [ ! -e $D/refused ] || { said=$("$REAL" "$@") || exit 1; echo "$said" | sed 's/"exited"/"removing"/'
+  [ -e $D/gone ] || { touch $D/gone; "$REAL" rm "$5" >/dev/null 2>&1 & }; exit; } ;;
+esac`,
+			kill: true,
+		},
+		// Docker then removes nothing, and says nothing.
+		"just before LazyDev does": {
+			script: `[ "$1" != rm ] || "$REAL" "$@" >/dev/null`,
+			kill:   true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			marks, real := testkit.Dir(t), testkit.RealDocker(t)
+			home := testkit.Docker(t)
+			t.Setenv("PATH", testkit.FakeDocker(t, fmt.Sprintf("D='%s' REAL='%s'\n%s\nexec \"$REAL\" \"$@\"", marks, real, test.script)))
+			c, _ := testkit.Daemon(t, home)
+			ws := open(t, c, "services:\n  db: "+image(idle, "")+"\n")
+			container := service(t, up(t, c, ws, "db=running"), "db").Container
+			if test.begin != "" {
+				testkit.Write(t, filepath.Join(marks, test.begin), "")
+			}
+			if test.kill {
+				testkit.RunDocker(t, "kill", container)
+			}
+			if got := service(t, waitStates(t, c, ws, "db=failed"), "db").Error; got != removedOutside {
+				t.Errorf("error = %q", got)
+			}
+		})
+	}
 }
 
 // Docker Desktop releases the port of a container after its removal, seconds
 // later when it is busy. The next start must not take that for another program.
 func TestRestartWhileDockerStillHoldsThePort(t *testing.T) {
-	removed := filepath.Join(testkit.Dir(t), "removed")
-	t.Setenv("PATH", testkit.FakeDocker(t, fmt.Sprintf(`'%s' "$@"; code=$?; [ "$1" != rm ] || touch '%s'; exit $code`, testkit.RealDocker(t), removed)))
-	c, _ := testkit.Daemon(t, testkit.Docker(t))
-	port := testkit.FreePort(t)
-	ws := open(t, c, "services:\n  db: "+image(idle, fmt.Sprintf(`, port: %d, ready: { command: "true" }`, port))+"\n")
-	up(t, c, ws, "db=running")
+	for name, again := range map[string]func(t *testing.T, c *client.Client, ws api.Workspace) (api.ActionResult, error){
+		"restart": func(t *testing.T, c *client.Client, ws api.Workspace) (api.ActionResult, error) {
+			return c.Restart(t.Context(), ws.ID)
+		},
+		"start after a removal outside LazyDev": func(t *testing.T, c *client.Client, ws api.Workspace) (api.ActionResult, error) {
+			testkit.RunDocker(t, "rm", "--force", service(t, current(t, c, ws), "db").Container)
+			waitStates(t, c, ws, "db=failed")
+			return c.Up(t.Context(), ws.ID)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			removed := filepath.Join(testkit.Dir(t), "removed")
+			t.Setenv("PATH", testkit.FakeDocker(t, fmt.Sprintf(`'%s' "$@"; code=$?; [ "$1" != rm ] || touch '%s'; exit $code`, testkit.RealDocker(t), removed)))
+			c, _ := testkit.Daemon(t, testkit.Docker(t))
+			port := testkit.FreePort(t)
+			ws := open(t, c, "services:\n  db: "+image(idle, fmt.Sprintf(`, port: %d, ready: { command: "true" }`, port))+"\n")
+			up(t, c, ws, "db=running")
 
-	// The container is on the other loopback address.
-	held, err := net.Listen("tcp6", fmt.Sprintf("[::1]:%d", port))
-	if err != nil {
-		t.Skip(err)
-	}
-	defer held.Close()
-	go func() {
-		for t.Context().Err() == nil {
-			if _, err := os.Stat(removed); err == nil {
-				time.Sleep(3 * time.Second) // longer than the stop waits
-				held.Close()
-				return
+			// The container is on the other loopback address.
+			held, err := net.Listen("tcp6", fmt.Sprintf("[::1]:%d", port))
+			if err != nil {
+				t.Skip(err)
 			}
-			time.Sleep(5 * time.Millisecond)
-		}
-	}()
-	if result, err := c.Restart(t.Context(), ws.ID); err != nil || len(result.Failures) != 0 {
-		t.Fatalf("%+v, %v", result.Failures, err)
+			defer held.Close()
+			go func() {
+				for t.Context().Err() == nil {
+					if _, err := os.Stat(removed); err == nil {
+						time.Sleep(3 * time.Second) // longer than the stop waits
+						held.Close()
+						return
+					}
+					time.Sleep(5 * time.Millisecond)
+				}
+			}()
+			if result, err := again(t, c, ws); err != nil || len(result.Failures) != 0 {
+				t.Fatalf("%+v, %v", result.Failures, err)
+			}
+			waitStates(t, c, ws, "db=running")
+		})
 	}
-	waitStates(t, c, ws, "db=running")
 }

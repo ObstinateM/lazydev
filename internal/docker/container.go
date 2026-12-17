@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -33,6 +34,9 @@ type Container struct {
 
 // State is what Docker says of a container.
 type State struct {
+	// Status is one word. A container that is being removed has "removing" once
+	// it has ended, and "running" until then.
+	Status   string
 	Running  bool
 	ExitCode int
 }
@@ -102,6 +106,20 @@ func (d *Docker) State(ctx context.Context, id string) (State, error) {
 	return state, err
 }
 
+// Wait returns the state of a container once it has ended, or after a limit,
+// when it still runs.
+func (d *Docker) Wait(ctx context.Context, id string, limit time.Duration) (State, error) {
+	code, err := d.run(ctx, limit, "", "wait", id)
+	if errors.Is(err, ErrNoAnswer) {
+		return State{Running: true}, nil
+	}
+	var state State
+	if err == nil {
+		state.ExitCode, err = strconv.Atoi(code)
+	}
+	return state, err
+}
+
 // Stop asks a container that Create returned to end, with the signal that its
 // image chose, and kills it after the delay.
 func (d *Docker) Stop(ctx context.Context, id string, grace time.Duration) error {
@@ -110,15 +128,57 @@ func (d *Docker) Stop(ctx context.Context, id string, grace time.Duration) error
 	return err
 }
 
+// removalPause is the time between two looks at a container that another program
+// removes.
+const removalPause = 50 * time.Millisecond
+
 // Remove stops and removes the container of an owner. The volumes keep the
-// data. It is not an error when there is no container. Without Docker, the
-// error is ErrNotRunning.
+// data. found is false when there is no container, or when another program
+// removed it: this returns once it is gone. Without Docker, the error is
+// ErrNotRunning.
 func (d *Docker) Remove(ctx context.Context, owner Owner, grace time.Duration) (found bool, err error) {
+	id, state, err := d.find(ctx, owner)
+	if err != nil || id == "" {
+		return id != "", err
+	}
+	if state != "created" && state != "exited" && state != "dead" {
+		err = d.Stop(ctx, id, grace)
+	}
+	if err == nil {
+		// These are the volumes without a name, which nothing else can reach.
+		// Docker prints the id, or nothing when the container was gone.
+		var removed string
+		if removed, err = d.run(ctx, slow*d.limit, "", "rm", "--force", "--volumes", id); err == nil {
+			return removed != "", nil
+		}
+	}
+	// Docker also refuses when another program removes it, or has just done so.
+	// The list is late to tell.
+	no := refusal("")
+	for deadline := time.Now().Add(slow * d.limit); errors.As(err, &no) && time.Now().Before(deadline); {
+		state, unknown := d.State(ctx, id)
+		switch {
+		case errors.As(unknown, &no):
+			return false, d.ping(ctx)
+		case unknown != nil || state.Status != "removing":
+			return true, err
+		}
+		select {
+		case <-ctx.Done():
+			return true, ctx.Err()
+		case <-time.After(removalPause):
+		}
+	}
+	return true, err
+}
+
+// find returns the container of an owner, and "" when there is none.
+func (d *Docker) find(ctx context.Context, owner Owner) (id, state string, err error) {
 	name := owner.Container()
 	output, err := d.run(ctx, d.limit, "", "ps", "--all", "--no-trunc", "--filter", "name="+name,
 		"--format", `{{.ID}}{{"\t"}}{{.Names}}{{"\t"}}{{.State}}`+columns)
 	if err != nil {
-		return false, cmp.Or(d.ping(ctx), err)
+		return "", "", cmp.Or(d.ping(ctx), err)
 	}
 	// The filter of Docker also takes the names that only contain this one.
 	for _, row := range rows(output) {
@@ -126,19 +186,11 @@ func (d *Docker) Remove(ctx context.Context, owner Owner, grace time.Duration) (
 			continue
 		}
 		if !owner.owns(row) {
-			return true, notOurs("container", name)
+			err = notOurs("container", name)
 		}
-		id, state := row[0], row[2]
-		if state != "created" && state != "exited" && state != "dead" {
-			if err := d.Stop(ctx, id, grace); err != nil {
-				return true, err
-			}
-		}
-		// These are the volumes without a name, which nothing else can reach.
-		_, err := d.run(ctx, slow*d.limit, "", "rm", "--force", "--volumes", id)
-		return true, err
+		return row[0], row[2], err
 	}
-	return false, nil
+	return "", "", nil
 }
 
 // Publisher describes the container that uses a port of this machine, or
