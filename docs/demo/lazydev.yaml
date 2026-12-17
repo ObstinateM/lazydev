@@ -1,0 +1,51 @@
+# The workspace of demo.gif, the picture at the top of the README. demo.tape
+# tells how to make it again. The services are stand-ins written in Python, the database is real.
+name: shop
+
+services:
+  web:
+    command: python3 service.py
+    port: 14200
+    env:
+      NAME: web
+      PORT: "${web.port}"
+      CATALOG_URL: "${catalog.url}"
+      ORDERS_URL: "${orders.url}"
+      ROUTES: GET /,GET /cart,GET /assets/main.js
+
+  catalog:
+    command: python3 service.py
+    port: 13003
+    env:
+      NAME: catalog
+      PORT: "${catalog.port}"
+      ROUTES: GET /products,GET /products/12,GET /products/31
+
+  orders:
+    command: python3 service.py
+    port: 13001
+    depends_on: [orders-db]
+    env:
+      NAME: orders
+      PORT: "${orders.port}"
+      CATALOG_URL: "${catalog.url}"
+      BILLING_URL: "${billing.url}"
+      DATABASE_URL: "postgres://postgres:dev@${orders-db.host}:${orders-db.port}/postgres"
+      ROUTES: GET /orders,POST /orders
+
+  billing:
+    command: python3 service.py
+    port: 13002
+    remotes: { integration: https://billing.int.example.com }
+    env:
+      NAME: billing
+      PORT: "${billing.port}"
+      ROUTES: GET /invoices,GET /invoices/1041
+
+  orders-db:
+    image: postgres:18.7-alpine
+    port: 15432
+    container_port: 5432
+    env: { POSTGRES_PASSWORD: dev }
+    data: /var/lib/postgresql
+    ready: { command: pg_isready -h localhost -U postgres }
