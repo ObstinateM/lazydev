@@ -103,7 +103,7 @@ lazydev validate
 lazydev restart --wait
 ```
 
-`lazydev.local.yaml` changes the shop for you only, and git ignores it. The example moves the page to port 14300, makes `front-only` your default preset, and gives `orders` its debug logs.
+`lazydev.local.yaml` changes the shop for you only, and git ignores it. The example moves the page to http://localhost:14300 and gives `orders` its debug logs. Its line `preset:` would make `front-only` your default preset.
 
 The password of the database is a secret. It comes from `SHOP_DB_PASSWORD` in your terminal, or is `dev`, and LazyDev hides it:
 
