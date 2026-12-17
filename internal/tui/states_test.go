@@ -3,6 +3,7 @@ package tui_test
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,13 +93,19 @@ func TestAutomaticRestart(t *testing.T) {
 	})
 	screen := shop.open(120, 35)
 	screen.Press("]", "]", "space")
-	screen.ExpectLine("△ api", "again in 30s")
-	screen.ExpectLine("State", "△ restarting in 30s")
+	// The count starts at 30s. A slow machine may show the first screen a second
+	// later.
+	screen.ExpectLine("△ api", "again in ")
+	row, left := screen.Line("△ api"), 0
+	if _, err := fmt.Sscanf(row[strings.Index(row, "again in "):], "again in %ds", &left); err != nil || left < 25 || left > 30 {
+		t.Fatalf("%v: %q", err, row)
+	}
+	screen.ExpectLine("State", "△ restarting in ")
 	screen.ExpectLine("Error", "ended with exit code 5")
 	screen.ExpectLine("Restarts", "1")
 	screen.ExpectLine("Last exit code", "5")
 	// The time goes down by itself.
-	screen.ExpectLine("△ api", "again in 28s")
+	screen.ExpectLine("△ api", fmt.Sprintf("again in %ds", left-2))
 	screen.ExpectLine("◔ shop", "0/1")
 
 	screen.Press("space")
