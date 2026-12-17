@@ -12,7 +12,7 @@ It needs Go 1.27, on macOS or Linux.
 go build ./cmd/lazydev
 ```
 
-Describe the services in a `lazydev.yaml`, usually at the root of the repository:
+Describe the services in a `lazydev.yaml`, usually at the root of the repository. `lazydev init` writes a commented one to start from, and `lazydev guide` explains the format with an example of each feature:
 
 ```yaml
 name: shop
@@ -94,7 +94,7 @@ A service with a port is ready when the port answers, and one without a port as 
 | `command: pg_isready -p 5433` | this command ends with code 0. It runs again and again, in the folder and with the variables of the service. For an image, it runs inside the container. |
 | `timeout: 60s` | goes with one of the above, or with the port. After this time, 2 minutes by default, the service is stopped and counts as failed. |
 
-`lazydev up orders` starts `orders` and what it needs, and nothing else. `lazydev up` gives the services 2 seconds to be ready or to fail, then shows where they are and gives the terminal back. The start goes on in the background, and `lazydev status` says what each service waits for. A command that fails within these 2 seconds makes `up` end with code 1.
+`lazydev up orders` starts `orders` and what it needs, and nothing else. `lazydev up` gives the services 2 seconds to be ready or to fail, then shows where they are and gives the terminal back. The start goes on in the background, and `lazydev status` says what each service waits for. A command that fails within these 2 seconds makes `up` end with code 4. With `--wait`, `up` waits until everything is ready instead: see [Drive it from a script or an agent](#drive-it-from-a-script-or-an-agent).
 
 When something fails:
 
@@ -419,7 +419,7 @@ It happens in this order:
 2. The services with a difference restart, each one after those that it needs.
 3. What left this machine stops, and so does what became useless.
 
-When something of step 1 does not become ready, the services that need it keep running with their old configuration. The command names them, ends with code 1, and `lazydev status` goes on warning you. Once the cause is gone, make the same choice again or restart the service.
+When something of step 1 does not become ready, the services that need it keep running with their old configuration. The command names them, ends with code 4, and `lazydev status` goes on warning you. Once the cause is gone, make the same choice again or restart the service.
 
 - A restart changes nothing for those that use the service, since its address stays the same. So `web` keeps running when `orders` restarts.
 - What becomes useless is what only ran because something needed it, such as a mock, when nothing does any more. A service that you started by its name, or that another workspace uses, keeps running. After a `lazydev up` for the whole workspace, what stays is what it would start now.
@@ -599,7 +599,7 @@ A workspace uses a service from the moment it starts it, or needs it and finds i
 | You do this in `shop` | When `billing` also uses `orders-db` |
 | --- | --- |
 | `lazydev down` | `shop` stops, `orders-db` keeps running, and the answer names `billing`. |
-| `lazydev down orders-db` | The same. The command ends with code 1, because the service that it names still runs. |
+| `lazydev down orders-db` | The same. The command ends with code 6, because the service that it names still runs. |
 | `lazydev restart` | `orders-db` is left alone. |
 | `lazydev restart orders-db` | It restarts for both. |
 | `lazydev mode orders integration` | `orders-db` is not needed here any more, and keeps running for `billing`. |
@@ -630,6 +630,8 @@ lazydev logs orders                       # the last 200 lines of one
 lazydev logs orders billing --follow      # two services together
 lazydev logs orders --tail 50             # or --tail all
 lazydev logs orders --since 10m           # or a date such as 2026-12-31T08:00:00Z
+lazydev logs orders --stderr -n 50        # what it wrote on its standard error, with the start and end of each run
+lazydev logs --grep timeout               # the lines with this text, as the search of the terminal UI finds them
 ```
 
 A service does not have to run: the logs of its earlier runs stay, also after the daemon restarts. A line marks the start of each run, and another one its end with the exit code.
@@ -840,6 +842,90 @@ The first command starts a daemon, one per user, which owns the services. They k
 
 The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state, the list of recent workspaces, the originals of the [files](#config-files) that LazyDev changed and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. What the services print is written there, in the `logs` folder. The daemon has a log of its own, `daemon.log`, limited to 1 MB plus the 1 MB before it in `daemon.log.1`. Only you can read this folder and each file in it: the daemon checks it at every start, also for the files of an older version.
 
+## Drive it from a script or an agent
+
+An AI agent or a script can do everything with the command line alone. `lazydev guide` prints a short guide for it: the format with an example of each feature, the usual commands, how to find out why something fails, and a paragraph to paste in the `AGENTS.md` or `CLAUDE.md` of a project.
+
+```sh
+lazydev init                          # write a commented lazydev.yaml, and lazydev.schema.json beside it
+lazydev validate                      # check the file without starting anything
+lazydev up --wait --json              # start, and answer once everything is ready or something failed
+lazydev render orders                 # the command, variables and files that orders would receive
+lazydev logs orders --stderr -n 50    # its last errors
+```
+
+Without a terminal, LazyDev shows no colour, no animation and asks no question. `NO_COLOR` turns the colours off on a terminal too.
+
+### Wait for the services
+
+`--wait` makes `up`, `restart`, `db reset`, `mode`, `config` and `preset` end once every service that the command is about is ready: a service whose check passed, a task that succeeded, a database whose seed is done. For a switch, it also waits for the end of all its steps. It ends sooner, with code 4, as soon as one of them can no longer become ready, and gives the reason and the last lines of each one that failed:
+
+```
+$ lazydev up --wait
+orders: ended with exit code 1
+  | starting
+  | Error: BILLING_URL is required
+web: not started, because orders failed
+To read more: lazydev logs orders
+```
+
+`--timeout 2m` sets how long to wait, 90 seconds by default, and implies `--wait`. When the time is over, the command ends with code 5, says what each service still waits for, and the services go on starting.
+
+### Errors
+
+With `--json`, every command prints one object on the standard output, and nothing on the standard error, also when it fails: for a wrong flag, a file with mistakes or a daemon that cannot start. An error has one shape everywhere:
+
+```json
+{"error": {"code": "invalid_workspace", "message": "1 problem in lazydev.yaml", "hint": "To check it again without starting anything: lazydev validate", "problems": [{"file": "/src/shop/lazydev.yaml", "line": 4, "column": 5, "message": "unknown key \"prot\" in service \"orders\"", "suggestion": "port", "included_by": []}]}}
+```
+
+`code` does not change from one version to the next: `wrong_usage`, `workspace_not_found`, `invalid_workspace`, `service_not_found`, `mode_not_found`, `config_not_found`, `preset_not_found`, `ambiguous_name`, `service_failed`, `timeout`, `in_use`, `confirmation_needed`, `already_seeded`, `file_exists`, `file_not_restored`, `daemon_unavailable`, `daemon_stopping`, `bad_request` and `internal`. `hint` says what to do next, when that is known. `problems` comes with `invalid_workspace`, and `suggestion` is the name that was probably meant, or `""`.
+
+`up`, `down`, `restart`, `db reset`, `db seed`, `mode`, `config` and `preset` answer with:
+
+| Field | Meaning |
+| --- | --- |
+| `workspace` | Its name. |
+| `services` | Those that the command is about, each with `name`, `state`, `ready`, `mode`, `config`, `url`, `outdated` and `next`, as in [`status --json`](#status-for-scripts). |
+| `steps` | What a switch did, in order, each with `service`, `action` and `reason`. |
+| `failures` | Each with `service`, `code`, `message` and `logs`, its last lines without colours. `code` is `failed`, or `not_ready` when the time of `--timeout` was over. |
+| `kept` | What was left to other workspaces: `service`, `used_by` and `message`. |
+| `warnings` | Texts about what may surprise. |
+| `error` | `null` when everything that was asked is done, or an error as above. The exit code says the same. |
+
+### Check a file
+
+`lazydev validate` reads the file, those that it includes and the templates of its files, and reports every mistake at once, with the file, the line, the reason, and the name that was probably meant for a key, a service, a mode, a config or a field of `${...}`. It needs neither the daemon nor Docker. `lazydev validate other.yaml` checks another file, and `lazydev validate -` reads the standard input as if it was the `lazydev.yaml` of the current folder. A folder that does not exist on this machine, or two services with the same port, are warnings: the file may still be right. Whether a command works or a port is free, only a start tells.
+
+`lazydev schema` prints the [JSON Schema](https://json-schema.org) of the format, with a description of every key. It comes from the parser itself. `lazydev init` writes it as `lazydev.schema.json` beside the file, and the first line of the file points to it, so that editors with the YAML language server check and complete the file without a network:
+
+```
+# yaml-language-server: $schema=./lazydev.schema.json
+```
+
+After an upgrade of LazyDev, `lazydev schema > lazydev.schema.json` updates it.
+
+### Every action of the terminal UI has its command
+
+| In the terminal UI | On the command line |
+| --- | --- |
+| `space` on a service | `lazydev up orders`, `lazydev down orders` |
+| `space` on a workspace | `lazydev -w shop up`, `lazydev -w shop down` |
+| `r`, `R` | `lazydev restart orders`, `lazydev restart` |
+| `m` | `lazydev mode orders`, then `lazydev mode orders integration` |
+| `c` | `lazydev config orders`, then `lazydev config orders debug` |
+| `p` | `lazydev preset`, then `lazydev preset front-only` |
+| `D` in the Databases panel | `lazydev db reset orders-db --yes` |
+| `S` in the Workspaces panel | `lazydev down --all` |
+| `d` in the Workspaces panel | `lazydev -w shop forget` |
+| `enter` on a workspace, `ctrl+r` | `lazydev -w shop status`, `lazydev ls` |
+| `e` | the `file` of `lazydev status --json`, in any editor |
+| Info tab | `lazydev status orders` |
+| Logs tab | `lazydev logs orders --follow` |
+| `/`, `n`, `N` in the logs | `lazydev logs orders --grep text` |
+| Config tab | `lazydev config orders`, and `lazydev render orders` for the final values |
+| Files of the Config tab | `lazydev files`, `lazydev files restore orders` |
+
 ## Status for scripts
 
 `lazydev status --json` prints one object, and `lazydev ls --json` a list of them in the order of the screen. Fields may be added, but these keep their name and meaning. Every field is always present: `null` or `""` means that there is no value.
@@ -943,7 +1029,19 @@ The values are not there. `lazydev config orders --json` has them, with `*******
 
 ## Exit codes
 
-Commands end with code 0 when everything that was asked is done, and 1 otherwise. `up`, `restart`, `mode`, `config` and `preset` also end with code 0 when services are still starting, so look at `ready` and `next` to know more. Errors go to the standard error.
+A script can act on the code without reading a message. `lazydev --help` has the same list.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done. Without `--wait`, `up`, `restart`, `mode`, `config` and `preset` also end with 0 while services are still starting: look at `ready` and `next`, or use `--wait`. |
+| 1 | LazyDev itself failed, such as a daemon that cannot start. |
+| 2 | A wrong command, flag or name. Nothing was done. |
+| 3 | The workspace file is missing or has mistakes. |
+| 4 | A service failed, or could not start or stop. |
+| 5 | The time of `--timeout` is over. The services go on starting. |
+| 6 | Refused, because something would be lost, or because another workspace uses the service. The hint says how to insist. |
+
+Without `--json`, errors go to the standard error, followed by a hint when there is something to do. With `--json`, they go to the standard output in the shape of [errors](#errors).
 
 ## License
 
