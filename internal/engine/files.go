@@ -153,9 +153,16 @@ func generatedFiles(p plan, s *workspace.Service) []generated {
 				g.problem = p.template(s, f).problem
 			}
 			text := p.texts(s, f)[0]
+			// A template can repeat an address thousands of times, for one value.
+			seen := map[string]bool{}
 			for _, r := range text.References() {
-				only, _ := expand.Parse(r.String())
-				resolve(r.String(), only)
+				name := r.String()
+				if seen[name] {
+					continue
+				}
+				seen[name] = true
+				only, _ := expand.Parse(name)
+				resolve(name, only)
 			}
 			content, _ := text.Resolve(func(r expand.Reference) (string, error) { return p.lookup(s, r) })
 			g.file.Content = &content

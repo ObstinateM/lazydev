@@ -110,16 +110,15 @@ func TestNothingToReveal(t *testing.T) {
 func TestTheScreenNamesTheLocalFileAndWhatIsMissing(t *testing.T) {
 	shop := newShop(t, withSecrets)
 	local := testkit.Write(t, filepath.Join(shop.dir, "lazydev.local.yaml"), "{}\n")
-	screen := shop.openOnAll(150, 40)
+	screen := shop.openOnAll(240, 40) // wide enough for the paths on one row
 	screen.Press("1", "]")
-	screen.ExpectLine("Local file", "/")
-	screen.Expect("lazydev.local.yaml")
+	screen.ExpectLine("Local file", "lazydev.local.yaml")
 	screen.Press("2", "j", "space")
 	screen.Expect("LAZY_TOKEN, which is not set in", "Nothing was started")
 	screen.Press("esc")
 	testkit.Write(t, local, "services: { orders: { prot: 1 } }\n")
 	screen.Press("1")
-	screen.Expect(":1:23", `unknown key "prot"`)
+	screen.Expect("lazydev.local.yaml:1:23:", `"prot"`)
 }
 
 // slowly puts a server between the UI and the daemon, which keeps each answer
