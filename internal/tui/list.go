@@ -24,6 +24,9 @@ type row struct {
 	// tag has a column of its own, between the two. When there is no room for all
 	// of the row, brief takes its place, and may be empty.
 	tag, brief []span
+	// rather tells that the right side says more than the tag, for a panel that is
+	// too small for both.
+	rather bool
 }
 
 // leastRight is enough for the short details, such as an exit code. In a very
@@ -137,6 +140,9 @@ func (r row) draw(t theme, width, column int, style mark) string {
 	rest := func() int { return lipgloss.Width(tag) + lipgloss.Width(right) }
 	if lipgloss.Width(left) >= column || column+rest() > width {
 		tag = drawSpans(r.brief, style)
+		if r.rather && width-width/2 < leastTag+leastDetail {
+			tag = ""
+		}
 	}
 	if tag != "" {
 		if half := width / 2; lipgloss.Width(left) >= column || column+rest() > width {

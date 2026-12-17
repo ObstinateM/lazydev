@@ -3,6 +3,7 @@ package cli
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -13,7 +14,8 @@ import (
 )
 
 func (a *app) upCommand() *cobra.Command {
-	return a.action(&cobra.Command{
+	preset := ""
+	command := a.action(&cobra.Command{
 		Use:   "up [service...]",
 		Short: "Start services, all of them by default",
 		Long: `Start the named services with what they need, or the whole workspace. Each one
@@ -27,8 +29,21 @@ A service gets the variables of this terminal, then those of the workspace
 file, which win.
 
 A service of an included file that already runs for another workspace is taken as
-it is.`,
-	}, (*client.Client).Up)
+it is.
+
+With --preset, the preset applies first, as with "lazydev preset". Without named
+services, what is useful with it starts.`,
+	}, func(c *client.Client, ctx context.Context, id string, services ...string) (api.ActionResult, error) {
+		return c.UpPreset(ctx, id, preset, services...)
+	})
+	command.Flags().StringVar(&preset, "preset", "", "choose this `preset` first, see lazydev preset")
+	command.PreRunE = func(cmd *cobra.Command, _ []string) error {
+		if cmd.Flags().Changed("preset") && preset == "" {
+			return errors.New("--preset needs a name, see lazydev preset")
+		}
+		return nil
+	}
+	return command
 }
 
 func (a *app) downCommand() *cobra.Command {

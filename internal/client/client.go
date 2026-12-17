@@ -54,6 +54,13 @@ func (c *Client) Up(ctx context.Context, id string, services ...string) (api.Act
 	return c.act(ctx, id, "up", api.ActionRequest{Services: services, Env: os.Environ()})
 }
 
+// UpPreset chooses a preset, then starts the named services, or all those that
+// are useful with it.
+func (c *Client) UpPreset(ctx context.Context, id, preset string, services ...string) (api.ActionResult, error) {
+	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/up",
+		api.UpRequest{ActionRequest: api.ActionRequest{Services: services, Env: os.Environ()}, Preset: preset})
+}
+
 // Down stops the named services, or all of them.
 func (c *Client) Down(ctx context.Context, id string, services ...string) (api.ActionResult, error) {
 	return c.act(ctx, id, "down", api.ActionRequest{Services: services})
@@ -89,6 +96,13 @@ func (c *Client) SetMode(ctx context.Context, id, mode string, services ...strin
 func (c *Client) SetConfig(ctx context.Context, id, config string, services ...string) (api.ActionResult, error) {
 	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/config",
 		api.ConfigRequest{Services: services, Config: config})
+}
+
+// SetPreset chooses a preset for the whole workspace. With "", it forgets every
+// choice, so that the file decides again.
+func (c *Client) SetPreset(ctx context.Context, id, preset string) (api.ActionResult, error) {
+	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/preset",
+		api.PresetRequest{Preset: preset})
 }
 
 // Config returns what a service receives from its workspace.

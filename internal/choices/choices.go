@@ -17,12 +17,16 @@ import (
 type Workspace struct {
 	// File is for a person who looks at the folder. Nothing reads it back.
 	File string `json:"file"`
+	// Preset is the name of the preset that was picked last. What it gave is in
+	// Services, where later choices replace it.
+	Preset string `json:"preset,omitempty"`
 	// Services only has those with a choice, by name.
 	Services map[string]Service `json:"services"`
 }
 
-// Service has the choices for one service. An empty one means the default of
-// the file.
+// Service has the choices for one service. An empty one means the default of the
+// file: that of the service itself when a preset was picked, or else that of the
+// default preset first.
 type Service struct {
 	Mode   string `json:"mode,omitempty"`
 	Config string `json:"config,omitempty"`

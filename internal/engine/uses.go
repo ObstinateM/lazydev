@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/choices"
 	"github.com/ObstinateM/lazydev/internal/graph"
 	"github.com/ObstinateM/lazydev/internal/supervisor"
 	"github.com/ObstinateM/lazydev/internal/workspace"
@@ -78,18 +79,22 @@ func (e *Engine) others(workspace, service string) []*opened {
 // A service that already runs here for another workspace stays as it is, so one
 // that starts takes it, whatever its own choice. One that runs already keeps
 // what it has: what the others start changes nothing for it.
-func (e *Engine) planOf(o *opened) plan {
-	p := newPlan(o.definition, o.choices)
+func (e *Engine) planOf(o *opened) plan { return e.planWith(o, o.definition, o.choices, o.taken) }
+
+// planWith is planOf for other choices, and for what the workspace would take if
+// it runs. e.mu is held.
+func (e *Engine) planWith(o *opened, ws *workspace.Workspace, chosen choices.Workspace, taken map[string]bool) plan {
+	p := newPlan(ws, chosen)
 	p.taken, p.shared = map[string]bool{}, map[string]bool{}
 	running := e.running(o)
-	for _, s := range o.definition.Services {
+	for _, s := range ws.Services {
 		if e.usages[s.ID] == nil {
 			continue
 		}
 		p.shared[s.ID] = len(e.others(o.definition.ID, s.ID)) > 0
 		takes := p.shared[s.ID]
 		if running {
-			takes = o.taken[s.ID]
+			takes = taken[s.ID]
 		}
 		p.taken[s.ID] = takes && e.supervisor.Status(s.ID).State.Active()
 	}
@@ -154,17 +159,40 @@ func (e *Engine) followsStarter(s *workspace.Service, received supervisor.Spec) 
 	return len(outdated(other, other.Service(s.Name), received)) == 0
 }
 
+// stays tells whether a service stays on this machine although a plan has it
+// elsewhere, because it also runs for another workspace. A workspace that runs
+// without such a service is free to use another address. e.mu is held.
+func (e *Engine) stays(o *opened, p plan, s *workspace.Service) bool {
+	id := o.definition.ID
+	return p.wanted(s) != workspace.Local && len(e.others(id, s.ID)) > 0 &&
+		e.supervisor.Status(s.ID).State.Active() && (!e.running(o) || e.uses(id, s.ID))
+}
+
+// planAfter returns the plan that a workspace would have with other choices, all
+// of them made at once.
+func (e *Engine) planAfter(now plan, chosen choices.Workspace) plan {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	o := e.opened[now.ID]
+	if o == nil { // forgotten since
+		return newPlan(now.Workspace, chosen)
+	}
+	p, taken := newPlan(now.Workspace, chosen), map[string]bool{}
+	for _, s := range p.Services {
+		taken[s.ID] = e.stays(o, p, s)
+	}
+	return e.planWith(o, now.Workspace, chosen, taken)
+}
+
 // take decides what a new choice of modes means for the services that also run
-// for another workspace. It returns those that stay local in spite of it. A
-// workspace that runs without such a service is free to use another address.
+// for another workspace. It returns those that stay local in spite of it.
 func (e *Engine) take(id string, services []*workspace.Service) (held []*workspace.Service) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	o := e.opened[id]
-	running, wanted := e.running(o), newPlan(o.definition, o.choices).wanted
+	running, p := e.running(o), newPlan(o.definition, o.choices)
 	for _, s := range services {
-		stays := wanted(s) != workspace.Local && len(e.others(id, s.ID)) > 0 &&
-			e.supervisor.Status(s.ID).State.Active() && (!running || e.uses(id, s.ID))
+		stays := e.stays(o, p, s)
 		if stays {
 			held = append(held, s)
 		}

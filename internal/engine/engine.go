@@ -194,7 +194,7 @@ func (e *Engine) selection(id string, names []string, withRemoved bool) (selecti
 	}
 	p := e.planOf(o)
 	all := slices.Clone(p.Services)
-	for _, service := range withConfigs(o.removed, o.choices) {
+	for _, service := range p.withConfigs(o.removed) {
 		if withRemoved && e.uses(id, service.ID) && e.supervisor.Status(service.ID).State.Active() {
 			all = append(all, service)
 		}

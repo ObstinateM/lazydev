@@ -24,6 +24,8 @@ func (e *Engine) view(target selection) api.Workspace {
 		Problems: []api.Problem{},
 		Includes: make([]api.WorkspaceRef, len(target.plan.Includes)),
 		Services: make([]api.Service, len(target.services)),
+
+		PresetState: e.viewPresets(target.plan),
 	}
 	if target.problem != nil {
 		ws.Error = target.problem.Error()
@@ -98,7 +100,7 @@ func (e *Engine) viewService(p plan, s *workspace.Service, shared sharing) api.S
 	}
 	view.Seed = viewSeed(p, s, status)
 	viewMode(p, s, &view)
-	viewConfig(s, &view)
+	viewConfig(p, s, &view)
 	return view
 }
 

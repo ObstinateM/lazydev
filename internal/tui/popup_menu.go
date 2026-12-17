@@ -16,6 +16,7 @@ type menu struct {
 	list  list
 	// filter is nil for a menu that the user cannot narrow.
 	filter *filter
+	notes  notes
 }
 
 type menuItem struct {
@@ -33,7 +34,9 @@ type menuItem struct {
 	current bool
 	// off says why the item cannot be chosen, "" when it can.
 	off string
-	run func(m *model) tea.Cmd
+	// note is shown below the list while the item is selected, or nil.
+	note *note
+	run  func(m *model) tea.Cmd
 }
 
 // openMenu shows a menu with its current item selected, or the first one.
@@ -58,7 +61,7 @@ func (p *menu) keys(*model) []binding {
 		}
 	}
 	const page = 10
-	return []binding{
+	return append([]binding{
 		{keys: []string{"enter", "space"}, label: "Execute", hint: true, run: p.choose},
 		{keys: []string{"esc"}, label: "Close/Cancel", hint: true, run: func(m *model) tea.Cmd {
 			if p.filter != nil && p.filter.typing {
@@ -74,15 +77,14 @@ func (p *menu) keys(*model) []binding {
 		{keys: []string{",", "pgup"}, run: move(-page)},
 		{keys: []string{">", "end"}, run: move(far)},
 		{keys: []string{"<", "home"}, run: move(-far)},
-	}
+	}, p.noteKeys()...)
 }
 
 func (p *menu) choose(m *model) tea.Cmd {
-	index, err := strconv.Atoi(p.list.selected)
-	if err != nil {
+	item := p.selected()
+	if item == nil {
 		return nil
 	}
-	item := p.items[index]
 	if item.off != "" {
 		m.notice = "Disabled: " + item.off
 		return nil
@@ -138,7 +140,12 @@ func (p *menu) draw(m *model, width, height int) box {
 			b.hint, b.input = "(Type to filter)", nil
 		}
 	}
+	height, below := p.share(len(rows), height)
 	b.lines = p.list.draw(m.theme, rows, width, height, m.theme.selected)
+	if below > 0 {
+		p.notes.list, b.total = len(b.lines), 0 // the scroll bar would be as high as both
+		b.lines = append(b.lines, p.drawNote(m.theme, width, below)...)
+	}
 	if p.filter != nil {
 		b.lines = append(b.lines, make([]string, min(len(p.items), height)-len(b.lines))...)
 	}
@@ -149,7 +156,7 @@ func (p *menu) draw(m *model, width, height int) box {
 // click selects an item, and a click on the selected one chooses it.
 func (p *menu) click(m *model, line int) tea.Cmd {
 	rows, index := p.rows(m.theme), p.list.at(line)
-	if index >= len(rows) || rows[index].id == "" {
+	if index >= len(rows) || rows[index].id == "" || p.longest() > 0 && line >= p.notes.list {
 		return nil
 	}
 	if rows[index].id == p.list.selected {
@@ -159,4 +166,10 @@ func (p *menu) click(m *model, line int) tea.Cmd {
 	return nil
 }
 
-func (p *menu) scroll(delta int) { p.list.scroll(delta) }
+func (p *menu) scroll(delta int) {
+	if p.longest() > 0 {
+		p.notes.offset += delta
+		return
+	}
+	p.list.scroll(delta)
+}

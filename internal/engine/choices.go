@@ -10,41 +10,25 @@ import (
 )
 
 // decide changes what the user chose for services, or for all of them when
-// there are no names, and remembers it. check refuses the whole request before
-// anything changes. chosen gets these services before the new plan is made.
+// there are no names, and remembers it. change returns the new choices. Its
+// error refuses the whole request before anything changes. chosen gets these
+// services before the new plan is made.
 //
 // What only waits has received nothing yet, so it goes on with the new choices.
 // Those that have nothing to do here any more are returned as leaving: the
 // caller stops them. It must hold the workspace until then.
 func (e *Engine) decide(
-	id string, names []string, check func(*workspace.Service) error, change func(*choices.Service), chosen func([]*workspace.Service),
+	id string, names []string, change func(target selection) (choices.Workspace, error), chosen func([]*workspace.Service),
 ) (now selection, leaving []*workspace.Service, err error) {
 	target, err := e.selection(id, names, false)
 	if err != nil {
 		return selection{}, nil, err
 	}
-	concerned := make([]string, len(target.services))
-	for i, service := range target.services {
-		if err := check(service); err != nil {
-			return selection{}, nil, err
-		}
-		concerned[i] = service.Name
+	all, err := change(target)
+	if err != nil {
+		return selection{}, nil, err
 	}
-	if len(names) == 0 {
-		// Also those that the file does not have now.
-		for name := range target.plan.choices.Services {
-			if !slices.Contains(concerned, name) {
-				concerned = append(concerned, name)
-			}
-		}
-	}
-	all := target.plan.choices
 	all.File = target.plan.File
-	for _, name := range concerned {
-		choice := all.Services[name]
-		change(&choice)
-		all = all.With(name, choice)
-	}
 	if err := e.remember(id, all); err != nil {
 		return selection{}, nil, err
 	}
@@ -54,7 +38,7 @@ func (e *Engine) decide(
 		return selection{}, nil, err
 	}
 	for _, service := range now.plan.Services {
-		if slices.Contains(concerned, service.Name) {
+		if len(names) == 0 || slices.Contains(names, service.Name) {
 			e.log.Info("choice made", "service", now.plan.Name+"/"+service.Name,
 				"mode", now.plan.mode(service), "config", service.Using.Name)
 		}

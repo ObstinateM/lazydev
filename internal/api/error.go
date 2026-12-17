@@ -47,6 +47,7 @@ const (
 	CodeServiceNotFound   ErrorCode = "service_not_found"
 	CodeModeNotFound      ErrorCode = "mode_not_found"
 	CodeConfigNotFound    ErrorCode = "config_not_found"
+	CodePresetNotFound    ErrorCode = "preset_not_found"
 	CodeInvalidWorkspace  ErrorCode = "invalid_workspace"
 	CodeStopping          ErrorCode = "daemon_stopping"
 	CodeAlreadySeeded     ErrorCode = "already_seeded"

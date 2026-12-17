@@ -55,8 +55,8 @@ func outdated(p plan, s *workspace.Service, received supervisor.Spec) []string {
 
 // warnings says what may surprise about the services of a selection.
 func (e *Engine) warnings(target selection, sharing map[string]sharing) []string {
-	all := []string{}
 	p := target.plan
+	all := append([]string{}, presetGone(p)...)
 	for _, s := range target.services {
 		if p.Service(s.Name) != s {
 			continue // it left the file
