@@ -104,7 +104,7 @@ func TestAwaitSeesACrashRightAfterTheStart(t *testing.T) {
 
 func TestAwaitSaysWhatIsNotReadyInTime(t *testing.T) {
 	t.Parallel()
-	c, h := testkit.Daemon(t, "")
+	c, h := testkit.Daemon(t, "", slowRestarts) // the worker stays between two runs
 	port := testkit.FreePort(t)
 	ws := open(t, c, fmt.Sprintf(`services:
   api: { command: echo building; sleep 1000, port: %d }
