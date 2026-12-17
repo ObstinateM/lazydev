@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -673,31 +674,59 @@ func TestChangesOfAnIncludedFileAreSeen(t *testing.T) {
 
 // The events of a workspace follow what the others do with its services.
 func TestEventsTellWhoUsesAService(t *testing.T) {
-	m := newTeam(t, "", two())
+	files := two()
+	files["data"] = "services: { db: { command: sleep 1000, configs: { debug: { env: { LEVEL: debug } } } } }\n"
+	m := newTeam(t, "", files)
 	m.up("shop")
 	shop := m.open("shop")
-	events, err := m.client.Events(t.Context())
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	events, err := m.client.Events(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer events.Close()
-	wait := func(want string) {
+	wait := func(what string, arrived func(ws api.Workspace) bool) {
 		t.Helper()
 		for {
 			event, err := events.Next()
 			if err != nil {
-				t.Fatalf("no event with %s: %v", want, err)
+				t.Fatalf("no event with %s: %v", what, err)
 			}
-			if event.Workspace != nil && event.Workspace.ID == shop.ID && usage(*event.Workspace) == want {
+			if event.Workspace != nil && event.Workspace.ID == shop.ID && arrived(*event.Workspace) {
 				return
 			}
 		}
 	}
-	wait("web=running(shop) db=running(shop)")
+	used := func(want string) {
+		t.Helper()
+		wait(want, func(ws api.Workspace) bool { return usage(ws) == want })
+	}
+	sharedWith := func(want string) {
+		t.Helper()
+		wait("db shared with "+want, func(ws api.Workspace) bool {
+			return workspaceNames(service(t, ws, "db").SharedWith) == want
+		})
+	}
+	used("web=running(shop) db=running(shop)")
+	m.open("blog")
+	sharedWith("blog")
 	m.up("blog")
-	wait("web=running(shop) db=running(blog shop)")
+	used("web=running(shop) db=running(blog shop)")
 	m.down("blog")
-	wait("web=running(shop) db=running(shop)")
+	used("web=running(shop) db=running(shop)")
+	if _, err := m.client.Forget(t.Context(), api.OpenRequest{Dir: m.dir, File: "blog.yaml"}); err != nil {
+		t.Fatal(err)
+	}
+	sharedWith("")
+
+	// The choices of who started a service say what is outdated for all.
+	m.up("blog")
+	m.down("shop", "db")
+	m.up("shop", "db")
+	restart(t, m.client, m.open("blog"), "db")
+	m.config("blog", "debug", "db")
+	wait("db outdated", func(ws api.Workspace) bool { return slices.Equal(service(t, ws, "db").Outdated, []string{"LEVEL"}) })
 }
 
 // Two workspaces start and stop at the same time. Whoever has started always

@@ -350,16 +350,10 @@ func (e *Engine) DownAll() []api.ActionResult {
 			targets = append(targets, target)
 		}
 	}
-	// Nobody needs a shared one any more, since every workspace stops.
+	// All at once, so that one that resists does not delay the others. Nobody
+	// needs a shared one any more, since every workspace stops.
 	slices.Sort(ids)
-	ids = slices.Compact(ids)
-	e.mu.Lock()
-	for _, id := range ids {
-		clear(e.usages[id].by)
-	}
-	e.mu.Unlock()
-	// All at once, so that one that resists does not delay the others.
-	failed := e.supervisor.Stop(ids)
+	failed := e.supervisor.Stop(slices.Compact(ids))
 	results := make([]api.ActionResult, len(targets))
 	for i, target := range targets {
 		target.plan = e.plan(target.plan.ID)
