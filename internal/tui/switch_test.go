@@ -115,7 +115,8 @@ func TestSwitchWithAnInvalidFile(t *testing.T) {
 	screen := shop.open(120, 35)
 	shop.write(services + "  broken: { comand: x }\n")
 	screen.Press("j", "j", "m", "j", "enter")
-	screen.Expect("Switching billing to int failed.", `unknown key "comand" in service "broken"`)
+	// The popup breaks the message at its width, so this looks for single words.
+	screen.Expect("Switching billing to int failed.", `"comand"`, `"broken"`)
 	screen.Press("esc")
 	screen.ExpectLine("● billing", "local")
 	if after := shop.service("orders"); *after.PID != *before.PID {
