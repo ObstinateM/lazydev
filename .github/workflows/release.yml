@@ -42,7 +42,8 @@ jobs:
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
               -ldflags "-s -w -X main.version=$VERSION -X main.commit=$GITHUB_SHA" \
               -o "$out/build/$os-$arch/lazydev" ./cmd/lazydev
-            tar -czf "$out/dist/lazydev_${os}_${arch}.tar.gz" -C "$out/build/$os-$arch" lazydev -C "$GITHUB_WORKSPACE" README.md LICENSE docs
+            # docs/demo only records the GIF of the README: it stays out.
+            tar -czf "$out/dist/lazydev_${os}_${arch}.tar.gz" --exclude=docs/demo -C "$out/build/$os-$arch" lazydev -C "$GITHUB_WORKSPACE" README.md LICENSE docs
           done
           cd "$out/dist"
           sha256sum -- *.tar.gz > checksums.txt
