@@ -728,3 +728,55 @@ func TestSharedServiceUnderConcurrentUse(t *testing.T) {
 	all.Wait()
 	m.expect("shop", "web=stopped db=stopped")
 }
+
+// A start during a stop gives the service the choices of who starts it.
+func TestStartDuringTheStopOfAnotherWorkspace(t *testing.T) {
+	files := two()
+	ignored := filepath.Join(testkit.Dir(t), "ignored")
+	files["data"] = fmt.Sprintf("services: { db: { command: \"trap 'touch %s; sleep 0.3; exit' TERM; sleep 1000 & wait\" } }\n", ignored)
+	m := newTeam(t, "", files)
+	shop := m.up("shop")
+	done := make(chan error, 1)
+	go func() {
+		_, err := m.client.Down(t.Context(), shop.ID)
+		done <- err
+	}()
+	testkit.WaitFor(t, "db to stop", func() bool { return service(t, m.open("shop"), "db").State == api.StateStopping })
+	blog := m.up("blog")
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	m.expect("blog", "site=running(blog) db=running(blog)")
+	if by := service(t, blog, "db").StartedBy; by == nil || by.Name != "blog" {
+		t.Errorf("db was started by %+v", by)
+	}
+}
+
+// When two workspaces start together, the service counts for both, whoever comes
+// first. Otherwise the stop of one would take it from the other.
+func TestTwoWorkspacesThatStartTogether(t *testing.T) {
+	m := newTeam(t, "", two())
+	names := []string{"shop", "blog"}
+	ids := map[string]string{}
+	for _, name := range names {
+		ids[name] = m.open(name).ID
+	}
+	together := func(act func(id string) (api.ActionResult, error)) {
+		t.Helper()
+		var all sync.WaitGroup
+		for _, name := range names {
+			all.Go(func() {
+				if result, err := act(ids[name]); err != nil || len(result.Failures) != 0 {
+					t.Errorf("%s: %+v, %v", name, result.Failures, err)
+				}
+			})
+		}
+		all.Wait()
+	}
+	for range 30 {
+		together(func(id string) (api.ActionResult, error) { return m.client.Up(t.Context(), id) })
+		m.expect("shop", "web=running(shop) db=running(blog shop)")
+		together(func(id string) (api.ActionResult, error) { return m.client.Down(t.Context(), id) })
+		m.expect("shop", "web=stopped db=stopped")
+	}
+}

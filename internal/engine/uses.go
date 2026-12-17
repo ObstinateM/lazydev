@@ -119,11 +119,12 @@ func (e *Engine) join(p plan, all, named []*workspace.Service, restart bool) (se
 		status := e.supervisor.Status(s.ID)
 		asked, shared := slices.Contains(named, s), len(e.others(p.ID, s.ID)) > 0
 		idle := status.State == api.StateWaiting || status.State == api.StateRestarting
+		ends := status.State == api.StateStopping
 		switch {
 		case !asked && shared && status.State == api.StateDone && e.followsStarter(s, status.Spec):
 			// It is done for all, also when this workspace would run it otherwise.
 			settled[s.ID] = true
-		case !status.State.Active(), asked && (restart || idle), idle && !shared:
+		case !status.State.Active(), asked && (restart || idle), (idle || ends) && !shared:
 			e.renew(s.ID, p.ID)
 		case shared:
 			settled[s.ID] = idle
