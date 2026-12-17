@@ -109,7 +109,8 @@ func Fits(value string, kind Kind) bool {
 func (c Change) kind(existing Kind) (Kind, error) {
 	switch {
 	case c.Strict && !Fits(c.Value, c.Kind):
-		return none, fmt.Errorf("%s must be %s, and its value is %q", c.Key, map[Kind]string{Number: "a number", Bool: "true or false"}[c.Kind], c.Value)
+		// The value can be a secret, so the message does not repeat it.
+		return none, fmt.Errorf("%s must be %s, and the value that it would get is something else", c.Key, map[Kind]string{Number: "a number", Bool: "true or false"}[c.Kind])
 	case c.Strict:
 		return c.Kind, nil
 	case Fits(c.Value, existing):

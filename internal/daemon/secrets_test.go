@@ -252,6 +252,7 @@ func TestAnotherTerminalDoesNotMakeAServiceOutdated(t *testing.T) {
 }
 
 const secretServices = `secrets: [NAMED, deep.named]
+presets: { loud: { a: { config: loud } } }
 services:
   a:
     command: |
@@ -262,6 +263,7 @@ services:
     port: PORT
     remotes: { int: https://me:not-a-real-secret@int.example.com }
     ready: { command: 'echo "no $TOKEN"; [ -e ready ]' }
+    configs: { loud: { env: { TOKEN: "louder not-a-real-secret", NAMED: not-a-real-secret } } }
     env:
       TOKEN: "${env.LAZY_TOKEN}"
       URL: "postgres://app:${env.LAZY_TOKEN}@localhost/db?x=${b.url}"
