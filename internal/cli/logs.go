@@ -27,8 +27,8 @@ import (
 const defaultTail = 200
 
 func (a *app) logsCommand() *cobra.Command {
-	var follow bool
-	var tail, since string
+	var follow, errorsOnly bool
+	var tail, since, grep string
 	command := &cobra.Command{
 		Use:        "logs [service...]",
 		SuggestFor: []string{"tail"},
@@ -40,6 +40,11 @@ with a line between dashes, which --tail counts too.
 
 Without --tail or --since, the last 200 lines are shown. Colours are only
 printed on a terminal.
+
+--grep keeps the lines that have a text. As in the search of the terminal UI, it
+is not a pattern, and the case only matters when the text has a capital letter.
+--stderr keeps what the services printed on their standard error, with the lines
+of the start and the end of each run. --tail counts the lines that are kept.
 
 With --json, each line is one object. Every field is always present:
 
@@ -56,6 +61,8 @@ With --json, each line is one object. Every field is always present:
   unfinished   true for a last line that has no end yet, such as a question;
                its seq is 0, and --follow waits for the end instead`,
 		Example: `  lazydev logs orders --tail 50
+  lazydev logs orders --stderr --since 5m
+  lazydev logs --grep timeout -n 20
   lazydev logs orders billing --since 10m --follow
   lazydev logs orders --tail all --json | jq -r 'select(.stream == "stderr").text'`,
 		RunE: func(cmd *cobra.Command, services []string) error {
@@ -76,7 +83,10 @@ With --json, each line is one object. Every field is always present:
 				}
 				shown = some.Services
 			}
-			query.Services = services
+			query.Services, query.Grep = services, grep
+			if errorsOnly {
+				query.Stream = "stderr"
+			}
 			p := &logPrinter{out: cmd.OutOrStdout(), json: a.json}
 			if !a.json {
 				// It takes the colours out when the output is not a terminal.
@@ -99,7 +109,7 @@ With --json, each line is one object. Every field is always present:
 				return p.print(past.Unfinished)
 			}
 			err = p.follow(cmd.Context(), c, ws.ID, api.LogQuery{
-				Services: services, After: past.Cursor, First: true, Limit: api.MaxLogLimit,
+				Services: services, After: past.Cursor, First: true, Limit: api.MaxLogLimit, Grep: query.Grep, Stream: query.Stream,
 			})
 			if errors.Is(err, io.EOF) {
 				if !a.json {
@@ -111,7 +121,9 @@ With --json, each line is one object. Every field is always present:
 		},
 	}
 	command.Flags().BoolVar(&follow, "follow", false, "keep printing the new lines")
-	command.Flags().StringVar(&tail, "tail", "", "print the last `n` lines, or all")
+	command.Flags().StringVarP(&tail, "tail", "n", "", "print the last `n` lines, or all")
+	command.Flags().StringVar(&grep, "grep", "", "print only the lines that have this `text`")
+	command.Flags().BoolVar(&errorsOnly, "stderr", false, "print only what the services wrote on their standard error")
 	command.Flags().StringVar(&since, "since", "", "print the lines since a `time`, such as 10m, 2h or 2026-12-31T08:00:00Z")
 	return command
 }

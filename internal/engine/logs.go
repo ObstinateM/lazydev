@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/find"
 	"github.com/ObstinateM/lazydev/internal/output"
 )
 
@@ -59,6 +60,7 @@ func (e *Engine) logQuery(id string, query api.LogQuery) (output.Query, map[stri
 	q := output.Query{
 		After: query.After, Before: query.Before, Since: query.Since,
 		Limit: cmp.Or(query.Limit, api.DefaultLogLimit), First: query.First,
+		Keep: filter(query),
 	}
 	names := map[string]string{}
 	for _, service := range target.services {
@@ -66,6 +68,31 @@ func (e *Engine) logQuery(id string, query api.LogQuery) (output.Query, map[stri
 		names[service.ID] = service.Name
 	}
 	return q, names, nil
+}
+
+// filter keeps the lines that a query asks for, or is nil for all of them.
+func filter(query api.LogQuery) func(output.Line) bool {
+	if query.Grep == "" && query.Stream == "" {
+		return nil
+	}
+	var text *find.Text
+	if query.Grep != "" {
+		text = find.New(query.Grep)
+	}
+	return func(line output.Line) bool {
+		mark := line.Kind == output.Start || line.Kind == output.End
+		if query.Stream != "" && line.Kind == output.Output {
+			return false
+		}
+		if text == nil {
+			return true
+		}
+		shown := line.Text
+		if line.Kind == output.Start && shown == "" {
+			shown = api.LogStarted
+		}
+		return (!mark || query.Stream == "") && text.Count([]byte(shown)) > 0
+	}
 }
 
 func publicPage(page output.Page, names map[string]string) api.LogPage {
