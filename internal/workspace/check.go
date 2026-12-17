@@ -2,12 +2,14 @@ package workspace
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 
+	"github.com/ObstinateM/lazydev/internal/git"
 	"github.com/ObstinateM/lazydev/internal/suggest"
 )
 
@@ -33,8 +35,11 @@ func Check(path string, content []byte) (ws *Workspace, warnings Problems, err e
 	if ws != nil {
 		c.ports(ws)
 	}
+	c.locals(l.order)
 	rank := func(p Problem) int {
-		return slices.IndexFunc(l.order, func(d *decoder) bool { return d.file == p.Pos.File })
+		return slices.IndexFunc(l.order, func(d *decoder) bool {
+			return d.file == p.Pos.File || d.local != nil && d.local.path == p.Pos.File
+		})
 	}
 	slices.SortStableFunc(c.warnings, func(a, b Problem) int { return cmp.Or(rank(a)-rank(b), a.Pos.compare(b.Pos)) })
 	if problems = append(problems, c.problems...); len(problems) > 0 {
@@ -72,6 +77,25 @@ func (c *checker) service(s *Service) {
 			c.problems = append(c.problems, problems...)
 		} else if err != nil {
 			c.warn(f.Template.Pos, nearby(path, path), "%v", err)
+		}
+	}
+}
+
+// locals warns about the local files that git can put in a commit.
+func (c *checker) locals(order []*decoder) {
+	var paths []string
+	for _, d := range order {
+		if d.local != nil {
+			paths = append(paths, d.local.path)
+		}
+	}
+	if len(paths) == 0 {
+		return
+	}
+	states := git.States(context.Background(), paths)
+	for _, path := range paths {
+		if warning := LocalGitWarning(path, states[path]); warning != "" {
+			c.warn(Pos{File: path, Line: 1, Column: 1}, "", "%s", warning)
 		}
 	}
 }

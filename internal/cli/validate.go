@@ -33,10 +33,11 @@ and report every mistake at once: where it is, what is wrong, and the name that
 was probably meant. Nothing starts, and neither the daemon nor Docker is needed.
 
 Without a file, it checks the one that the other commands use. With "-", it reads
-the standard input, as if this was the lazydev.yaml of the current folder.
+the standard input, as if this was the lazydev.yaml of the current folder. The
+local file beside it, such as lazydev.local.yaml, is read too, as a start would.
 
-A warning is about this machine, such as a folder that does not exist: the file
-may be right. Only a start can tell whether a command works, a port is free or an
+A warning is about this machine, such as a folder that does not exist, or a local
+file that git does not ignore: the file may be right. Only a start can tell whether a command works, a port is free or an
 image exists: see "lazydev up --wait".
 
 With --json, the answer is one object: file, workspace, services, which has their
