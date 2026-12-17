@@ -54,21 +54,22 @@ func outdated(p plan, s *workspace.Service, received supervisor.Spec) []string {
 }
 
 // warnings says what may surprise about the services of a selection.
-func (e *Engine) warnings(target selection) []string {
+func (e *Engine) warnings(target selection, sharing map[string]sharing) []string {
 	all := []string{}
 	p := target.plan
 	for _, s := range target.services {
 		if p.Service(s.Name) != s {
 			continue // it left the file
 		}
-		if chosen := p.choices.Services[s.Name].Mode; chosen != "" && chosen != p.mode(s) {
+		if chosen := p.choices.Services[s.Name].Mode; chosen != "" && chosen != p.wanted(s) {
 			all = append(all, fmt.Sprintf("the mode %s that was chosen for %s is not in the file any more, so its default applies: %s",
-				chosen, s.Name, p.mode(s)))
+				chosen, s.Name, p.wanted(s)))
 		}
 		if chosen := p.choices.Services[s.Name].Config; chosen != "" && chosen != s.Using.Name {
 			all = append(all, fmt.Sprintf("the config %s that was chosen for %s is not in the file any more, so its default applies: %s",
 				chosen, s.Name, s.Using.Name))
 		}
+		all = append(all, e.sharedWarnings(p, s, sharing[s.ID])...)
 		if !p.starts(s) {
 			continue
 		}
@@ -76,7 +77,7 @@ func (e *Engine) warnings(target selection) []string {
 		if problem := unresolved(variables(p, s)); problem != "" && status.Error != problem {
 			all = append(all, fmt.Sprintf("%s cannot start: %s", s.Name, problem))
 		}
-		if status.State.Active() && len(outdated(p, s, status.Spec)) == 0 {
+		if status.State.Active() && sharing[s.ID].uses && len(outdated(p, s, status.Spec)) == 0 {
 			all = append(all, e.absent(p, s)...)
 		}
 	}

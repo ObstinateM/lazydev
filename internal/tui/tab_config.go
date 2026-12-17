@@ -117,14 +117,16 @@ func (t theme) values(service api.Service, config api.Config, width int) []strin
 		lines = append(lines, t.sourced(name, origin, value, names, origins, width)...)
 	}
 	old := func(name string, running *string) {
-		if !slices.Contains(service.Outdated, name) {
-			return
-		}
-		now := "runs without it until a restart"
+		now := "runs without it"
 		if running != nil {
-			now = "runs with " + visible(*running) + " until a restart"
+			now = "runs with " + visible(*running)
 		}
-		add("", "", span{now, t.busy})
+		switch {
+		case slices.Contains(service.Outdated, name):
+			add("", "", span{now + " until a restart", t.busy})
+		case slices.Contains(service.Differs, name) && service.StartedBy != nil:
+			add("", "", span{now + ", as " + service.StartedBy.Name + " started it", t.busy})
+		}
 	}
 
 	for _, s := range config.Settings {

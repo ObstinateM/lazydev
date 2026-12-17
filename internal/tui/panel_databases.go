@@ -30,7 +30,9 @@ func (m *model) noData() string {
 	if reason := m.noService(); reason != "" {
 		return reason
 	}
+	ws, _ := m.workspace()
 	service, _ := m.service()
+	others := ws.Others(service)
 	switch {
 	case len(service.Data) == 0:
 		return service.Name + " keeps no data"
@@ -38,6 +40,8 @@ func (m *model) noData() string {
 		return service.Name + " is off, D only empties a local database"
 	case service.Mode != api.ModeLocal:
 		return service.Name + " is remote, D only empties a local database"
+	case len(others) > 0:
+		return service.Name + " also runs for " + workspaceNames(others) + ", stop it there first"
 	}
 	return ""
 }
@@ -48,9 +52,13 @@ func (m *model) noData() string {
 func (m *model) askEmpty() tea.Cmd {
 	ws, _ := m.workspace()
 	service, _ := m.service()
-	m.ask("Empty "+service.Name, fmt.Sprintf("This destroys all the data of %s in %s, for good.\n\n"+
+	shared := ""
+	if len(service.SharedWith) > 0 {
+		shared = " It is the same data in " + workspaceNames(service.SharedWith) + "."
+	}
+	m.ask("Empty "+service.Name, fmt.Sprintf("This destroys all the data of %s in %s, for good.%s\n\n"+
 		"If it runs, it stops first and starts again after. "+
-		"The tasks that need it, such as migrations, run again once it is up.", service.Name, ws.Name),
+		"The tasks that need it, such as migrations, run again once it is up.", service.Name, ws.Name, shared),
 		func(m *model) tea.Cmd {
 			return m.actOn(ws, "Emptying "+service.Name, fresh(empty), service.Name)
 		})

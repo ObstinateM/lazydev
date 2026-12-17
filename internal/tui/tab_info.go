@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,22 +16,23 @@ func infoTab() tab {
 		if m.onAll() {
 			return m.allInfo(width)
 		}
+		ws, _ := m.workspace()
 		service, found := m.service()
 		if !found {
 			return m.theme.nothing(width, "Nothing is selected.")
 		}
-		return serviceInfo(m.theme, service, width)
+		return serviceInfo(m.theme, ws, service, width)
 	}}
 }
 
-func serviceInfo(t theme, service api.Service, width int) []string {
+func serviceInfo(t theme, ws api.Workspace, service api.Service, width int) []string {
 	var lines []string
 	add := func(name string, value span) { lines = append(lines, t.field(name, value, width)...) }
 
 	state := t.state(service.State)
 	add("Name", span{service.Name, t.strong})
 	add("Type", span{string(service.Type), t.plain})
-	add("State", span{state.text + " " + situation(service), state.style})
+	add("State", span{state.text + " " + here(ws, service), state.style})
 	if service.Error != "" {
 		add("Error", span{service.Error, t.bad})
 	}
@@ -40,8 +42,26 @@ func serviceInfo(t theme, service api.Service, width int) []string {
 	if len(service.Outdated) > 0 {
 		add("Outdated", span{strings.Join(service.Outdated, ", ") + " changed since its start, r restarts it", t.busy})
 	}
+	if len(service.Differs) > 0 && service.StartedBy != nil {
+		add("Differs", span{strings.Join(service.Differs, ", ") + ", as " + service.StartedBy.Name + " started it, r restarts it for all", t.busy})
+	}
+	if service.File != ws.File {
+		add("From", span{service.Origin, t.plain})
+		add("", span{short(service.File), t.path})
+	}
+	if others := ws.Others(service); len(others) > 0 && ws.Uses(service) {
+		add("Runs for", span{workspaceNames(service.UsedBy), t.plain})
+	}
+	if idle := slices.DeleteFunc(slices.Clone(service.SharedWith), func(ws api.WorkspaceRef) bool {
+		return slices.Contains(service.UsedBy, ws)
+	}); len(idle) > 0 {
+		add("Also in", span{workspaceNames(idle), t.plain})
+	}
 	mode := t.mode(service)
-	if service.Mode != service.DefaultMode {
+	switch {
+	case service.WantedMode != service.Mode:
+		mode.text += ", and " + service.WantedMode + " once it has stopped"
+	case service.Mode != service.DefaultMode:
 		mode.text += ", and " + service.DefaultMode + " in the file"
 	}
 	add("Mode", mode)
@@ -110,6 +130,15 @@ func (t theme) optional(text string) span {
 		return span{"-", t.muted}
 	}
 	return span{text, t.plain}
+}
+
+// shorts is short for every path in a text.
+func shorts(text string) string {
+	user, err := os.UserHomeDir()
+	if err != nil {
+		return text
+	}
+	return strings.ReplaceAll(text, user+string(os.PathSeparator), "~"+string(os.PathSeparator))
 }
 
 // short writes the home folder of the user as "~".

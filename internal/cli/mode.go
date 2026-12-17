@@ -37,6 +37,10 @@ LazyDev remembers the choice for this workspace, and does not write it in the
 file. A service that leaves this machine stops. Those that run and use its
 address keep the old one until they restart, and this command names them.
 
+The choice is the one of this workspace. A service of an included file that
+another running workspace uses stays local for both. The choice then applies
+once the service has stopped, and the command ends with code 1.
+
 A task that would use something remote is skipped, so that a migration never
 changes a shared database by accident. "allow_remote: true" in the file lets it
 run.`,
@@ -75,7 +79,7 @@ func (a *app) choice(
 		if err != nil {
 			return err
 		}
-		return printResult(cmd, result)
+		return printResult(cmd, result, len(services) > 0)
 	}
 	return command
 }

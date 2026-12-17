@@ -37,8 +37,10 @@ func (m *model) background(label string, run func() update) tea.Cmd {
 }
 
 func (m *model) toggle() tea.Cmd {
+	ws, _ := m.workspace()
 	service, _ := m.service()
-	if service.State.Active() {
+	// One that only runs for others is there to be used here too.
+	if service.State.Active() && ws.Uses(service) {
 		return m.act("Stopping "+service.Name, (*client.Client).Down, service.Name)
 	}
 	return m.act("Starting "+service.Name, fresh((*client.Client).Up), service.Name)
@@ -80,7 +82,8 @@ func (m *model) act(label string, do request, services ...string) tea.Cmd {
 }
 
 func (m *model) actOn(ws api.Workspace, label string, do request, services ...string) tea.Cmd {
-	return m.send(label, func(c *client.Client) (problems []string) {
+	return m.send(label, func(c *client.Client) update {
+		var problems []string
 		result, err := do(c, m.ctx, ws.ID, services...)
 		if err != nil {
 			problems = append(problems, err.Error())
@@ -88,12 +91,15 @@ func (m *model) actOn(ws api.Workspace, label string, do request, services ...st
 		for _, failure := range result.Failures {
 			problems = append(problems, failure.Service+": "+failure.Message)
 		}
-		return problems
+		if len(problems) > 0 {
+			return failed(label, problems)
+		}
+		return left(label, result.Kept, len(services) > 0)
 	})
 }
 
-// send makes a request, which returns what went wrong.
-func (m *model) send(label string, do func(c *client.Client) (problems []string)) tea.Cmd {
+// send makes a request, which returns what to tell about it, or nil.
+func (m *model) send(label string, do func(c *client.Client) update) tea.Cmd {
 	if m.link.state == stopped {
 		m.askStart()
 		return nil
@@ -104,7 +110,7 @@ func (m *model) send(label string, do func(c *client.Client) (problems []string)
 		return nil
 	}
 	c := m.link.client
-	return m.background(label, func() update { return failed(label, do(c)) })
+	return m.background(label, func() update { return do(c) })
 }
 
 // failed says what went wrong with a job, or nothing when nothing did.
@@ -119,11 +125,18 @@ func failed(label string, problems []string) update {
 }
 
 // edit opens the file of the workspace in the editor of the user, then reads it
-// again. The value of EDITOR may have arguments, so a shell runs it.
+// again. A mistake, or else the selected service, may be in an included file,
+// which then opens. The value of EDITOR may have arguments, so a shell runs it.
 func (m *model) edit() tea.Cmd {
 	ws, _ := m.workspace()
+	file := ws.File
+	if service, found := m.service(); len(ws.Problems) > 0 {
+		file = ws.Problems[0].File
+	} else if found {
+		file = service.File
+	}
 	editor := cmp.Or(os.Getenv("EDITOR"), os.Getenv("VISUAL"), "vi")
-	command := exec.Command("sh", "-c", editor+` "$1"`, "sh", ws.File)
+	command := exec.Command("sh", "-c", editor+` "$1"`, "sh", file)
 	return tea.ExecProcess(command, func(err error) tea.Msg {
 		return update(func(m *model) tea.Cmd {
 			if err != nil {

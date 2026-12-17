@@ -23,7 +23,10 @@ The command gives the services 2 seconds to be ready or to fail, then shows
 where they are. The start goes on in the background: see "lazydev status".
 
 A service gets the variables of this terminal, then those of the workspace
-file, which win.`,
+file, which win.
+
+A service of an included file that already runs for another workspace is taken as
+it is.`,
 	}, (*client.Client).Up)
 }
 
@@ -36,6 +39,10 @@ started. Each one stops after those that need it. A process that does not end
 within 10 seconds is killed.
 
 Only the named services stop. Those that need one of them keep running.
+
+A service that another running workspace uses keeps running too, and stops with
+the last workspace that uses it. The command says which one that is, and ends
+with code 1 when it names such a service.
 
 With --all, everything stops in every workspace, from any folder. The daemon
 stays.`,
@@ -57,7 +64,10 @@ func (a *app) restartCommand() *cobra.Command {
 		Short: "Stop then start services, all of them by default",
 		Long: `Stop then start the named services, or the whole workspace, with the current
 content of the workspace file and the current variables of this terminal.
-Services that do not run are started, and so is what the named ones need.`,
+Services that do not run are started, and so is what the named ones need.
+
+Without a name, a service that another running workspace uses is left alone.
+With its name, it restarts for all of them.`,
 	}, (*client.Client).Restart)
 }
 
@@ -74,27 +84,30 @@ func (a *app) action(command *cobra.Command, act action) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return printResult(cmd, result)
+		return printResult(cmd, result, len(services) > 0)
 	}
 	return command
 }
 
-// printResult shows where the services are, and what did not work.
-func printResult(cmd *cobra.Command, result api.ActionResult) error {
+// printResult shows where the services are, and what did not work. named tells
+// that the request was about some services, and not about the workspace.
+func printResult(cmd *cobra.Command, result api.ActionResult, named bool) error {
 	if err := printWorkspace(cmd.OutOrStdout(), result.Workspace); err != nil {
 		return err
 	}
 	printNotes(cmd.OutOrStdout(), result.Workspace, false)
 	printSkipped(cmd.OutOrStdout(), result.Workspace, result.Failures)
+	printShared(cmd.OutOrStdout(), result.Workspace, result.Kept)
 	printAdvice(cmd.OutOrStdout(), result.Workspace)
-	if slices.ContainsFunc(result.Workspace.Services, func(s api.Service) bool { return s.State.Active() && !s.Ready }) {
+	if slices.ContainsFunc(result.Workspace.Services, func(s api.Service) bool { return s.State.Active() && !s.Ready && result.Workspace.Uses(s) }) {
 		fmt.Fprintln(cmd.OutOrStdout(), "\nThe start goes on in the background, and \"lazydev status\" follows it.")
 	}
 	for _, failure := range result.Failures {
 		fmt.Fprintf(cmd.ErrOrStderr(), "%s: %s\n", failure.Service, failure.Message)
 	}
+	err := printKept(cmd, result.Kept, named)
 	if len(result.Failures) > 0 {
 		return errReported
 	}
-	return nil
+	return err
 }

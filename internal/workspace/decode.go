@@ -20,6 +20,17 @@ type decoder struct {
 	uses []use
 	// pending is the value of configs in the service that is being read.
 	pending *yaml.Node
+
+	// loader reads the files that this one includes, whose paths are in includes.
+	loader   *loader
+	ws       *Workspace
+	includes []Field[string]
+	// route and parents say how this file was reached, see loader.file.
+	route   []Pos
+	parents []string
+	// incomplete tells that services may be missing, because a file could not be
+	// read or has mistakes. What seems wrong with their names may then be right.
+	incomplete bool
 }
 
 // key describes one key of a map: its name and how to read its value into T.

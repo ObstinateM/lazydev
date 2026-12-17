@@ -45,6 +45,8 @@ A workspace is one of these files. LazyDev lists them all, in the terminal UI an
 - the last 20 that you opened, the most recent first. Every command opens its workspace, even `status`;
 - those in `~/.config/lazydev`, under any name that ends with `.yaml` or `.yml`. It is the place for a workspace that stays out of the project, with full paths.
 
+A workspace can also include others: see [Share services between workspaces](#share-services-between-workspaces).
+
 ```sh
 lazydev ls                 # the state of every workspace
 lazydev -w shop down       # act on one of them from any folder
@@ -240,6 +242,77 @@ A service that runs keeps what it has and shows as `outdated` until you restart 
 
 Every config is checked when the file is read, also those that are not in use. This includes cycles: a file is refused as soon as some combination of configs would make services wait for each other. So no choice of configs can make a cycle later.
 
+## Share services between workspaces
+
+A workspace can include others. A team then describes its databases and its services once, and each project takes what it needs:
+
+```yaml
+# databases.yaml
+services:
+  orders-db: { image: postgres:18, port: 5433, container_port: 5432, data: /var/lib/postgresql, env: { POSTGRES_PASSWORD: dev } }
+```
+
+```yaml
+# billing/lazydev.yaml
+name: billing
+include: [../databases.yaml]
+services:
+  billing:
+    command: pnpm start:dev   # in the folder of this file
+    port: 3002
+    depends_on: [orders-db]
+```
+
+```yaml
+# shop/lazydev.yaml
+name: shop
+include:
+  - ../databases.yaml
+  - ../billing/lazydev.yaml
+services:
+  shop:
+    command: pnpm start:dev
+    port: 3001
+    depends_on: [orders-db, billing]
+    env: { BILLING_URL: "${billing.url}" }
+```
+
+`shop` now has three services, and `lazydev up` starts them all. A path in `include` is relative to the file that contains it, and `~` is your home folder. Only files of this machine can be included.
+
+- An included file keeps its meaning: its paths are relative to itself, and its `name` shows where its services come from. Its `shell` counts for its own services, and yours does not count for them.
+- A file only sees its own services and those that it includes. So `billing` works in the same way alone and inside `shop`, and cannot use a service of `shop`.
+- The same file by two routes counts once. Files that include each other in a circle are refused.
+- A mistake in an included file shows where it is and which files lead to it. What runs keeps running, with the last valid version.
+
+**Two different services cannot have the same name.** The message gives the place of both. Rename one of them. If they are the same service, keep one description in a file of its own and include that file from both. If you only want a part of a file, move that part to its own file.
+
+### One instance for all
+
+A service that several workspaces include runs once, with one process, one log and one copy of its data. It belongs to the file that defines it. If you move it to another file, it becomes another service with an empty database. `lazydev restart orders-db` then stops the old one.
+
+A workspace uses a service from the moment it starts it, or needs it and finds it up, until `lazydev down`. The service stops with the last workspace that uses it:
+
+| You do this in `shop` | When `billing` also uses `orders-db` |
+| --- | --- |
+| `lazydev down` | `shop` stops, `orders-db` keeps running, and the answer names `billing`. |
+| `lazydev down orders-db` | The same. The command ends with code 1, because the service that it names still runs. |
+| `lazydev restart` | `orders-db` is left alone. |
+| `lazydev restart orders-db` | It restarts for both. |
+| `lazydev db reset orders-db --yes` | Refused, because `billing` would lose its data. Stop `billing` first. |
+| `lazydev down --all` | Everything stops. |
+
+After a crash, the service still counts for every workspace that has something else running, and it can start again from any of them. A workspace whose file does not include the service any more keeps using it until `lazydev down`, like everything that an edit removes.
+
+### Modes and configs of a shared service
+
+Each workspace has its own choices. They count when it starts the service. One that already runs on this machine is taken as it is:
+
+- If `shop` wants `orders-db` in integration while `billing` runs it here, `shop` uses the local one too, and gets its address. LazyDev says so, and the choice applies once the service has stopped. To use the remote one at once, run `lazydev down orders-db` in `shop`, then choose the mode.
+- If `shop` already runs with the remote one, the start of `billing` changes nothing for it.
+- A config, or a variable that another choice changes, stays the one of the workspace that started the service. `lazydev restart orders-db` gives it the choices of the workspace where you run it, for all.
+
+A task never runs against something remote because of another workspace. One that has succeeded does not run again with `lazydev up` while another running workspace uses it, so that the start of one does not touch the data of the other. Its name runs it: `lazydev up migrate`.
+
 ## Logs
 
 The Logs tab of the terminal UI shows the selected service live, or all of them together, and `lazydev logs` prints the same lines:
@@ -262,7 +335,7 @@ billing   | invoice 1042 sent
 orders-db | checkpoint complete
 ```
 
-Each name has a colour, which is the same in the terminal UI and in `lazydev logs`, today and on the machine of your colleagues. It depends on the name and on the order of the file, so a service that you add at the end changes no other colour. From the ninth service on, two names may share a colour. A name that is too long for the screen loses its middle, and two names never look the same. In a file or a pipe, the names are whole.
+Each name has a colour, which is the same in the terminal UI and in `lazydev logs`, today and on the machine of your colleagues. It depends on the name and on the order of the file that defines the service, so a service that you add at the end changes no other colour, and an included file changes none of yours. Two names may share a colour when they come from different files, or from the ninth service of a file on. A name that is too long for the screen loses its middle, and two names never look the same. In a file or a pipe, the names are whole.
 
 **What is kept.** LazyDev keeps 20 MB for each service, on disk and not in memory. When they are full, the oldest 2 MB go. A line of more than 64 KB is cut into several.
 
@@ -281,7 +354,7 @@ Each name has a colour, which is the same in the terminal UI and in `lazydev log
 | `m` | Choose where the selected service runs, or go back to the modes of the file |
 | `c` | Choose the config of the selected service, or go back to the configs of the file |
 | `D` | Destroy the data of the selected database, after a confirmation |
-| `e` | Edit the workspace file in `$EDITOR` |
+| `e` | Edit the workspace file in `$EDITOR`, or the included file that defines the selected service or that has a mistake |
 | `ctrl+r` | Go to a recent workspace. Type to filter by name, state or path |
 | `d` | In Workspaces, remove the selected one from the list. Its file and its data stay |
 | `S` | In Workspaces, stop the services of every workspace |
@@ -295,7 +368,7 @@ Each name has a colour, which is the same in the terminal UI and in `lazydev log
 | `/`, then `n` `N` | Search the logs, go to the next or the previous match |
 | `?`, `q` | Show the keys, quit |
 
-The services that run a Docker image are in the Databases panel, and the others in Services.
+The services that run a Docker image are in the Databases panel, and the others in Services. Those of an included file come under its name, and the Info tab has its path. `for billing` means that a service only runs for that workspace: `space` then uses it here too. `as in billing` means that it runs with the choices of that workspace.
 
 In a project, its workspace is selected. Elsewhere, what runs comes first. Moving in Workspaces shows the services of each one and starts nothing. When only some services of a workspace run, `space` stops them, and the bottom line says so: `lazydev up` or `R` gets them all running. The rows keep their place while you move in the list, and take their order again when you leave it.
 
@@ -374,7 +447,7 @@ lazydev db reset orders-db --yes
 
 This destroys the data of `orders-db` for good, and without `--yes` it does nothing. `D` in the Databases panel of the terminal UI does the same once you confirm. A database that runs is stopped first and started again after. The tasks that need it and that had run, such as migrations, run again too. If the database does not run, it stays stopped, and these tasks run again at its next start.
 
-The containers and the volumes have names that begin with `lazydev-` and carry labels. LazyDev uses, stops and removes only those with its own labels. The data belongs to the path of the workspace file, so two copies of a repository have separate databases, and a file that moves starts with a new one. `docker volume ls --filter label=lazydev.service` lists them all, and `docker volume rm` removes one that you no longer need.
+The containers and the volumes have names that begin with `lazydev-` and carry labels. LazyDev uses, stops and removes only those with its own labels. The data belongs to the path of the file that defines the database, so two copies of a repository have separate databases, and a file that moves starts with a new one. `docker volume ls --filter label=lazydev.service` lists them all, and `docker volume rm` removes one that you no longer need.
 
 ## Variables and tool versions
 
@@ -413,19 +486,28 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | --- | --- |
 | `id`, `name`, `file` | The workspace. The id depends only on the path of the file. |
 | `error` | Why the file cannot be used. The rest then describes its last valid version, if there is one. |
+| `problems` | The mistakes of `error` one by one, each with its `file`, `line`, `column`, `message` and `included_by`, the places that lead to an included file. |
 | `missing` | `true` when the file was moved or deleted. Only the services that still run are left. |
 | `personal` | `true` for a file of `~/.config/lazydev`. |
 | `opened_at` | When the workspace was last opened, or `null`. |
 | `warnings` | A list of texts about what may surprise. |
-| `services` | A list, in the order of the file. |
+| `includes` | The files that it includes, directly or not, each with its `id`, `name` and `file`. |
+| `services` | A list, in the order of the file, then of the included ones. |
+| `services[].id` | The same in every workspace that shares the service. |
 | `services[].name` | The name of the service. |
+| `services[].file`, `services[].origin` | The file that defines it, and the name of its workspace. |
+| `services[].used_by` | The workspaces that it runs for, each with its `id`, `name` and `file`. Without this one in the list, it only runs for others. |
+| `services[].shared_with` | The other known workspaces that have this service, whether they run or not. |
+| `services[].started_by` | The workspace whose modes and configs its current run has, or `null`. |
 | `services[].type` | `service`, or `task` for a command that ends. |
 | `services[].mode`, `services[].default_mode` | `local`, `off` or the name of a remote: the current mode, and the one of the file. |
+| `services[].wanted_mode` | The mode that was chosen here. `mode` is `local` instead while the service runs here for another workspace. |
 | `services[].modes` | Those that can be chosen, each with its `name` and its `url`. |
 | `services[].url` | Where the other services reach it in its current mode. |
 | `services[].config`, `services[].default_config` | `default` or the name of a config: the current one, and the one of the file. |
 | `services[].configs` | Those that can be chosen, each with its `name` and its `changes`: the names of the variables and of the other keys that it sets. |
 | `services[].outdated` | What changed since its start: names of variables, or `command`, `path`, `port`, `shell`, `image`, `container_port`, `data`, `depends_on`, `ready` and `mode`. |
+| `services[].differs` | The same for what it has because another workspace started it with other choices. |
 | `services[].skipped` | Why a task does not run in the current modes. Empty unless its state is `skipped`. |
 | `services[].state` | One of the states below. More may come. |
 | `services[].ready` | `true` when the services that need this one may start. |

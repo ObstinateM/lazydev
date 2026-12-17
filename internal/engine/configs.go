@@ -16,7 +16,7 @@ import (
 func newPlan(ws *workspace.Workspace, chosen choices.Workspace) plan {
 	now := *ws
 	now.Services = withConfigs(ws.Services, chosen)
-	return plan{&now, chosen}
+	return plan{Workspace: &now, choices: chosen}
 }
 
 // withConfigs returns the definition that each service has with its config. A
@@ -32,7 +32,8 @@ func withConfigs(services []*workspace.Service, chosen choices.Workspace) []*wor
 }
 
 // SetConfig chooses how services are set up, and remembers it. Those that run
-// keep running as they are: the answer shows which ones are outdated.
+// keep running as they are: the answer shows which ones are outdated. It also
+// warns about those that run as another workspace started them.
 func (e *Engine) SetConfig(id string, request api.ConfigRequest) (api.ActionResult, error) {
 	if len(request.Services) == 0 && request.Config != "" {
 		return api.ActionResult{}, &api.Error{Code: api.CodeBadRequest, Message: "name the services that get this config"}
@@ -44,12 +45,12 @@ func (e *Engine) SetConfig(id string, request api.ConfigRequest) (api.ActionResu
 		}
 		return &api.Error{Code: api.CodeConfigNotFound, Message: fmt.Sprintf(
 			"%s has no config %q, it has: %s", s.Name, request.Config, strings.Join(s.ConfigNames(), ", "))}
-	}, func(choice *choices.Service) { choice.Config = request.Config })
+	}, func(choice *choices.Service) { choice.Config = request.Config }, func([]*workspace.Service) {})
 	if err != nil {
 		return api.ActionResult{}, err
 	}
-	failures := e.stop(leaving)
-	return api.ActionResult{Workspace: e.view(now), Failures: failures}, nil
+	failures := e.leave(id, leaving)
+	return api.ActionResult{Workspace: e.view(now), Failures: failures, Kept: []api.Kept{}}, nil
 }
 
 // viewConfig fills the part of a service that depends on its configs.
@@ -75,8 +76,11 @@ func settings(s *workspace.Service) []setting {
 	}
 }
 
+// configKey has the name of the config next to its settings.
+const configKey = "config"
+
 func settingsByName(s *workspace.Service) map[string]string {
-	all := map[string]string{}
+	all := map[string]string{configKey: s.Using.Name}
 	for _, setting := range settings(s) {
 		all[setting.name] = setting.value
 	}

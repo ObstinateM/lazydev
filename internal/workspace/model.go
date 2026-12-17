@@ -5,7 +5,8 @@ package workspace
 
 import "github.com/ObstinateM/lazydev/internal/expand"
 
-// Workspace is the content of one workspace file.
+// Workspace is the content of one workspace file, with that of the files that it
+// includes.
 type Workspace struct {
 	// ID depends only on the path of the file, so it survives a change of
 	// name and separates two workspaces that share one.
@@ -13,18 +14,25 @@ type Workspace struct {
 	Name string
 	// File is the absolute path of the file, with symbolic links resolved.
 	File string
-	// Shell is a prefix for the commands of the services, or "".
+	// Shell is a prefix for the commands of the services of this file, or "".
 	Shell Field[string]
-	// Services are in the order of the file.
+	// Services are in the order of the file, then come those of the includes.
+	// Their names are all different.
 	Services []*Service
+	// Includes has every other file that the services come from.
+	Includes []Include
 }
 
 // Service is one entry of `services`.
 type Service struct {
-	// ID is made of the file that defines the service and of its name.
+	// ID is made of the file that defines the service and of its name. So it is
+	// the same in every workspace that includes this file.
 	ID   string
 	Name string
-	Pos  Pos
+	// Pos is where the service is defined. Its file may be an included one.
+	Pos Pos
+	// Origin is the name of the workspace in that file.
+	Origin string
 
 	// Dir is the absolute folder that the command runs in, or "" for an image.
 	Dir     string

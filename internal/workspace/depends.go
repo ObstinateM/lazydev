@@ -32,14 +32,16 @@ func decodeDependsOn(d *decoder, s *Service, value *yaml.Node) {
 	}
 }
 
-// dependencies checks depends_on once every service is known.
+// dependencies checks the depends_on of this file once every service is known.
+// An included file was checked by itself, and cannot need one of this file.
 func (d *decoder) dependencies(ws *Workspace) {
-	names := make([]string, len(ws.Services))
 	needs := map[string][]need{}
-	for i, service := range ws.Services {
-		names[i] = service.Name
-	}
+	var names []string
 	for _, service := range ws.Services {
+		if service.Pos.File != d.file {
+			continue
+		}
+		names = append(names, service.Name)
 		for _, config := range service.Configs {
 			if config.Name != Default && !slices.Contains(config.Keys, "depends_on") {
 				continue // it has those of the base
@@ -47,8 +49,9 @@ func (d *decoder) dependencies(ws *Workspace) {
 			for _, name := range config.Service.DependsOn {
 				target := ws.Service(name.Value)
 				if target == nil {
-					d.add(name.Pos, "%s depends on %q, which does not exist. The services are: %s",
-						config.Service.label(), name.Value, strings.Join(names, ", "))
+					if !d.incomplete {
+						d.add(name.Pos, "%s depends on %q, which does not exist. %s", config.Service.label(), name.Value, d.known(ws))
+					}
 					continue
 				}
 				needs[service.Name] = append(needs[service.Name], need{name, config.Name})
@@ -59,4 +62,17 @@ func (d *decoder) dependencies(ws *Workspace) {
 		}
 	}
 	d.cycles(names, needs)
+}
+
+// known ends the message about a name that does not exist.
+func (d *decoder) known(ws *Workspace) string {
+	names := make([]string, len(ws.Services))
+	for i, service := range ws.Services {
+		names[i] = service.Name
+	}
+	text := "The services are: " + strings.Join(names, ", ")
+	if len(d.parents) > 0 {
+		text += ". A file only sees its own services and those of the files that it includes"
+	}
+	return text
 }

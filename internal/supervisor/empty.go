@@ -12,16 +12,20 @@ import (
 // and starts it again when it ran. The tasks are those that need the service:
 // what they did is gone with the data, so their success is forgotten. Those
 // that ran, or had succeeded, run again if the service does. Those that must
-// not run now are given by their ids only.
+// not run now are given by their ids only. refuse is asked once no start is under
+// way, and its error leaves everything as it is.
 //
 // Nothing else in LazyDev removes a volume. It returns the ids of what it
 // started, and after an error the service is down with the data that is left.
-func (s *Supervisor) Empty(spec Spec, tasks []Spec, idle []string) (started []string, err error) {
+func (s *Supervisor) Empty(spec Spec, tasks []Spec, idle []string, refuse func() error) (started []string, err error) {
 	all := append(idsOf([]Spec{spec}, tasks), idle...)
 	held, release := s.hold(all)
 	defer release()
 	if s.Stopping() {
 		return nil, ErrStopping
+	}
+	if err := refuse(); err != nil {
+		return nil, err
 	}
 	var again []Spec
 	if s.Status(spec.ID).State.Active() {

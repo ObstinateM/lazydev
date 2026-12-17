@@ -25,6 +25,16 @@ type Problem struct {
 	Line    int    `json:"line"`
 	Column  int    `json:"column"`
 	Message string `json:"message"`
+	// IncludedBy has the places that include this file, the nearest first. It is
+	// empty when the mistake is in the file of the workspace itself.
+	IncludedBy []Place `json:"included_by"`
+}
+
+// Place is a position in a workspace file.
+type Place struct {
+	File   string `json:"file"`
+	Line   int    `json:"line"`
+	Column int    `json:"column"`
 }
 
 // ErrorCode is the stable name of an error, for clients that react to it.

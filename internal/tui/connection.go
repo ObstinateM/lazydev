@@ -6,7 +6,6 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -267,7 +266,7 @@ func (m *model) trouble() (title string, text func(width int) []string) {
 		return "Missing file", say("There is no file any more at "+short(ws.File), "It was moved or deleted. "+
 			"Press d to remove it from the list, or open LazyDev where the file is now.")
 	case ws.Error != "" && len(ws.Services) == 0:
-		return "Invalid file", say(strings.ReplaceAll(ws.Error, ws.File, short(ws.File)), "Press e to edit the file.")
+		return "Invalid file", say(shorts(ws.Error), "Press e to edit the file.")
 	}
 	return "", nil
 }

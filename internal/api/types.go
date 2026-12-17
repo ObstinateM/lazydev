@@ -37,6 +37,9 @@ type Workspace struct {
 	// Error is why the file cannot be used. The rest then describes the last
 	// valid version, which has no services when there was none.
 	Error string `json:"error"`
+	// Problems has the mistakes of Error, when their place is known. They may be in
+	// an included file.
+	Problems []Problem `json:"problems"`
 	// Missing tells that the file is gone. Only the services that still run are
 	// left.
 	Missing bool `json:"missing"`
@@ -47,39 +50,60 @@ type Workspace struct {
 	// ago or never happened.
 	OpenedAt *time.Time `json:"opened_at"`
 	// Warnings are texts about what may surprise. Nothing is refused.
-	Warnings []string  `json:"warnings"`
-	Services []Service `json:"services"`
+	Warnings []string `json:"warnings"`
+	// Includes has the other files that the services come from.
+	Includes []WorkspaceRef `json:"includes"`
+	Services []Service      `json:"services"`
 }
 
 // Count tells how many services are up, out of those that have something to run
 // on this machine. A task that succeeded counts as up, or the count could never
-// be full.
+// be full. A service that only runs for other workspaces does not.
 func (w Workspace) Count() (up, total int) {
 	for _, service := range w.Services {
 		switch service.State {
 		case StateRemote, StateOff, StateSkipped:
 			continue
 		case StateRunning, StateDone:
-			up++
+			if w.Uses(service) {
+				up++
+			}
 		}
 		total++
 	}
 	return up, total
 }
 
-// Active tells whether something of the workspace runs, or is about to.
+// Active tells whether something runs for the workspace, or is about to.
 func (w Workspace) Active() bool {
-	return slices.ContainsFunc(w.Services, func(s Service) bool { return s.State.Active() })
+	return slices.ContainsFunc(w.Services, func(s Service) bool { return s.State.Active() && w.Uses(s) })
 }
 
 // Service is the live state of one service. While it runs, the command, the
 // path and the port are those it was started with.
 type Service struct {
-	Name  string      `json:"name"`
-	Type  ServiceType `json:"type"`
-	State State       `json:"state"`
+	// ID is the same in every workspace that shares the service.
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// File is the one that defines the service, and Origin the name of the
+	// workspace in it. They are not those of this workspace when it includes them.
+	File   string `json:"file"`
+	Origin string `json:"origin"`
+	// UsedBy has the workspaces that the service runs for, this one or others.
+	UsedBy []WorkspaceRef `json:"used_by"`
+	// SharedWith has the other known workspaces with this service, whether they
+	// run or not.
+	SharedWith []WorkspaceRef `json:"shared_with"`
+	// StartedBy is the workspace whose modes and configs the current run has, or
+	// null when it does not run or when that workspace does not use it any more.
+	StartedBy *WorkspaceRef `json:"started_by"`
+	Type      ServiceType   `json:"type"`
+	State     State         `json:"state"`
 	// Mode is where the service runs: local, off, or the name of a remote.
 	Mode string `json:"mode"`
+	// WantedMode is the one that was chosen here, or else the one of the file. It
+	// differs from Mode when the service already ran here for another workspace.
+	WantedMode string `json:"wanted_mode"`
 	// DefaultMode is the one of the file, which applies when nobody chose.
 	DefaultMode string `json:"default_mode"`
 	// Modes has all those that can be chosen.
@@ -97,6 +121,10 @@ type Service struct {
 	// container_port, data, depends_on, ready and mode. A restart applies the
 	// new values.
 	Outdated []string `json:"outdated"`
+	// Differs names in the same way what the service has because another
+	// workspace started it, with its own modes and configs. A restart from here
+	// changes it for all.
+	Differs []string `json:"differs"`
 	// Skipped says why a task does not run in the current modes: it would run
 	// against something remote. It goes with the state skipped, and is ""
 	// otherwise.
@@ -209,6 +237,8 @@ type ActionResult struct {
 	// Failures has one entry per service that did not do what was asked. The
 	// others did, or are still at it.
 	Failures []Failure `json:"failures"`
+	// Kept has the services that were left as they are for other workspaces.
+	Kept []Kept `json:"kept"`
 }
 
 // Failure says why an action did not work for one service.

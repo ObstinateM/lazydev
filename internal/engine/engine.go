@@ -42,6 +42,8 @@ type Engine struct {
 
 	mu     sync.Mutex
 	opened map[string]*opened
+	// usages says who needs each service, by its id.
+	usages map[string]*usage
 }
 
 // opened is a workspace known to the daemon.
@@ -56,6 +58,11 @@ type opened struct {
 	// starting is held while services start or the choices change, so that a start
 	// never uses the choices of a moment ago.
 	starting sync.Mutex
+	// launching counts the starts that the supervisor does not know yet.
+	launching int
+	// taken has the services that already ran for another workspace when this one
+	// started, by id. It uses them as they are until it stops.
+	taken map[string]bool
 	// problem is why the current content of the file was refused, or nil.
 	problem error
 	listed
@@ -78,6 +85,7 @@ func New(options Options) (*Engine, error) {
 	}
 	e := &Engine{
 		opened:  map[string]*opened{},
+		usages:  map[string]*usage{},
 		output:  printed,
 		changes: newChanges(),
 		choices: choices.Store{Dir: options.Home.Choices()},
@@ -104,9 +112,16 @@ func (e *Engine) Shutdown() { e.supervisor.StopAll() }
 // that are no longer in it.
 func (o *opened) replace(definition *workspace.Workspace) {
 	o.removed = slices.DeleteFunc(slices.Concat(o.removed, o.definition.Services), func(s *workspace.Service) bool {
-		return definition.Service(s.Name) != nil
+		return has(definition, s)
 	})
 	o.definition, o.problem = definition, nil
+}
+
+// has tells whether a workspace has this very service, and not another one with
+// the same name in another file.
+func has(w *workspace.Workspace, s *workspace.Service) bool {
+	same := w.Service(s.Name)
+	return same != nil && same.ID == s.ID
 }
 
 // Workspace returns one opened workspace with the named services, or with all
@@ -125,6 +140,8 @@ type selection struct {
 	services []*workspace.Service
 	problem  error
 	listed   listed
+	// kept has the services that the request left to other workspaces.
+	kept []api.Kept
 }
 
 // listed is what the list knows about a workspace.
@@ -162,15 +179,15 @@ func (e *Engine) selection(id string, names []string, withRemoved bool) (selecti
 			Code: api.CodeWorkspaceNotFound, Message: fmt.Sprintf("no open workspace has the id %q", id),
 		}
 	}
-	p := newPlan(o.definition, o.choices)
+	p := e.planOf(o)
 	all := slices.Clone(p.Services)
 	for _, service := range withConfigs(o.removed, o.choices) {
-		if withRemoved && e.supervisor.Status(service.ID).State.Active() {
+		if withRemoved && e.uses(id, service.ID) && e.supervisor.Status(service.ID).State.Active() {
 			all = append(all, service)
 		}
 	}
 	chosen, err := choose(o.definition.Name, all, names)
-	return selection{p, chosen, o.problem, o.listed}, err
+	return selection{plan: p, services: chosen, problem: o.problem, listed: o.listed}, err
 }
 
 // choose keeps the order of the file, and refuses the request as a whole when
@@ -203,8 +220,12 @@ func translate(err error) *api.Error {
 	case errors.As(err, &problems):
 		public := &api.Error{Code: api.CodeInvalidWorkspace, Message: err.Error()}
 		for _, p := range problems {
+			route := make([]api.Place, len(p.Route))
+			for i, pos := range p.Route {
+				route[i] = api.Place(pos)
+			}
 			public.Problems = append(public.Problems, api.Problem{
-				File: p.Pos.File, Line: p.Pos.Line, Column: p.Pos.Column, Message: p.Message,
+				File: p.Pos.File, Line: p.Pos.Line, Column: p.Pos.Column, Message: p.Message, IncludedBy: route,
 			})
 		}
 		return public

@@ -35,7 +35,8 @@ that need it, such as migrations. One that does not run stays stopped, and these
 tasks run again at its next start. The other services keep running.
 
 A database that is remote or off is refused, because LazyDev only reaches the
-data of this machine.`,
+data of this machine. One that another running workspace uses is refused too,
+because it would lose its data: stop it there first.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, ws, err := a.open(cmd.Context())
@@ -61,8 +62,12 @@ data of this machine.`,
 				if data := service.Data; len(data) > 0 {
 					what = " (" + strings.Join(data, ", ") + ")"
 				}
-				return fmt.Errorf("This destroys all the data of %s in %s%s, for good. Nothing was done: add --yes to do it.",
-					name, ws.Name, what)
+				shared := ""
+				if len(service.SharedWith) > 0 {
+					shared = " It is the same data in " + workspaceNames(service.SharedWith) + "."
+				}
+				return fmt.Errorf("This destroys all the data of %s in %s%s, for good.%s Nothing was done: add --yes to do it.",
+					name, ws.Name, what, shared)
 			}
 			result, err := c.Reset(cmd.Context(), ws.ID, name)
 			if err != nil {
@@ -71,7 +76,7 @@ data of this machine.`,
 			if len(result.Failures) == 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "The data of %s is gone.\n\n", name)
 			}
-			return printResult(cmd, result)
+			return printResult(cmd, result, true)
 		},
 	}
 	command.Flags().BoolVar(&yes, "yes", false, "destroy the data, without this flag nothing happens")

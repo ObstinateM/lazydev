@@ -26,15 +26,26 @@ With --json, the answer is one object. Every field is always present, and null
 or "" means that there is no value.
 
   id, name, file    the workspace
+  includes          the files that it includes, a list of id, name and file
   error             why the file cannot be used; the last valid one is shown
+  problems          its mistakes, a list of file, line, column, message and
+                    included_by, the places that lead to an included file
   missing           true when the file is gone
   personal          true when the file is in ~/.config/lazydev
   opened_at         when it was last opened, or null when that is not known
   warnings          texts about what may surprise
-  services          a list, in the order of the file:
+  services          a list, in the order of the file, then of the included ones:
+    id              the same in every workspace that shares the service
     name
+    file, origin    the file that defines it, and the name of its workspace
+    used_by         the workspaces that it runs for, a list of id, name and file
+    shared_with     the other workspaces with this service, as a same list
+    started_by      the one whose modes and configs the current run has, or null
+    differs         like outdated, but because another workspace started it
     type            service, or task for a command that ends
     mode            local, off, or the name of a remote
+    wanted_mode     the one chosen here; mode is still local while another
+                    workspace runs the service on this machine
     default_mode    the one of the file
     modes           those it can have, a list of name and url
     url             where the others reach it in this mode
@@ -94,6 +105,7 @@ or "" means that there is no value.
 				return err
 			}
 			printNotes(cmd.OutOrStdout(), ws, true)
+			printShared(cmd.OutOrStdout(), ws, nil)
 			printSkipped(cmd.OutOrStdout(), ws, nil)
 			printAdvice(cmd.OutOrStdout(), ws)
 			return nil
@@ -117,22 +129,31 @@ func printTitle(w io.Writer, ws api.Workspace) { fmt.Fprintf(w, "%s  %s\n\n", ws
 func printWorkspace(w io.Writer, ws api.Workspace) error {
 	printTitle(w, ws)
 	table := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
-	// Most files have no configs, and their table stays as short as it was.
+	// Most files have no configs and include nothing, and their table stays as short
+	// as it was.
 	configs := func(string) string { return "" }
 	if slices.ContainsFunc(ws.Services, api.Service.HasConfigs) {
 		configs = func(cell string) string { return cell + "\t" }
 	}
-	fmt.Fprintf(table, "SERVICE\tMODE\t%sSTATE\tPORT\tPID\tUPTIME\n", configs("CONFIG"))
-	for _, service := range ws.Services {
-		fmt.Fprintf(table, "%s\t%s\t%s%s\t%s\t%s\t%s\n", service.Name, service.Mode, configs(configName(service)),
-			describe(service), number(service.Port), number(service.PID), uptime(service))
+	origin := func(string) string { return "" }
+	from, included := origins(ws)
+	if included {
+		origin = func(cell string) string { return "\t" + cell }
+	}
+	fmt.Fprintf(table, "SERVICE\tMODE\t%sSTATE\tPORT\tPID\tUPTIME%s\n", configs("CONFIG"), origin("FROM"))
+	for i, service := range ws.Services {
+		fmt.Fprintf(table, "%s\t%s\t%s%s\t%s\t%s\t%s%s\n", service.Name, service.Mode, configs(configName(service)),
+			describe(ws, service), number(service.Port), number(service.PID), uptime(service), origin(from[i]))
 	}
 	return table.Flush()
 }
 
 // describe adds to the state what fits in the table. The longer reasons are
 // notes.
-func describe(service api.Service) string {
+func describe(ws api.Workspace, service api.Service) string {
+	if !ws.Uses(service) {
+		return fmt.Sprintf("%s for %s", service.State, workspaceNames(service.UsedBy))
+	}
 	state := situation(service)
 	if len(service.Outdated) > 0 {
 		state += ", outdated"

@@ -27,7 +27,7 @@ func (m *model) chooseConfig() tea.Cmd {
 		case len(config.Changes) == 0:
 			changes = "changes nothing"
 		}
-		options = append(options, option{config.Name, fmt.Sprintf("%-*s   %s", width, config.Name, changes)})
+		options = append(options, option{name: config.Name, label: fmt.Sprintf("%-*s   %s", width, config.Name, changes)})
 	}
 	return m.openChoice("Config of "+service.Name, options, service.Config, service.DefaultConfig, configureTo)
 }

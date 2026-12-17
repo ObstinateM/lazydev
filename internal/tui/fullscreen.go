@@ -48,13 +48,16 @@ func (m *model) toggleFull() tea.Cmd {
 type place struct{ side, row int }
 
 // places are the rows that have logs, through all the panels, and the index of
-// the current one.
+// the current one. A headline has none.
 func (m *model) places() (places []place, current int) {
 	for side, p := range m.panels {
 		if p.logs() == nil {
 			continue
 		}
 		for i, r := range p.rows(m) {
+			if r.id == "" {
+				continue
+			}
 			if side == m.focus.side && r.id == p.list.selected {
 				current = len(places)
 			}

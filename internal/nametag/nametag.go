@@ -6,10 +6,13 @@ package nametag
 import (
 	"hash/fnv"
 	"image/color"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+
+	"github.com/ObstinateM/lazydev/internal/api"
 )
 
 // palette has the colours of the names. Each one keeps a contrast of 3 or more
@@ -17,7 +20,7 @@ import (
 // that tell a state. They come from the fixed part of the 256 colours, so they
 // look the same everywhere. A terminal with 16 colours gets basic, where two
 // names may share one.
-var palette = []struct {
+var palette = [...]struct {
 	fixed string
 	basic color.Color
 }{
@@ -49,32 +52,44 @@ type Tag struct {
 // New returns the tags of the services in shown. No label is wider than a limit
 // above 0, and two services never have the same one.
 //
-// all has every service of the workspace in the order of the file, because the
-// colour of one depends on those before it: two get the same only when there
-// are more services than colours. So a colour is the same on every machine, and
-// a service added at the end of the file changes no other.
-func New(all, shown []string, limit int) Tags {
+// all has every service of the workspace in the order of the files, because the
+// colour of one depends on those before it in its own file: two of them get the
+// same only when the file has more services than colours. So a colour is the same
+// on every machine and in every workspace that includes the file, and a service
+// added at the end of the file changes no other. The price is that services of
+// two files may share a colour, whatever their number.
+func New(all, shown []api.Service, limit int) Tags {
 	t := Tags{tags: map[string]Tag{}}
-	for _, name := range shown {
+	names := make([]string, len(shown))
+	for i, service := range shown {
+		names[i] = service.Name
+	}
+	for _, name := range names {
 		label := name
 		if limit > 0 && len(name) > limit {
-			label = shorten(name, shown, limit)
+			label = shorten(name, names, limit)
 		}
 		t.tags[name] = Tag{Label: label}
 		t.Width = max(t.Width, lipgloss.Width(label))
 	}
-	used := make([]int, len(palette))
-	for i, name := range all {
+	// used has the services of each file for each colour.
+	used := map[string]*[len(palette)]int{}
+	for _, service := range all {
+		file := used[service.File]
+		if file == nil {
+			file = new([len(palette)]int)
+			used[service.File] = file
+		}
 		hash := fnv.New32a()
-		hash.Write([]byte(name))
+		hash.Write([]byte(service.Name))
 		colour := int(hash.Sum32() % uint32(len(palette)))
-		for used[colour] > i/len(palette) {
+		for file[colour] > slices.Min(file[:]) {
 			colour = (colour + 1) % len(palette)
 		}
-		used[colour]++
-		if tag, found := t.tags[name]; found {
+		file[colour]++
+		if tag, found := t.tags[service.Name]; found {
 			tag.Label += strings.Repeat(" ", t.Width-lipgloss.Width(tag.Label))
-			t.tags[name] = Tag{tag.Label, colour}
+			t.tags[service.Name] = Tag{tag.Label, colour}
 		}
 	}
 	return t

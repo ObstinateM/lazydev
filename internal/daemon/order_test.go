@@ -113,10 +113,13 @@ func chain(t *testing.T) string {
 `, "echo db >> started; "+gated("go", testkit.Helper(t, "listen", port)), port)
 }
 
-// waitChain waits until the database of the chain runs, and the rest waits.
+// waitChain waits until the database of the chain runs, and the rest waits. The
+// command may write its file just before the daemon has its process id.
 func waitChain(t *testing.T, c *client.Client, ws api.Workspace) api.Workspace {
 	t.Helper()
-	testkit.WaitFor(t, "the database to run", func() bool { return testkit.Read(beside(ws, "started")) != "" })
+	testkit.WaitFor(t, "the database to run", func() bool {
+		return testkit.Read(beside(ws, "started")) != "" && service(t, current(t, c, ws), "db").PID != nil
+	})
 	return waitStates(t, c, ws, "web=waiting orders=waiting db=starting other=running")
 }
 

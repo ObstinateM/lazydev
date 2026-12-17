@@ -32,7 +32,7 @@ func (m *model) toggleAllLabel() string {
 		case api.StateDone, api.StateRemote, api.StateOff, api.StateSkipped:
 			continue
 		}
-		if service.State.Active() {
+		if service.State.Active() && ws.Uses(service) {
 			active++
 		} else {
 			down++
@@ -69,7 +69,7 @@ func (m *model) noToggleAll() string {
 		return cmp.Or(m.away(), m.noStart())
 	}
 	for _, service := range ws.Services {
-		if service.State.Active() && service.State != api.StateStopping {
+		if service.State.Active() && service.State != api.StateStopping && ws.Uses(service) {
 			return m.away()
 		}
 	}
@@ -106,9 +106,10 @@ func (m *model) forget() tea.Cmd {
 		file = "Its file is gone: " + short(ws.File)
 	}
 	m.ask("Remove from the list", "Remove "+ws.Name+" from the list?\n\n"+file, func(m *model) tea.Cmd {
-		return m.send("Removing "+ws.Name, func(c *client.Client) []string {
+		label := "Removing " + ws.Name
+		return m.send(label, func(c *client.Client) update {
 			if _, err := c.Forget(m.ctx, fileRequest(ws.File)); err != nil {
-				return []string{err.Error()}
+				return failed(label, []string{err.Error()})
 			}
 			return nil
 		})
@@ -139,10 +140,11 @@ func (m *model) active() []string {
 
 func (m *model) downAll() tea.Cmd {
 	m.ask("Stop everything", "Stop every workspace?\n\n"+strings.Join(m.active(), ", "), func(m *model) tea.Cmd {
-		return m.send("Stopping everything", func(c *client.Client) []string {
+		const label = "Stopping everything"
+		return m.send(label, func(c *client.Client) update {
 			results, err := c.DownAll(m.ctx)
 			if err != nil {
-				return []string{err.Error()}
+				return failed(label, []string{err.Error()})
 			}
 			var problems []string
 			for _, result := range results {
@@ -150,7 +152,7 @@ func (m *model) downAll() tea.Cmd {
 					problems = append(problems, failure.Service+" of "+result.Workspace.Name+": "+failure.Message)
 				}
 			}
-			return problems
+			return failed(label, problems)
 		})
 	})
 	return nil
