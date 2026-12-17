@@ -44,24 +44,26 @@ func (m *model) toggleFull() tea.Cmd {
 	return nil
 }
 
-// place is a row of one of the panels.
-type place struct{ side, row int }
+// place is a row of one of the views of a panel.
+type place struct{ side, view, row int }
 
-// places are the rows that have logs, through all the panels, and the index of
-// the current one. A headline has none.
+// places are the rows that have logs, through all the panels and their tabs,
+// and the index of the current one. A headline has none.
 func (m *model) places() (places []place, current int) {
 	for side, p := range m.panels {
 		if p.logs() == nil {
 			continue
 		}
-		for i, r := range p.rows(m) {
-			if r.id == "" {
-				continue
+		for v, view := range p.views {
+			for i, r := range view.rows(m) {
+				if r.id == "" {
+					continue
+				}
+				if side == m.focus.side && v == p.shown && r.id == p.list.selected {
+					current = len(places)
+				}
+				places = append(places, place{side, v, i})
 			}
-			if side == m.focus.side && r.id == p.list.selected {
-				current = len(places)
-			}
-			places = append(places, place{side, i})
 		}
 	}
 	return places, current
@@ -76,6 +78,7 @@ func (m *model) turnService(step int) tea.Cmd {
 	}
 	next := places[(current+step+len(places))%len(places)]
 	from, to := m.panel(), m.panels[next.side]
+	to.show(next.view)
 	to.list.choose(to.rows(m), next.row, 1)
 	to.open = from.open
 	for i, f := range m.back {

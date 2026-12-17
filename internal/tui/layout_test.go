@@ -70,7 +70,7 @@ func TestLayoutHoldsAtEverySize(t *testing.T) {
 	fmt.Fprintf(&services, "  last-one-and-far: { command: exit 3, mode: %[1]s, remotes: { %[1]s: https://a.b } }\n", mode)
 	shop := newShop(t, services.String())
 	screen := shop.open(80, 24)
-	screen.Press("]", "]", ">")
+	screen.Press("0", "]", "]", "esc", ">")
 	screen.ExpectLine("◇ last-one… integration-…")
 
 	for _, size := range [][2]int{{80, 24}, {120, 35}, {200, 50}, {50, 12}, {81, 25}, {80, 24}} {
@@ -115,7 +115,7 @@ func TestTooSmall(t *testing.T) {
 func TestLongTextScrolls(t *testing.T) {
 	shop := newShop(t, "  web: { command: \"echo start "+strings.Repeat("word ", 200)+"last; sleep 1000\" }\n  api: { command: sleep 1000 }\n")
 	screen := shop.open(80, 24)
-	screen.Press("]", "]")
+	screen.Press("0", "]", "]", "esc")
 	screen.Expect("echo start", "▐")
 	screen.ExpectNo("Last exit code")
 	// From the list, then from the main panel.

@@ -33,7 +33,7 @@ func TestConfigTabShowsTheFiles(t *testing.T) {
 	}
 
 	screen := shop.open(120, 45)
-	screen.Press("j", "j", "]")
+	screen.Press("j", "j", "0", "]", "esc")
 	screen.ExpectLine("src/environment.ts")
 	screen.ExpectLine("from the template")
 	screen.ExpectLine("environment.tmpl")
@@ -90,7 +90,7 @@ func TestConfigTabShowsTheFilesOfASharedService(t *testing.T) {
 	s.up(blog, "site")
 	screen := s.start("blog", 130, 35)
 	screen.ExpectLine("● db")
-	screen.Press("]", "j", "j")
+	screen.Press("0", "]", "esc", "j", "j")
 	screen.ExpectLine(".env")
 	screen.ExpectLine("written for shop, which started the service")
 	screen.ExpectLine("URL", "https://mail.int")

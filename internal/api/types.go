@@ -113,7 +113,9 @@ type Service struct {
 	// null when it does not run or when that workspace does not use it any more.
 	StartedBy *WorkspaceRef `json:"started_by"`
 	Type      ServiceType   `json:"type"`
-	State     State         `json:"state"`
+	// Tab is where the clients show the service.
+	Tab   Tab   `json:"tab"`
+	State State `json:"state"`
 	// Mode is where the service runs: local, off, or the name of a remote.
 	Mode string `json:"mode"`
 	// WantedMode is the one that was chosen here, or else the one of the file. It

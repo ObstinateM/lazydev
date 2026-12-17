@@ -55,6 +55,7 @@ func (e *Engine) viewService(p plan, s *workspace.Service, shared sharing) api.S
 		UsedBy:     []api.WorkspaceRef{},
 		SharedWith: shared.with,
 		Type:       api.TypeService,
+		Tab:        tab(s),
 		State:      status.State,
 		Ready:      status.Ready,
 		NotReady:   status.NotReady,

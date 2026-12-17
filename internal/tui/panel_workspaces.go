@@ -17,15 +17,18 @@ func workspacesPanel() *panel {
 	return &panel{
 		title:  "Workspaces",
 		weight: 1,
-		rows: func(m *model) []row {
-			rows, ends := make([]row, len(m.workspaces)), endings(m.workspaces)
-			for i, ws := range m.workspaces {
-				rows[i] = workspaceRow(m.theme, ws, ends[ws.ID])
-			}
-			return rows
-		},
-		empty: func(*model) string { return "No workspace yet" },
-		keys:  workspaceKeys(),
+		views: []*view{{
+			name: "Workspaces",
+			rows: func(m *model) []row {
+				rows, ends := make([]row, len(m.workspaces)), endings(m.workspaces)
+				for i, ws := range m.workspaces {
+					rows[i] = workspaceRow(m.theme, ws, ends[ws.ID])
+				}
+				return rows
+			},
+			empty: func(*model) string { return "No workspace yet" },
+		}},
+		keys: workspaceKeys(),
 		enter: binding{
 			keys: []string{"enter"}, label: "Go to its services", hint: true,
 			now: unless((*model).noServices, "Go to its services"),
@@ -58,17 +61,14 @@ func toggleAllKey() binding {
 	}
 }
 
-// inside is the panel to go to from a workspace: the databases when it has
-// nothing else, and the workspaces when it has nothing at all.
+// inside is the panel to go to from a workspace: its services, on a tab that has
+// some, or the workspaces when it has nothing at all.
 func (m *model) inside(ws api.Workspace) focus {
-	side := slices.Index(m.panels, m.workspacesPanel)
-	switch {
-	case len(ws.Services) == 0:
-		return focus{side: side}
-	case !slices.ContainsFunc(ws.Services, func(s api.Service) bool { return s.Image == "" }):
-		return focus{side: side + 2}
+	if len(ws.Services) == 0 {
+		return focus{side: slices.Index(m.panels, m.workspacesPanel)}
 	}
-	return focus{side: side + 1}
+	m.showFilled(ws)
+	return focus{side: slices.Index(m.panels, m.servicesPanel)}
 }
 
 // workspaceRow shows where the workspace is only when its name is not enough.

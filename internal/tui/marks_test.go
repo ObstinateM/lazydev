@@ -183,7 +183,7 @@ func TestMarksBelongToTheWorkspace(t *testing.T) {
 	screen.Press("j", "x")
 	screen.ExpectLine("Start 1 marked: <space>")
 
-	screen.Press("0", "2", "3", "2")
+	screen.Press("0", "2", "1", "2", "]", "[")
 	screen.ExpectLine("Start 1 marked: <space>")
 	screen.Press("1", "j")
 	screen.ExpectLine("○ blog-api")
@@ -196,23 +196,32 @@ func TestMarksBelongToTheWorkspace(t *testing.T) {
 	}
 }
 
-// A database is marked in its own panel, and starts with the rest.
-func TestMarksInEveryPanel(t *testing.T) {
+// A database is marked in its own tab, and starts with the rest. The marks stay
+// from tab to tab.
+func TestMarksInEveryTab(t *testing.T) {
 	t.Setenv("PATH", testkit.FakeDocker(t, pulling))
 	shop := newShop(t, "  orders: { command: sleep 1000 }\n  web: { command: sleep 1000 }\n  orders-db: { image: postgres:18 }\n")
 	screen := shop.open(120, 35)
-	screen.Press("x", "3", "x")
+	screen.Press("x", "]", "x")
 	screen.ExpectLine("Start 2 marked: <space>")
 	screen.Press("s")
-	screen.ExpectLine("● orders")
 	screen.ExpectLine("◔ orders-db", "downloading")
+	if mark := markOf(t, screen, "orders-db"); mark != "▌" {
+		t.Errorf("orders-db shows %q before its state", mark)
+	}
+	screen.Press("[")
+	screen.ExpectLine("● orders")
+	if mark := markOf(t, screen, "orders"); mark != "▌" {
+		t.Errorf("orders shows %q before its state", mark)
+	}
 	// A stop ends the download once the daemon has answered to the start.
 	screen.ExpectNo("Starting ")
 	if state := shop.service("web").State; state != api.StateStopped {
 		t.Errorf("web is %s", state)
 	}
-	screen.Press("2", "S")
+	screen.Press("S")
 	screen.ExpectLine("○ orders")
+	screen.Press("]")
 	screen.ExpectLine("○ orders-db")
 }
 

@@ -52,6 +52,7 @@ var docs = map[string]map[string]doc{
 		"type":           {"task for a command that ends, such as a migration. It is ready when it succeeds. service by default.", enum("service", task)},
 		"depends_on":     {"Services that must be ready before this one starts. They start with it.", unique(text())},
 		"allow_remote":   {"For a task: run it even when a service that it uses is remote. A task is skipped otherwise.", typed("boolean")},
+		"infra":          {"true to show the service in the Infra tab of the terminal UI, with the images, such as an identity provider started by a command. false shows an image in the Apps tab. A task is always in the Tasks tab.", typed("boolean")},
 		"ready":          {"How to know that the service is ready, in the place of its port.", ref("ready")},
 		"restart":        {"on-failure starts the service again after a failure, up to 5 times. no by default.", enum("no", onFailure)},
 		"on_change":      {"What a switch does when the service would receive something else: restart it, or none to leave it. restart by default, none for an image without data.", enum(restartOnChange, noneOnChange)},

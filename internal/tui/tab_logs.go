@@ -142,12 +142,13 @@ func (l *logs) count() int { return len(l.rows) + len(l.unfinishedRows) }
 
 func (l *logs) draw(m *model, width, height int) content {
 	t := m.theme
+	// The lines of the last selection stay for its return, out of sight.
+	if _, found := m.logSubject(); !found {
+		return content{lines: t.nothing(width, "Nothing is selected.")}
+	}
 	total := l.count()
 	if total == 0 {
-		_, found := m.logSubject()
 		switch {
-		case !found:
-			return content{lines: t.nothing(width, "Nothing is selected.")}
 		case l.err != nil && !errors.Is(l.err, io.EOF):
 			return content{lines: t.nothing(width, "Cannot read the logs.", "", l.err.Error())}
 		case !l.loaded:

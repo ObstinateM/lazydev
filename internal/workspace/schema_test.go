@@ -97,6 +97,7 @@ services:
     env: { POSTGRES_PASSWORD: dev }
     ready: { command: pg_isready, timeout: 1m30s }
     on_change: none
+    infra: true
     seed: { command: run, path: ., shell: "", env: { A: 1 }, allow_remote: true }
   migrate: { command: run, type: task, depends_on: [db], allow_remote: true }
   orders:

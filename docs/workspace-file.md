@@ -7,6 +7,7 @@ A workspace is a YAML file, usually `lazydev.yaml` at the root of a project, tha
 - [Every key](#every-key)
 - [Several workspaces](#several-workspaces)
 - [Start order](#start-order)
+- [Apps, infra and tasks](#apps-infra-and-tasks)
 - [Local or remote](#local-or-remote)
 - [Config files](#config-files)
 - [Named configs](#named-configs)
@@ -47,6 +48,9 @@ services:
     config: default
     on_change: restart
   billing: { path: apps/billing, command: pnpm start:dev, port: 3002 }
+  auth:
+    command: docker compose up auth
+    infra: true                 # in the Infra tab of the terminal UI, with the images
   migrate:
     path: apps/orders
     command: pnpm db:migrate
@@ -69,6 +73,7 @@ services:
 | `secrets` | [What is hidden](#what-is-hidden) |
 | `presets`, `preset` | [Presets](#presets) |
 | `path`, `command`, `port`, `env`, `depends_on`, `type`, `ready`, `restart` | [Start order](#start-order) |
+| `infra` | [Apps, infra and tasks](#apps-infra-and-tasks) |
 | `${name.url}`, `${name.host}`, `${name.port}`, `remotes`, `mode`, `allow_remote` | [Local or remote](#local-or-remote) |
 | `${env.NAME}` | [Variables of your environment](#variables-of-your-environment) |
 | `files` | [Config files](#config-files) |
@@ -145,6 +150,24 @@ When something fails:
 `lazydev down` stops a service after those that need it. `lazydev down orders-db` stops only the database, and leaves what needs it running.
 
 A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for the whole workspace, or with its name. When it is only needed by the service that you start, it runs if it has not succeeded since the last `lazydev down` or the start of the daemon. So `lazydev restart orders` does not run the migrations again, unless their command, their variables or their files changed, for example the address of the database.
+
+## Apps, infra and tasks
+
+The Services panel of the [terminal UI](terminal-ui.md#panels-and-rows) has three tabs, so that the apps that you work on do not get lost among the rest:
+
+| Tab | Services |
+| --- | --- |
+| Apps | Those that run a command. |
+| Infra | Those that run a Docker image, and the commands with `infra: true`. |
+| Tasks | Those with `type: task`, whatever runs them. |
+
+`infra: true` is for the infrastructure that a command starts, such as `./scripts/database.sh` above, or an identity provider in `docker compose up`. `infra: false` shows an image with the apps, such as an app of another team that you run from its image. A task cannot have `infra`. `lazydev status --json` gives the tab of each service as `tab`, which is `apps`, `infra` or `tasks`.
+
+```yaml
+services:
+  orders-db: { command: ./scripts/database.sh, port: 5433, infra: true }
+  billing: { image: registry.example.com/billing:2.4, port: 3002, infra: false }   # an app of another team
+```
 
 ## Local or remote
 
@@ -708,7 +731,7 @@ For Postgres, keep `-h localhost` in `pg_isready`. During its very first start, 
 lazydev db reset orders-db --yes
 ```
 
-This destroys the data of `orders-db` for good, and without `--yes` it does nothing. `D` in the Databases panel of the terminal UI does the same once you confirm. A database that runs is stopped first and started again after. The tasks that need it and that had run, such as migrations, run again too. If the database does not run, it stays stopped, and these tasks run again at its next start.
+This destroys the data of `orders-db` for good, and without `--yes` it does nothing. `D` in the Infra tab of the terminal UI does the same once you confirm. A database that runs is stopped first and started again after. The tasks that need it and that had run, such as migrations, run again too. If the database does not run, it stays stopped, and these tasks run again at its next start.
 
 ### Fill a new database
 

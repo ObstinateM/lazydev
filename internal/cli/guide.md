@@ -29,7 +29,7 @@ Order, readiness, tasks and restarts:
 
 ```yaml
 services:
-  db: { command: ./scripts/db.sh, port: 5433 }
+  db: { command: ./scripts/db.sh, port: 5433, infra: true }   # with the images in the UI
   migrate:
     command: pnpm db:migrate
     type: task                    # it ends, and is ready once it succeeds
@@ -113,7 +113,9 @@ presets:
 Other keys: shell (a prefix such as "mise exec --", for the workspace or one
 service), include (other workspace files whose services this one uses; a shared
 service runs once for all), on_change: none (a switch leaves the service as it is),
-allow_remote: true (a task runs even when what it uses is remote).
+allow_remote: true (a task runs even when what it uses is remote), infra: true or
+false (the terminal UI shows the service with the images, or with the apps; a task
+is always with the tasks).
 
 ## Your own values and secrets
 

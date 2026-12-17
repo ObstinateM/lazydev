@@ -152,7 +152,7 @@ func TestSearchWhileLinesCome(t *testing.T) {
 func TestSearchPrompt(t *testing.T) {
 	_, screen := newCounter(t, 100, 100, 20)
 	// From the list, it goes to the logs.
-	screen.Press("]", "/")
+	screen.Press("0", "]", "esc", "/")
 	screen.ExpectLine("Search: ", "Confirm: <enter> | Cancel: <esc>")
 	screen.Expect("line 100.")
 	// The keys are text, also those that do something elsewhere.
@@ -180,7 +180,7 @@ func TestSearchPrompt(t *testing.T) {
 	screen.Expect("No logs yet")
 	screen.Press("/", "a", "enter")
 	screen.ExpectLine("No match for 'a'")
-	screen.Press("3", "/")
+	screen.Press("2", "]", "/")
 	screen.ExpectLine("Disabled: no service is selected")
 }
 

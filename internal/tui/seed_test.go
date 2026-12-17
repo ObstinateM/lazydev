@@ -19,18 +19,19 @@ func TestSeedOfADatabase(t *testing.T) {
 		strings.Replace(keeper(), "data: /data,", `data: /data, seed: { command: "echo filling; until [ -e go ]; do sleep 0.02; done; cat reason; [ ! -e reason ]" },`, 1)+"\n")
 	path := func(name string) string { return filepath.Join(shop.dir, name) }
 	screen := shop.open(120, 35)
-	screen.Press("3")
+	screen.Press("]")
 	screen.ExpectLine("○ orders-db")
-	screen.Press("]", "]")
+	screen.Press("0", "]", "]", "esc")
 	screen.ExpectLine("Seed", "runs at the first start")
 
 	// What needs the database waits until the end of the seed.
 	screen.Press("R")
 	screen.ExpectLine("◎ orders-db", "seeding")
-	screen.ExpectLine("◌ web", "needs orders-db")
 	screen.ExpectLine("State", "◎ seeding")
 	screen.ExpectLine("Seed", "runs now")
-	screen.Press("[", "[")
+	screen.Press("[")
+	screen.ExpectLine("◌ web", "needs orders-db")
+	screen.Press("]", "0", "[", "[", "esc")
 	screen.ExpectLine("── seed started, ")
 	screen.ExpectLine("seed | filling")
 	// The answer to the start has come, so the failure opens no popup.
@@ -39,9 +40,9 @@ func TestSeedOfADatabase(t *testing.T) {
 	testkit.Write(t, path("reason"), "no table orders\n")
 	testkit.Write(t, path("go"), "")
 	screen.ExpectLine("✗ orders-db", "seed failed")
-	screen.ExpectLine("✗ web")
+	screen.ExpectLine("[2]─Apps ✗1 - Infra - Tasks")
 	screen.ExpectLine("── seed ended with exit code 1, ")
-	screen.Press("]", "]")
+	screen.Press("0", "]", "]", "esc")
 	screen.ExpectLine("Error", "the seed failed with exit code 1:")
 	screen.ExpectLine("no table orders")
 	screen.ExpectLine("lazydev db reset orders-db --yes")
@@ -76,7 +77,7 @@ func TestSeedThatDoesNotRun(t *testing.T) {
 	screen.ExpectLine("● shop", "1 warning")
 	screen.Press("1")
 	screen.ExpectLine("the seed of orders-db did not run: it was not in the file")
-	screen.Press("3", "]", "]", "r")
+	screen.Press("2", "0", "]", "]", "esc", "r")
 	screen.ExpectLine("Seed", "did not run: LazyDev cannot be sure that its data is new")
 	screen.ExpectLine("● shop", "1 warning")
 	if _, err := os.Stat(filepath.Join(shop.dir, "seeded")); err == nil {
@@ -92,6 +93,9 @@ func TestSeedInAllLogs(t *testing.T) {
 	shop.up()
 	screen := testkit.NewScreen(t, tui.New(t.Context(), tui.Options{Home: shop.home, Workspace: api.OpenRequest{Dir: shop.dir}}),
 		120, 35, tea.WithColorProfile(colorprofile.TrueColor))
+	// The workspace has nothing but a database, so the UI opens on its tab.
+	screen.Expect("orders-db")
+	screen.Press("[")
 	screen.ExpectLine("orders-db │ ── seed started, ")
 	screen.ExpectLine("orders-db │ seed | add order 1")
 	screen.ExpectLine("orders-db │ ── seed ended with exit code 0, ")

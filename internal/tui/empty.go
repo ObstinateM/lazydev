@@ -10,18 +10,12 @@ import (
 	"github.com/ObstinateM/lazydev/internal/client"
 )
 
-// databasesPanel lists the services that run a Docker image.
-func databasesPanel() *panel {
-	return &panel{
-		title:  "Databases",
-		weight: 1,
-		rows:   func(m *model) []row { return m.serviceRows(true) },
-		empty:  func(*model) string { return "No databases" },
-		keys: append(serviceKeys(), binding{
-			keys: []string{"D"}, label: "Empty", hint: true, off: (*model).noData, run: (*model).askEmpty,
-		}),
-		enter: enterMain,
-		tabs:  serviceTabs(),
+// emptyKey destroys the data of the selected database, from the Infra tab. The
+// tab also has services without data, so the hint is only for those with.
+func emptyKey() binding {
+	return binding{
+		keys: []string{"D"}, label: "Empty", hint: true,
+		now: unless((*model).noData, "Empty"), off: (*model).noData, run: (*model).askEmpty,
 	}
 }
 

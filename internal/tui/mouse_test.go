@@ -53,7 +53,8 @@ func TestMouseInAMenu(t *testing.T) {
 	screen.Click("Next tab")
 	screen.Click("Next tab")
 	screen.ExpectNo("─── Global")
-	screen.Expect("No variables")
+	// The text wraps in a narrow panel.
+	screen.Expect("Images and infra: true go")
 
 	screen.Press("?")
 	screen.Wheel("Next tab", 10)
@@ -70,7 +71,7 @@ func TestClickOnTheTitleOfAProblemKeepsTheOpenTab(t *testing.T) {
 	t.Setenv("EDITOR", "cp '"+content+"'")
 	screen.Press("e")
 	screen.ExpectLine("○ orders")
-	screen.Press("j", "]", "]")
+	screen.Press("j", "0", "]", "]", "esc")
 	screen.ExpectLine("Process id")
 
 	// The file becomes invalid for a daemon that has never seen a valid one.

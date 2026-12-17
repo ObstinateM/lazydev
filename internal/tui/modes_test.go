@@ -115,7 +115,7 @@ func TestServiceThatIsElsewhere(t *testing.T) {
 	screen.ExpectLine("Disabled: billing is remote, m chooses another mode")
 	screen.Press("r")
 	screen.ExpectLine("Disabled: billing is remote, m chooses another mode")
-	screen.Press("]", "]")
+	screen.Press("0", "]", "]", "esc")
 	screen.ExpectLine("State", "◇ remote")
 	screen.ExpectLine("Mode", "integration, and local in the file")
 	screen.ExpectLine("Address", "https://billing.int.example.com")
@@ -149,7 +149,7 @@ func TestConfigTab(t *testing.T) {
     env: { EMPTY: "", LINES_OF_TEXT: "one\ntwo\tthree", A_NAME_THAT_IS_FAR_TOO_LONG_FOR_ANY_COLUMN_OF_THIS_TAB: here }
 `)
 	screen := shop.open(120, 35)
-	screen.Press("]")
+	screen.Press("0", "]", "esc")
 	screen.ExpectLine("BILLING_URL", local+"/v1")
 	screen.ExpectLine("from ${billing.url}/v1")
 	screen.ExpectLine("LEVEL", "debug")
@@ -192,12 +192,12 @@ func TestSkippedTaskSaysWhy(t *testing.T) {
 `)
 	const reason = "db is remote (int), and the task has no allow_remote: true"
 	screen := shop.open(120, 35)
-	screen.ExpectLine("» migrate", "skipped: db is remote (int)")
 	screen.Press("R")
 	screen.ExpectLine("● orders")
 	screen.ExpectLine("shop", "1/1")
 
-	screen.Press("j", "]", "]")
+	screen.Press("[", "0", "]", "]", "esc")
+	screen.ExpectLine("» migrate", "skipped: db is remote (int)")
 	screen.ExpectLine("State", "» skipped")
 	screen.ExpectLine("Skipped", reason)
 	screen.Press("space")
@@ -221,7 +221,7 @@ func TestOutdatedServiceAndWarnings(t *testing.T) {
 
 	shop.setMode("int", "billing")
 	screen.ExpectNo("warning", warning)
-	screen.Press("2", "]", "]")
+	screen.Press("2", "0", "]", "]")
 	screen.ExpectLine("Outdated", "URL changed since its start, r restarts it")
 }
 

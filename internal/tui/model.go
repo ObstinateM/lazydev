@@ -45,6 +45,7 @@ type model struct {
 
 	panels          []*panel
 	workspacesPanel *panel
+	servicesPanel   *panel
 	focus           focus
 	// back is where esc returns, the last one first.
 	back []focus
@@ -74,15 +75,19 @@ type focus struct {
 }
 
 func newModel(ctx context.Context, options Options) *model {
-	workspaces := workspacesPanel()
+	workspaces, services := workspacesPanel(), servicesPanel()
 	m := &model{
 		ctx: ctx, options: options,
 		dark: true, profile: colorprofile.TrueColor,
 		workspacesPanel: workspaces,
-		panels:          []*panel{workspaces, servicesPanel(), databasesPanel()},
+		servicesPanel:   services,
+		panels:          []*panel{workspaces, services},
 		focus:           focus{side: 1},
 		link:            link{state: connecting},
 		problem:         problemPage(),
+	}
+	for _, p := range m.panels {
+		p.show(p.shown)
 	}
 	m.theme = newTheme(m.dark, m.profile)
 	return m
