@@ -493,3 +493,32 @@ func TestEventsFollowTheList(t *testing.T) {
 	}
 	expect("a deleted file", "shop")
 }
+
+// A workspace that the daemon finds by itself has the modes that were chosen.
+func TestListedWorkspacesKeepTheirModes(t *testing.T) {
+	p := newPlace(t)
+	file := testkit.Write(t, filepath.Join(p.dir, "shop/lazydev.yaml"),
+		"name: shop\nservices: { a: { command: sleep 1000, remotes: { int: https://a.example.com } } }\n")
+	ws := p.open(file)
+	if _, err := p.client.SetMode(t.Context(), ws.ID, "int", "a"); err != nil {
+		t.Fatal(err)
+	}
+	mode := func(when string) {
+		t.Helper()
+		if got := p.expect("shop")[0].Services[0]; got.Mode != "int" || got.State != api.StateRemote {
+			t.Errorf("%s, a is %s in the mode %s", when, got.State, got.Mode)
+		}
+	}
+	mode("at first")
+	p.restart()
+	mode("after another daemon")
+
+	if err := os.Rename(file, file+".old"); err != nil {
+		t.Fatal(err)
+	}
+	p.expect("shop missing")
+	if err := os.Rename(file+".old", file); err != nil {
+		t.Fatal(err)
+	}
+	mode("once the file is back")
+}
