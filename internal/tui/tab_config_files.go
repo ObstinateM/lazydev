@@ -47,7 +47,7 @@ func (t theme) files(service api.Service, config api.Config, width int) []string
 			rows.names = min(max(rows.names, len(v.Name)+2), rows.width/3)
 		}
 		for _, v := range file.Values {
-			if v.Running != nil && *v.Running == v.Value {
+			if v.Running != nil && !v.Changed {
 				rows.variable(v, "")
 			} else {
 				rows.variable(v, reason)
