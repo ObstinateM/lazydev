@@ -1,12 +1,14 @@
 package engine
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"slices"
 	"strings"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/expand"
 	"github.com/ObstinateM/lazydev/internal/workspace"
 )
 
@@ -42,11 +44,69 @@ func (e *Engine) inherited(s *workspace.Service, given api.Environment) api.Envi
 	})
 }
 
-// variables returns those that the workspace sets for a service.
-func variables(s *workspace.Service) api.Environment {
-	var all api.Environment
+// variable is one that the workspace sets for a service.
+type variable struct {
+	name, value string
+	// source is the value as the file writes it.
+	source string
+	// problem says why there is no value in the current modes, or "".
+	problem string
+}
+
+// variables returns those that the workspace sets for a service, by name, with
+// their final value.
+func variables(p plan, s *workspace.Service) []variable {
+	var all []variable
 	for _, name := range slices.Sorted(maps.Keys(s.Env)) {
-		all = append(all, name+"="+s.Env[name].Value)
+		text := s.Env[name].Value
+		v := variable{name: name, source: text.String()}
+		value, err := text.Resolve(func(r expand.Reference) (string, error) { return p.lookup(s, r) })
+		if err != nil {
+			v.problem = err.Error()
+		}
+		v.value = value
+		all = append(all, v)
 	}
 	return all
+}
+
+// references returns those of every variable of a service, by the name of the
+// variable.
+func references(s *workspace.Service) []expand.Reference {
+	var all []expand.Reference
+	for _, name := range slices.Sorted(maps.Keys(s.Env)) {
+		all = append(all, s.Env[name].Value.References()...)
+	}
+	return all
+}
+
+// unresolved says why a service cannot start with these variables, or "".
+func unresolved(all []variable) string {
+	var reasons []string
+	names := map[string][]string{}
+	for _, v := range all {
+		if v.problem == "" {
+			continue
+		}
+		if names[v.problem] == nil {
+			reasons = append(reasons, v.problem)
+		}
+		names[v.problem] = append(names[v.problem], v.name)
+	}
+	for i, reason := range reasons {
+		have := "has"
+		if len(names[reason]) > 1 {
+			have = "have"
+		}
+		reasons[i] = fmt.Sprintf("%s %s no value, because %s", joinNames(names[reason]), have, reason)
+	}
+	return strings.Join(reasons, ". ")
+}
+
+func environment(all []variable) api.Environment {
+	var env api.Environment
+	for _, v := range all {
+		env = append(env, v.name+"="+v.value)
+	}
+	return env
 }

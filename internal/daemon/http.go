@@ -54,7 +54,7 @@ func statusOf(code api.ErrorCode) int {
 	switch code {
 	case api.CodeBadRequest:
 		return http.StatusBadRequest
-	case api.CodeWorkspaceNotFound, api.CodeServiceNotFound:
+	case api.CodeWorkspaceNotFound, api.CodeServiceNotFound, api.CodeModeNotFound:
 		return http.StatusNotFound
 	case api.CodeInvalidWorkspace:
 		return http.StatusUnprocessableEntity

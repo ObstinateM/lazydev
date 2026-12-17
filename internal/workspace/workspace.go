@@ -28,6 +28,7 @@ func (d *decoder) workspace(ws *Workspace, root *yaml.Node) {
 		}
 	}
 	d.dependencies(ws)
+	d.references(ws)
 	if len(ws.Services) == 0 && len(d.problems) == 0 {
 		d.fail(root, "the workspace has no services")
 	}

@@ -2,7 +2,7 @@
 
 Run your microservices on your dev machine, and choose service by service whether each one runs locally or points at a deployed environment.
 
-LazyDev is under construction. Today it starts and stops the services of your workspace files in the background and in the right order, from a terminal UI in the style of LazyGit or from the command line, and keeps their logs in one place. It also runs databases in Docker. The switch to a deployed environment comes next.
+LazyDev is under construction. Today it starts and stops the services of your workspace files in the background and in the right order, gives each one the address of the others, local or deployed, and keeps their logs in one place. It also runs databases in Docker. You drive it from a terminal UI in the style of LazyGit or from the command line.
 
 ## Try it
 
@@ -81,7 +81,92 @@ When something fails:
 
 `lazydev down` stops a service after those that need it. `lazydev down orders-db` stops only the database, and leaves what needs it running.
 
-A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for the whole workspace, or with its name. When it is only needed by the service that you start, it runs if it has not succeeded since the last `lazydev down` or the start of the daemon. So `lazydev restart orders` does not run the migrations again.
+A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for the whole workspace, or with its name. When it is only needed by the service that you start, it runs if it has not succeeded since the last `lazydev down` or the start of the daemon. So `lazydev restart orders` does not run the migrations again, unless their variables changed, for example the address of the database.
+
+## Local or remote
+
+A service can also run somewhere else, such as in the integration environment. Give its addresses in `remotes`, and write its address as `${billing.url}` in the variables of the others:
+
+```yaml
+name: shop
+services:
+  billing:
+    path: apps/billing
+    command: pnpm start:dev
+    port: 3002
+    depends_on: [billing-db]
+    remotes:
+      integration: https://billing.int.example.com
+      staging: https://billing.staging.example.com
+  billing-db:
+    command: ./scripts/database.sh
+    port: 5434
+  orders:
+    path: apps/orders
+    command: pnpm start:dev
+    port: 3001
+    depends_on: [billing]
+    env: { BILLING_URL: "${billing.url}" }
+```
+
+Each service has a mode: `local`, `off`, or the name of one of its remotes. It is `local` unless the file says otherwise, with `mode: integration` for example.
+
+```sh
+lazydev mode                       # the mode, the address and the other modes of each service
+lazydev mode billing integration   # orders now gets https://billing.int.example.com
+lazydev mode billing --default     # back to the mode of the file
+lazydev mode --default             # the same for every service
+```
+
+In the terminal UI, `m` opens a menu that does the same.
+
+LazyDev remembers the choice for this workspace, even when the daemon restarts, and never writes it in the file. When the file does not have the chosen mode any more, the default applies and `lazydev status` says so.
+
+| Mode of `billing` | On this machine | `${billing.url}` | `${billing.host}` | `${billing.port}` |
+| --- | --- | --- | --- | --- |
+| `local` | it runs | `http://localhost:3002` | `localhost` | `3002` |
+| `integration` | nothing runs | `https://billing.int.example.com` | `billing.int.example.com` | `443` |
+| `off` | nothing runs | an error | an error | an error |
+
+- The URL of a remote is the one of the file, with its path, and without a slash at the end. So `${billing.url}/invoices` works in every mode.
+- When that URL has no port, `port` is 80 for http and 443 for https. With another scheme, such as `redis://`, write the port if something uses it.
+- A local service without a `port` has no address, so using one is an error too.
+- References work in `env`. `$${` writes a literal `${`. In a `command`, `${NAME}` is left to the shell.
+
+A remote service counts as ready for `depends_on`. One that is `off` is done without, except when something uses its address: that service does not start, and says why. What only a remote or `off` service needs does not start either: with `billing` in integration, `lazydev up` leaves `billing-db` alone.
+
+A service that leaves this machine stops at once. The others keep running with what they received, and show as `outdated` until you restart them. An edit of the file marks them in the same way. Those that were still waiting have received nothing yet, so they go on with the new addresses.
+
+Using `${billing.url}` does not create a dependency, because two services may use each other. When `orders` runs and `billing` does not, `lazydev status` warns you. With `billing` in its `depends_on`, they start together.
+
+### Tasks and remote databases
+
+A migration must not change a shared database by accident. So a task does not run while something in its `depends_on`, or whose address it uses, is remote. What a task that it depends on needs counts too. It shows as `skipped` with the reason, and what needs the task starts normally. Asking for it with `lazydev up migrate` gives an error.
+
+When a task is meant to run against a remote, say so in the file:
+
+```yaml
+services:
+  migrate:
+    type: task
+    command: pnpm db:migrate
+    depends_on: [orders-db]
+    env: { DATABASE_HOST: "${orders-db.host}", DATABASE_PORT: "${orders-db.port}" }
+    allow_remote: true      # it also runs when orders-db is remote
+```
+
+LazyDev only knows what the file says. A task that finds the database in another way, such as a `.env` file, needs that database in its `depends_on` to be skipped.
+
+### Docker images
+
+A service with an `image` has the same modes, `remotes` and `${...}`. See [Databases in Docker](#databases-in-docker) for the rest.
+
+- `${orders-db.port}` is the `port` of this machine, and not the `container_port`.
+- For a database, use `host` and `port` rather than `url`. The local one always begins with `http://`.
+- In the `env` of an image, the host of another local service is `host.docker.internal`, because `localhost` in a container is the container itself. Its own address stays with `localhost`: that is what it gives to the others. For an address that a browser opens, write `http://localhost:${web.port}`.
+- Without Docker Desktop, on Linux, a container only reaches the services that listen on every address, such as `0.0.0.0`. The other images are out of its reach, since their port is only open on `127.0.0.1`.
+- A database that is remote or `off` has no container here, and its local data waits for its return. `lazydev db reset` and `D` refuse it, so that nobody takes the local data for the remote one.
+- The port of an image answers on `127.0.0.1` only. Node 17 to 19 try `::1` first for `localhost` and stop there: with them, write `127.0.0.1:${orders-db.port}`.
 
 ## Logs
 
@@ -110,6 +195,7 @@ LazyDev keeps 20 MB for each service, on disk and not in memory. When they are f
 | --- | --- |
 | `space` | Start or stop the selected service |
 | `r`, `R` | Restart the selected service, or the whole workspace |
+| `m` | Choose where the selected service runs, or go back to the modes of the file |
 | `D` | Destroy the data of the selected database, after a confirmation |
 | `e` | Edit the workspace file in `$EDITOR` |
 | `1` to `3`, `0` | Go to a panel of the left, or to the main one |
@@ -124,6 +210,8 @@ The services that run a Docker image are in the Databases panel, and the others 
 
 The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns by 12 lines.
 
+The Services and Databases panels show the mode of each service, and `outdated` when a restart would give it something new. In a narrow panel, `local` is the first thing to go. The Config tab has the variables that the service receives from the file, with their final value.
+
 | Symbol | State |
 | --- | --- |
 | `●` | running |
@@ -133,6 +221,9 @@ The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns 
 | `○` | stopped |
 | `✓` | ended with code 0 |
 | `✗` | failed, with its exit code when it has one |
+| `◇` | remote: the mode says where |
+| `–` | off |
+| `»` | a task that is skipped, because it would use something remote |
 
 The logs follow new lines. When you scroll up, they stay still and the bottom border says `Paused`. They follow again once you are back at the end, and `>` goes there at once. Older lines load as you go up, and `<` goes to the first one. Long lines wrap.
 
@@ -157,6 +248,7 @@ services:
     command: pnpm start:dev
     port: 3001
     depends_on: [orders-db]
+    env: { DATABASE_URL: "postgres://postgres:dev@${orders-db.host}:${orders-db.port}/postgres" }
 ```
 
 LazyDev runs the `docker` command of your terminal, so your Docker context applies. Only the services that have an image need Docker. When it is missing or not running, they fail with a message that says so, and the others start.
@@ -206,7 +298,7 @@ services:
     shell: ""              # wins over the workspace, here with no prefix
 ```
 
-The whole command runs inside the prefix, in the folder of the service. The prefix comes last, so a variable that `mise.toml` or `.envrc` sets replaces the one of `env`. For a tool that only the startup files of your shell provide, write `shell: zsh -lc '"$@"' sh`.
+The whole command runs inside the prefix, in the folder of the service. What `env` sets also wins over what `mise.toml` or `.envrc` sets. `PATH` is the exception: the prefix has the last word on it, because that is how it gives the right tools. For a tool that only the startup files of your shell provide, write `shell: zsh -lc '"$@"' sh`.
 
 ## How it works
 
@@ -222,16 +314,22 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | --- | --- |
 | `id`, `name`, `file` | The workspace. The id depends only on the path of the file. |
 | `error` | Why the edited file is invalid. The rest then describes its last valid version. |
+| `warnings` | A list of texts about what may surprise. |
 | `services` | A list, in the order of the file. |
 | `services[].name` | The name of the service. |
 | `services[].type` | `service`, or `task` for a command that ends. |
+| `services[].mode`, `services[].default_mode` | `local`, `off` or the name of a remote: the current mode, and the one of the file. |
+| `services[].modes` | Those that can be chosen, each with its `name` and its `url`. |
+| `services[].url` | Where the other services reach it in its current mode. |
+| `services[].outdated` | What it received and that changed since: names of variables, or `command`, `path`, `port`, `shell`, `image`, `container_port`, `data` and `mode`. |
+| `services[].skipped` | Why a task does not run in the current modes. Empty unless its state is `skipped`. |
 | `services[].state` | One of the states below. More may come. |
 | `services[].ready` | `true` when the services that need this one may start. |
 | `services[].not_ready` | Why a `starting` service is not ready yet. |
 | `services[].depends_on` | Names, as in the file. |
 | `services[].missing` | The services that it needs and that are not ready now: what a `waiting` service waits for, what a `running` one lost. |
 | `services[].pid` | The process that leads the service, or `null`. Always `null` for an image. |
-| `services[].port` | The declared port, or `null`. |
+| `services[].port` | The declared port, or `null`. It is `null` when the service is remote or `off`. |
 | `services[].command`, `services[].path` | What runs, and the absolute folder it runs in. For an image, what replaces its command, and `""`. |
 | `services[].image` | The Docker image, or `""` for a command of this machine. |
 | `services[].container` | The name of the container while it runs, or `""`. |
@@ -253,6 +351,9 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `done` | The task succeeded. |
 | `exited` | It ended by itself with code 0, and is not a task. |
 | `failed` | It ended with another code or before it was ready, or it could not start. |
+| `remote` | It is not on this machine, and the others use its `url`. |
+| `off` | Its mode is `off`, so nothing runs. |
+| `skipped` | The task does not run, because it would use something remote. What needs it starts without it. |
 
 ## Logs for scripts
 

@@ -68,13 +68,16 @@ func (h Home) Runs() string { return filepath.Join(h.Dir, "run") }
 // Logs holds what the services print.
 func (h Home) Logs() string { return filepath.Join(h.Dir, "logs") }
 
+// Choices holds what the user chose for each workspace, such as the modes.
+func (h Home) Choices() string { return filepath.Join(h.Dir, "choices") }
+
 // Prepare creates the folder, or takes away the rights that others have on it.
 // Whoever can write to the socket can run commands as this user.
 func (h Home) Prepare() error {
 	if err := h.check(); err != nil {
 		return err
 	}
-	for _, dir := range []string{h.Dir, h.Runs(), h.Logs()} {
+	for _, dir := range []string{h.Dir, h.Runs(), h.Logs(), h.Choices()} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}

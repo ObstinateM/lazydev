@@ -29,7 +29,9 @@ func Main(m *testing.M) {
 	// A test that forgets to choose a home fails here, instead of using the one
 	// of the user.
 	os.Setenv(home.Variable, "/dev/null/lazydev")
-	os.Exit(m.Run())
+	// No os.Exit: it would skip what TestMain does at its end, and go test uses
+	// the result of Run anyway.
+	m.Run()
 }
 
 // IsHelper tells whether this process is about to run as a helper program.

@@ -31,7 +31,9 @@ type Workspace struct {
 	File string `json:"file"`
 	// Error is set when the file was edited into something invalid. The rest
 	// then describes the last valid version.
-	Error    string    `json:"error"`
+	Error string `json:"error"`
+	// Warnings are texts about what may surprise. Nothing is refused.
+	Warnings []string  `json:"warnings"`
 	Services []Service `json:"services"`
 }
 
@@ -41,6 +43,22 @@ type Service struct {
 	Name  string      `json:"name"`
 	Type  ServiceType `json:"type"`
 	State State       `json:"state"`
+	// Mode is where the service runs: local, off, or the name of a remote.
+	Mode string `json:"mode"`
+	// DefaultMode is the one of the file, which applies when nobody chose.
+	DefaultMode string `json:"default_mode"`
+	// Modes has all those that can be chosen.
+	Modes []Mode `json:"modes"`
+	// URL is where the other services reach this one in its mode, or "".
+	URL string `json:"url"`
+	// Outdated names what a service that runs received, and would not receive
+	// any more: variables by their name, or command, path, port, shell, image,
+	// container_port, data and mode. A restart applies the new values.
+	Outdated []string `json:"outdated"`
+	// Skipped says why a task does not run in the current modes: it would run
+	// against something remote. It goes with the state skipped, and is ""
+	// otherwise.
+	Skipped string `json:"skipped"`
 	// Ready tells whether the services that need this one may start.
 	Ready bool `json:"ready"`
 	// NotReady says why a service that is starting is not ready yet.
@@ -108,6 +126,13 @@ const (
 	StateDone State = "done"
 	// StateExited: it ended by itself with exit code 0, and is not a task.
 	StateExited State = "exited"
+	// StateRemote: it is not on this machine, and the others use its address.
+	StateRemote State = "remote"
+	// StateOff: its mode is off.
+	StateOff State = "off"
+	// StateSkipped: the task does not run in the current modes, see Skipped.
+	// What needs it starts without it.
+	StateSkipped State = "skipped"
 	// StateFailed: it ended by itself with another code, ended before it was
 	// ready, or could not start.
 	StateFailed State = "failed"

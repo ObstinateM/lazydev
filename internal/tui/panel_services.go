@@ -53,16 +53,20 @@ func serviceKeys() []binding {
 				if service, _ := m.service(); service.State == api.StateStopping {
 					return service.Name + " is stopping"
 				}
-				return m.noService()
+				return m.nothingToStart()
 			},
 			run: (*model).toggle,
 		},
-		{keys: []string{"r"}, label: "Restart", hint: true, off: (*model).noService, run: (*model).restart},
+		{keys: []string{"r"}, label: "Restart", hint: true, off: (*model).nothingToStart, run: (*model).restart},
+		{keys: []string{"m"}, label: "Mode", hint: true, off: (*model).noService, run: (*model).chooseMode},
 	}
 }
 
 func serviceRow(t theme, service api.Service) row {
-	r := row{id: service.Name, left: []span{t.state(service.State), {" " + service.Name, t.plain}}}
+	r := row{
+		id: service.Name, left: []span{t.state(service.State), {" " + service.Name, t.plain}},
+		tag: t.mode(service), minor: service.Mode == api.ModeLocal,
+	}
 	if detail := serviceDetail(t, service); detail.text != "" {
 		r.right = []span{detail}
 	}
@@ -74,8 +78,10 @@ func serviceDetail(t theme, service api.Service) span {
 	missing := strings.Join(service.Missing, ", ")
 	style := t.state(service.State).style
 	switch service.State {
-	case api.StateStopped:
+	case api.StateStopped, api.StateRemote, api.StateOff: // the mode says it
 		return span{}
+	case api.StateSkipped:
+		return span{"skipped: " + service.Skipped, style}
 	case api.StateWaiting:
 		if missing != "" {
 			return span{"needs " + missing, style}
@@ -89,6 +95,8 @@ func serviceDetail(t theme, service api.Service) span {
 		switch {
 		case missing != "":
 			return span{"without " + missing, t.busy}
+		case len(service.Outdated) > 0:
+			return span{"outdated", t.busy}
 		case service.Port != nil:
 			return span{":" + strconv.Itoa(*service.Port), t.muted}
 		}
@@ -128,4 +136,13 @@ func (m *model) noService() string {
 		return "no service is selected"
 	}
 	return ""
+}
+
+// nothingToStart is why the selected service cannot start here.
+func (m *model) nothingToStart() string {
+	if reason := m.noService(); reason != "" {
+		return reason
+	}
+	service, _ := m.service()
+	return elsewhere(service)
 }

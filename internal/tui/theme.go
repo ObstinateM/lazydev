@@ -28,6 +28,8 @@ type theme struct {
 	good lipgloss.Style
 	busy lipgloss.Style
 	bad  lipgloss.Style
+	// away is for what is not on this machine.
+	away lipgloss.Style
 
 	// selected marks the row that keys act on, parked the same row while the
 	// focus is elsewhere.
@@ -72,6 +74,7 @@ func newTheme(dark bool, profile colorprofile.Profile) theme {
 		good:     plain.Foreground(lipgloss.Green),
 		busy:     plain.Foreground(lipgloss.Yellow),
 		bad:      plain.Foreground(lipgloss.Red),
+		away:     plain.Foreground(lipgloss.Magenta),
 		selected: mark{bold: true, background: lipgloss.Blue, flat: true},
 		parked:   mark{bold: true, background: lipgloss.Color("#4d4d4d")},
 	}
@@ -111,6 +114,12 @@ func (t theme) state(state api.State) span {
 		return span{"✓", t.plain}
 	case api.StateStopped:
 		return span{"○", t.plain}
+	case api.StateRemote:
+		return span{"◇", t.away}
+	case api.StateOff:
+		return span{"–", t.muted}
+	case api.StateSkipped:
+		return span{"»", t.busy}
 	default:
 		return span{"?", t.busy}
 	}

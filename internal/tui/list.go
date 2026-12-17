@@ -21,10 +21,15 @@ type row struct {
 	// without one is a headline and cannot be selected.
 	id          string
 	left, right []span
+	// tag is a word in a column of its own, between the two. A minor one gives
+	// way when there is no room for the rest.
+	tag   span
+	minor bool
 }
 
-// leastRight is enough for the short details, such as an exit code.
-const leastRight = 13
+// leastRight is enough for the short details, such as an exit code. In a very
+// small panel, leastLeft keeps the beginning of the name.
+const leastRight, leastLeft = 13, 8
 
 // list is the selection and the scrolling of a panel or of a menu. It does not
 // own its rows: they are made again from the state each time.
@@ -89,26 +94,47 @@ func (l *list) draw(t theme, rows []row, width, height int, selected mark) []str
 	}
 	l.offset = max(0, min(l.offset, len(rows)-height))
 
+	column := tagColumn(rows, width)
 	var lines []string
 	for i := l.offset; i < min(len(rows), l.offset+height); i++ {
 		style := mark{}
 		if rows[i].id != "" && i == l.index {
 			style = selected
 		}
-		lines = append(lines, rows[i].draw(t, width, style))
+		lines = append(lines, rows[i].draw(t, width, column, style))
 	}
 	return lines
 }
 
-func (r row) draw(t theme, width int, style mark) string {
-	left, right := drawSpans(r.left, style), drawSpans(r.right, style)
-	if len(r.right) > 0 {
-		right = style.on(t.plain).Render(" ") + right
+// tagColumn is where the tags of some rows begin, so that they are aligned. A
+// long tag takes at most half of the width from what comes before.
+func tagColumn(rows []row, width int) int {
+	left, tag := 0, 0
+	for _, r := range rows {
+		if r.tag.text != "" {
+			left = max(left, lipgloss.Width(drawSpans(r.left, mark{}))+1)
+			tag = max(tag, lipgloss.Width(r.tag.text))
+		}
 	}
-	right = ansi.Truncate(right, min(width, max(leastRight, width-lipgloss.Width(left))), "…")
+	return min(left, max(width/2, width-tag))
+}
+
+func (r row) draw(t theme, width, column int, style mark) string {
+	left, right := drawSpans(r.left, style), drawSpans(r.right, style)
+	space := func(width int) string { return style.on(t.plain).Render(strings.Repeat(" ", max(0, width))) }
+	if len(r.right) > 0 {
+		right = space(1) + right
+	}
+	least, tag := min(leastRight, max(0, width-leastLeft)), drawSpans([]span{r.tag}, style)
+	fits := lipgloss.Width(left) < column && column+lipgloss.Width(tag)+lipgloss.Width(right) <= width
+	if r.tag.text != "" && (fits || !r.minor) {
+		left = ansi.Truncate(left, column-1, "…")
+		left += space(column-lipgloss.Width(left)) + tag
+		least = 0
+	}
+	right = ansi.Truncate(right, min(width, max(least, width-lipgloss.Width(left))), "…")
 	left = ansi.Truncate(left, width-lipgloss.Width(right), "…")
-	space := strings.Repeat(" ", width-lipgloss.Width(left)-lipgloss.Width(right))
-	return left + style.on(t.plain).Render(space) + right
+	return left + space(width-lipgloss.Width(left)-lipgloss.Width(right)) + right
 }
 
 func drawSpans(spans []span, style mark) string {

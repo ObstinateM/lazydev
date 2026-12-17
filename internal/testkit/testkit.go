@@ -4,6 +4,8 @@
 package testkit
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"net"
 	"os"
 	"path/filepath"
@@ -11,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/ObstinateM/lazydev/internal/process"
 )
 
 // Patience is how long WaitFor waits. It is long because several test suites
@@ -58,15 +62,30 @@ func Read(path string) string {
 	return strings.TrimSpace(string(data))
 }
 
-// FreePort returns a port that nobody listens on.
+// FreePort returns a port that nobody listens on, and that no other test gets
+// before the end of this one.
+//
+// The system would give one that any program may receive a moment later, as a
+// free port or for a connection, so this one is below that range. The UDP port
+// with the same number tells the tests of other processes that it is taken.
 func FreePort(t testing.TB) int {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	const lowest, highest = 20000, 32000
+	for range 100 {
+		port := lowest + rand.IntN(highest-lowest)
+		reserved, err := net.ListenPacket("udp4", fmt.Sprintf("127.0.0.1:%d", port))
+		if err != nil {
+			continue
+		}
+		if process.PortTaken(port) {
+			reserved.Close()
+			continue
+		}
+		t.Cleanup(func() { reserved.Close() })
+		return port
 	}
-	defer listener.Close()
-	return listener.Addr().(*net.TCPAddr).Port
+	t.Fatal("no free port")
+	return 0
 }
 
 // WaitFor polls until the condition holds, and fails the test when it never

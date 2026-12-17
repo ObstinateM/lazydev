@@ -13,6 +13,11 @@ import (
 	"unicode/utf8"
 )
 
+// Host is the name that a container has for this machine. Docker Desktop also
+// leads to what only listens on the loopback of the machine. A plain engine on
+// Linux does not.
+const Host = "host.docker.internal"
+
 // Container is all that it takes to create a container.
 type Container struct {
 	Owner Owner
@@ -41,6 +46,10 @@ func (d *Docker) Create(ctx context.Context, c Container) (id string, err error)
 	if c.Port != 0 {
 		// Only this machine can reach it: a dev database has a weak password.
 		args = append(args, "--publish", fmt.Sprintf("127.0.0.1:%d:%d", c.Port, c.InnerPort))
+	}
+	if slices.ContainsFunc(c.Env, func(entry string) bool { return strings.Contains(entry, Host) }) {
+		// Only Docker Desktop knows the name by itself.
+		args = append(args, "--add-host", Host+":host-gateway")
 	}
 	for _, volume := range c.Volumes {
 		args = append(args, "--mount", "type=volume,src="+volume.Name+",dst="+volume.Path)

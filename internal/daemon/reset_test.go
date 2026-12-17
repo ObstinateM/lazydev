@@ -83,8 +83,12 @@ func TestResetOfAStoppedDatabase(t *testing.T) {
 
 func TestResetRefusals(t *testing.T) {
 	c, h := testkit.Daemon(t, "")
-	ws := open(t, c, "services: { db: { image: x, data: /a }, cache: { image: x }, web: { command: sleep 1000 } }\n")
+	ws := open(t, c, `services: { db: { image: x, data: /a }, cache: { image: x }, web: { command: sleep 1000 },
+  far: { image: x, data: /a, mode: int, remotes: { int: https://example.com } }, away: { image: x, data: /a, mode: "off" } }
+`)
 	for name, want := range map[string]string{
+		"far":   "far is remote (int), and LazyDev only empties a database that runs on this machine",
+		"away":  "away is off, and LazyDev only empties a database that runs on this machine",
 		"cache": `service "cache" has no data`,
 		"web":   `service "web" has no data`,
 		"nope":  `no service named "nope"`,

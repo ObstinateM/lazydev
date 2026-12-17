@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/ObstinateM/lazydev/internal/expand"
 )
 
 var serviceKeys = []key[Service]{
@@ -20,8 +22,11 @@ var serviceKeys = []key[Service]{
 	}},
 	{"data", decodeData},
 	{"env", decodeEnv},
+	{"mode", func(d *decoder, s *Service, v *yaml.Node) { s.Mode = d.text(v, s.what("mode")) }},
+	{"remotes", decodeRemotes},
 	{"type", func(d *decoder, s *Service, v *yaml.Node) { s.Type = d.choice(v, s.what("type"), "service", task) }},
 	{"depends_on", decodeDependsOn},
+	{"allow_remote", func(d *decoder, s *Service, v *yaml.Node) { s.AllowRemote = d.boolean(v, s.what("allow_remote")) }},
 	{"ready", decodeReady},
 	{"restart", func(d *decoder, s *Service, v *yaml.Node) {
 		s.Restart = d.choice(v, s.what("restart"), "no", onFailure)
@@ -48,6 +53,7 @@ func (d *decoder) service(file string, e entry) *Service {
 		d.fail(e.key, "service %q has no command and no image", s.Name)
 	}
 	d.start(s, found)
+	d.mode(s)
 	if s.Path.IsSet() {
 		s.Dir = resolve(filepath.Dir(file), s.Path.Value)
 	}
@@ -56,14 +62,14 @@ func (d *decoder) service(file string, e entry) *Service {
 }
 
 func decodeEnv(d *decoder, s *Service, value *yaml.Node) {
-	s.Env = map[string]Field[string]{}
+	s.Env = map[string]Field[expand.Text]{}
 	for _, e := range d.entries(value, s.what("env")) {
 		name := e.key.Value
 		if name == "" || strings.ContainsAny(name, "=\x00") {
 			d.fail(e.key, "%q is not a valid variable name in %s", name, s.what("env"))
 			continue
 		}
-		s.Env[name] = d.literal(e.value, fmt.Sprintf("variable %s of service %q", name, s.Name))
+		s.Env[name] = d.expandable(e.value, fmt.Sprintf("variable %s of service %q", name, s.Name))
 	}
 }
 

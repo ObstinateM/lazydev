@@ -10,7 +10,43 @@ import (
 
 // needs returns the names of what a service needs directly. It alone decides
 // what starts with a service, and in which order.
-func needs(ws *workspace.Workspace, name string) []string { return declared(ws.Service(name)) }
+//
+// A service that does not run here needs nothing. One that is remote counts as
+// ready, and one that is off is done without: only a reference to its address
+// is an error. A skipped task is done without too.
+func needs(p plan, name string) []string {
+	if !p.starts(p.Service(name)) {
+		return nil
+	}
+	return slices.DeleteFunc(declared(p.Service(name)), func(need string) bool { return !p.starts(p.Service(need)) })
+}
+
+// useful returns the services that make sense together on this machine, in the
+// order of the file. A service that only serves others, such as a database, is
+// left out when none of these runs here. Here the use of an address counts too.
+func useful(p plan) []*workspace.Service {
+	serves := map[string]bool{}
+	for _, service := range p.Services {
+		for _, need := range declared(service) {
+			serves[need] = true
+		}
+	}
+	var first []string
+	for _, service := range p.Services {
+		if !serves[service.Name] && p.starts(service) {
+			first = append(first, service.Name)
+		}
+	}
+	return p.reach(first, func(name string) []string {
+		all := needs(p, name)
+		for _, r := range references(p.Service(name)) {
+			if p.local(p.Service(r.Name)) {
+				all = append(all, r.Name)
+			}
+		}
+		return all
+	})
+}
 
 // declared returns the names written in the file.
 func declared(s *workspace.Service) []string {
@@ -23,13 +59,28 @@ func declared(s *workspace.Service) []string {
 
 // withNeeds returns the services and everything that they need, directly or
 // not, in the order of the file.
-func withNeeds(ws *workspace.Workspace, services []*workspace.Service) []*workspace.Service {
+func withNeeds(p plan, services []*workspace.Service) []*workspace.Service {
 	names := make([]string, len(services))
 	for i, service := range services {
 		names[i] = service.Name
 	}
-	all, _ := graph.Sort(names, func(name string) []string { return needs(ws, name) })
-	return slices.DeleteFunc(slices.Clone(ws.Services), func(s *workspace.Service) bool {
+	return p.reach(names, func(name string) []string { return needs(p, name) })
+}
+
+// withSkipped adds to services the tasks that they need and that are skipped.
+func withSkipped(p plan, services []*workspace.Service) []*workspace.Service {
+	return slices.DeleteFunc(slices.Clone(p.Services), func(s *workspace.Service) bool {
+		return !slices.Contains(services, s) && (p.skipped(s) == "" || !slices.ContainsFunc(services, func(other *workspace.Service) bool {
+			return slices.Contains(declared(other), s.Name)
+		}))
+	})
+}
+
+// reach returns the named services and all that they lead to, in the order of
+// the file.
+func (p plan) reach(names []string, next func(name string) []string) []*workspace.Service {
+	all, _ := graph.Sort(names, next)
+	return slices.DeleteFunc(slices.Clone(p.Services), func(s *workspace.Service) bool {
 		return !slices.Contains(all, s.Name)
 	})
 }
@@ -37,16 +88,16 @@ func withNeeds(ws *workspace.Workspace, services []*workspace.Service) []*worksp
 // waitsFor returns what must be ready when a service starts. A task that is
 // done says nothing about what it needed, such as the database that it filled.
 // So whoever needs a task needs that too.
-func waitsFor(ws *workspace.Workspace, s *workspace.Service) []supervisor.Need {
-	names, _ := graph.Sort(needs(ws, s.Name), func(name string) []string {
-		if ws.Service(name).IsTask() {
-			return needs(ws, name)
+func waitsFor(p plan, s *workspace.Service) []supervisor.Need {
+	names, _ := graph.Sort(needs(p, s.Name), func(name string) []string {
+		if p.Service(name).IsTask() {
+			return needs(p, name)
 		}
 		return nil
 	})
 	all := make([]supervisor.Need, len(names))
 	for i, name := range names {
-		all[i] = supervisor.Need{ID: ws.Service(name).ID, Name: name}
+		all[i] = supervisor.Need{ID: p.Service(name).ID, Name: name}
 	}
 	return all
 }

@@ -70,16 +70,21 @@ func wrap(text string, width int) []string {
 
 // field is a line of a page: a name, then a value that wraps under itself.
 func (t theme) field(name string, value span, width int) []string {
-	const column = 16
-	lines := wrap(value.text, width-column)
+	return t.entry(name, value, 16, width)
+}
+
+// entry is a field whose values begin at another column. A name that is too
+// long gets a line of its own.
+func (t theme) entry(name string, value span, column, width int) []string {
+	lines, space := wrap(value.text, width-column), strings.Repeat(" ", column)
 	for i, text := range lines {
-		label := strings.Repeat(" ", column)
-		if i == 0 {
-			label = t.key.Render(name) + strings.Repeat(" ", column-lipgloss.Width(name))
-		}
-		lines[i] = label + value.style.Render(text)
+		lines[i] = space + value.style.Render(text)
 	}
-	return lines
+	if length := lipgloss.Width(name); length < column {
+		lines[0] = t.key.Render(name) + strings.TrimPrefix(lines[0], space[:length])
+		return lines
+	}
+	return append(paragraph(t.key, name, width), lines...)
 }
 
 // nothing is a page that has no content yet.

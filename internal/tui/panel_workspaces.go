@@ -32,21 +32,32 @@ func workspacesPanel() *panel {
 }
 
 func workspaceRow(t theme, ws api.Workspace) row {
-	// A task that succeeded counts too, or the count could never be full.
-	up := 0
+	// A task that succeeded counts too, and what has nothing to run here does
+	// not, or the count could never be full.
+	up, total := 0, 0
 	for _, service := range ws.Services {
-		if service.State == api.StateRunning || service.State == api.StateDone {
+		switch service.State {
+		case api.StateRemote, api.StateOff, api.StateSkipped:
+			continue
+		case api.StateRunning, api.StateDone:
 			up++
 		}
+		total++
 	}
-	symbol, count := t.state(api.StateStopped), span{fmt.Sprintf("%d/%d", up, len(ws.Services)), t.muted}
+	symbol, count := t.state(api.StateStopped), span{fmt.Sprintf("%d/%d", up, total), t.muted}
 	if up > 0 {
 		symbol, count.style = t.state(api.StateRunning), t.plain
 	}
 	if ws.Error != "" {
 		count = span{"invalid file", t.bad}
 	}
-	return row{id: ws.ID, left: []span{symbol, {" " + ws.Name, t.plain}}, right: []span{count}}
+	right := []span{count}
+	if warnings := len(ws.Warnings); warnings == 1 {
+		right = append(right, span{", 1 warning", t.busy})
+	} else if warnings > 1 {
+		right = append(right, span{fmt.Sprintf(", %d warnings", warnings), t.busy})
+	}
+	return row{id: ws.ID, left: []span{symbol, {" " + ws.Name, t.plain}}, right: right}
 }
 
 // workspace returns the selected workspace, which every other panel is about.

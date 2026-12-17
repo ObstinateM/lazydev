@@ -11,13 +11,14 @@ import (
 // Empty destroys the data that a service keeps. It stops the service first,
 // and starts it again when it ran. The tasks are those that need the service:
 // what they did is gone with the data, so their success is forgotten. Those
-// that ran, or had succeeded, run again if the service does.
+// that ran, or had succeeded, run again if the service does. Those that must
+// not run now are given by their ids only.
 //
 // Nothing else in LazyDev removes a volume. It returns the ids of what it
 // started, and after an error the service is down with the data that is left.
-func (s *Supervisor) Empty(spec Spec, tasks []Spec) (started []string, err error) {
-	all := append([]Spec{spec}, tasks...)
-	held, release := s.hold(idsOf(all))
+func (s *Supervisor) Empty(spec Spec, tasks []Spec, idle []string) (started []string, err error) {
+	all := append(idsOf([]Spec{spec}, tasks), idle...)
+	held, release := s.hold(all)
 	defer release()
 	if s.Stopping() {
 		return nil, ErrStopping
@@ -31,7 +32,7 @@ func (s *Supervisor) Empty(spec Spec, tasks []Spec) (started []string, err error
 			}
 		}
 	}
-	for _, err := range s.stop(held, idsOf(all), s.stopped) {
+	for _, err := range s.stop(held, all, s.stopped) {
 		return nil, fmt.Errorf("the data was not removed, because a stop failed: %w", err)
 	}
 	if err := s.removeData(spec); err != nil {

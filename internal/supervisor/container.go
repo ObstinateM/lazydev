@@ -19,6 +19,9 @@ const (
 	// followGrace is how long the docker command that follows a container has to
 	// end after it.
 	followGrace = 5 * time.Second
+	// releaseLimit is how long Docker has to release the port of a container that
+	// is gone. It takes some milliseconds, or more when Docker is busy.
+	releaseLimit = 2 * time.Second
 )
 
 // Image is what a service runs in a container, instead of a command of this
@@ -41,6 +44,7 @@ type container struct {
 	docker     *docker.Docker
 	owner      docker.Owner
 	id         string
+	port       int
 	grace      time.Duration
 	supervisor *Supervisor
 	// requested and stopError are written before the end of the follower.
@@ -93,7 +97,16 @@ func (c *container) Result() (exit process.Exit, reason string, err error) {
 	if errors.Is(err, docker.ErrNotRunning) {
 		return exit, "Docker stopped, and the container with it", nil
 	}
+	c.awaitPort()
 	return exit, reason, err
+}
+
+// awaitPort returns once the port of the container is free. Otherwise the next
+// start would take Docker for another program that uses it.
+func (c *container) awaitPort() {
+	for limit := time.Now().Add(releaseLimit); c.port != 0 && process.PortTaken(c.port) && time.Now().Before(limit); {
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // owner is who the containers and the volumes of a service belong to.
@@ -177,7 +190,7 @@ func (s *Supervisor) launchContainer(ctx context.Context, spec Spec) (*launched,
 	}
 	s.options.Log.Info("service started", "service", spec.Label, "container", owner.Container())
 	return &launched{
-		runner: &container{follower: follower, docker: d, owner: owner, id: id, grace: s.options.StopGrace, supervisor: s},
+		runner: &container{follower: follower, docker: d, owner: owner, id: id, port: spec.Port, grace: s.options.StopGrace, supervisor: s},
 		check:  check, printed: printed,
 	}, nil
 }

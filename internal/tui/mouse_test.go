@@ -53,7 +53,7 @@ func TestMouseInAMenu(t *testing.T) {
 	screen.Click("Next tab")
 	screen.Click("Next tab")
 	screen.ExpectNo("─── Global")
-	screen.Expect("No configuration to show yet")
+	screen.Expect("No variables")
 
 	screen.Press("?")
 	screen.Wheel("Next tab", 10)

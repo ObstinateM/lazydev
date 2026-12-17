@@ -151,3 +151,41 @@ func TestEmptyTheDatabaseOfTheQuestion(t *testing.T) {
 		t.Errorf("the data of second was emptied: %d runs, want 2", runs)
 	}
 }
+
+func TestModeOfADatabase(t *testing.T) {
+	t.Setenv("PATH", testkit.FakeDocker(t, pulling))
+	shop := newShop(t, `  orders: { command: sleep 1000, env: { DB: "${orders-db.url}" } }
+  orders-db: { image: postgres:18, port: `+fmt.Sprint(testkit.FreePort(t))+`, data: /a, remotes: { int: "postgres://db.int.example.com" } }
+`)
+	screen := shop.open(120, 35)
+	screen.Press("3")
+	screen.ExpectLine("○ orders-db", "local")
+	screen.ExpectLine("Mode: m", "Empty: D")
+	screen.Press("D")
+	screen.Expect("This destroys all the data of orders-db")
+	// The question is still open when somebody else changes the mode.
+	shop.setMode("int", "orders-db")
+	screen.Press("enter")
+	screen.Expect("orders-db is remote (int), and LazyDev only empties")
+	screen.Press("esc")
+	screen.ExpectLine("◇ orders-db", "int")
+
+	screen.Press("D")
+	screen.ExpectLine("Disabled: orders-db is remote, D only empties a local database")
+	screen.Press("space")
+	screen.ExpectLine("Disabled: orders-db is remote, m chooses another mode")
+	screen.Press("]", "]")
+	screen.ExpectLine("Image", "postgres:18")
+	screen.ExpectLine("Mode", "int, and local in the file")
+	screen.ExpectLine("Address", "postgres://db.int.example.com")
+
+	screen.Press("m")
+	screen.Expect("Mode of orders-db")
+	screen.ExpectLine("* int", "postgres://db.int.example.com")
+	screen.Press("j", "enter")
+	screen.ExpectLine("– orders-db", "off")
+	screen.Press("D")
+	screen.ExpectLine("Disabled: orders-db is off, D only empties a local database")
+	screen.Press("m", ">", "k", "enter")
+	screen.ExpectLine("○ orders-db", "local")
+}

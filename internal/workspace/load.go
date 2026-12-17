@@ -24,7 +24,7 @@ func Load(path string) (*Workspace, error) {
 		return nil, err
 	}
 
-	d := &decoder{file: file}
+	d := &decoder{file: file, source: data}
 	root := d.parse(data)
 	if root == nil {
 		return nil, d.problems

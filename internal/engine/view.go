@@ -13,21 +13,22 @@ import (
 // view is the public form of a workspace and of its live state.
 func (e *Engine) view(target selection) api.Workspace {
 	ws := api.Workspace{
-		ID:       target.definition.ID,
-		Name:     target.definition.Name,
-		File:     target.definition.File,
+		ID:       target.plan.ID,
+		Name:     target.plan.Name,
+		File:     target.plan.File,
+		Warnings: e.warnings(target),
 		Services: make([]api.Service, len(target.services)),
 	}
 	if target.problem != nil {
 		ws.Error = target.problem.Error()
 	}
 	for i, service := range target.services {
-		ws.Services[i] = e.viewService(service)
+		ws.Services[i] = e.viewService(target.plan, service)
 	}
 	return ws
 }
 
-func (e *Engine) viewService(s *workspace.Service) api.Service {
+func (e *Engine) viewService(p plan, s *workspace.Service) api.Service {
 	status := e.supervisor.Status(s.ID)
 	view := api.Service{
 		Name:      s.Name,
@@ -48,6 +49,7 @@ func (e *Engine) viewService(s *workspace.Service) api.Service {
 		StoppedAt: optional(status.StoppedAt),
 		ExitCode:  status.ExitCode,
 		Error:     status.Error,
+		Outdated:  []string{},
 		Restarts:  status.Restarts,
 		RestartAt: optional(status.RestartAt),
 	}
@@ -60,7 +62,16 @@ func (e *Engine) viewService(s *workspace.Service) api.Service {
 		if image := status.Spec.Image; image != nil {
 			view.Image, view.Data = image.Name, image.Data
 		}
+		if status.State != api.StateStopping && p.Service(s.Name) != nil {
+			view.Outdated = append(view.Outdated, outdated(p, s, status.Spec)...)
+		}
+		// It may have started with a service that has left this machine since.
+		view.Missing = slices.DeleteFunc(view.Missing, func(name string) bool {
+			other := p.Service(name)
+			return other != nil && !p.local(other)
+		})
 	}
+	viewMode(p, s, &view)
 	return view
 }
 

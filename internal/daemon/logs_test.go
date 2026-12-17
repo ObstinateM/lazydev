@@ -557,8 +557,9 @@ func TestLogsEndWithTheDaemon(t *testing.T) {
 		}
 		lines = append(lines, page.Lines...)
 	}
-	// The shell may also say that its command was terminated.
-	if got := texts(lines); !strings.HasPrefix(got, "[start]\nhello\n") || !strings.HasSuffix(got, "\nbye\n[end stopped]") {
+	// The shell may also say that its command was terminated. That comes through
+	// the other output, so before or after the last word of the service.
+	if got := texts(lines); !strings.HasPrefix(got, "[start]\nhello\n") || !strings.Contains(got, "\nbye\n") || !strings.HasSuffix(got, "\n[end stopped]") {
 		t.Errorf("the last lines are missing: %q", got)
 	}
 }

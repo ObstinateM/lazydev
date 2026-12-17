@@ -192,6 +192,7 @@ func listen(events *client.Events) tea.Cmd {
 
 // show replaces what is known about a workspace.
 func (m *model) show(ws api.Workspace) {
+	m.revision++
 	// A file that was invalid until now had no real id.
 	if selected, found := m.workspace(); found && selected.File == ws.File {
 		m.workspacesPanel.list.selected = ws.ID

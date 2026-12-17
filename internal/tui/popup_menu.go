@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -22,17 +23,25 @@ type menuItem struct {
 	// key is shown before the label, or "".
 	key   string
 	label string
+	// current marks the choice that is in force. The menu opens on it.
+	current bool
 	// off says why the item cannot be chosen, "" when it can.
 	off string
 	run func(m *model) tea.Cmd
 }
 
-// openMenu shows a menu with its first item selected.
+// openMenu shows a menu with its current item selected, or the first one.
 func (m *model) openMenu(title string, items []menuItem) tea.Cmd {
 	p := &menu{title: title, items: items}
+	p.list.selected = strconv.Itoa(max(0, p.current()))
 	p.list.follow(p.rows(m.theme))
 	m.open(p)
 	return nil
+}
+
+// current is the index of the current item, or -1.
+func (p *menu) current() int {
+	return slices.IndexFunc(p.items, func(item menuItem) bool { return item.current })
 }
 
 func (p *menu) keys(*model) []binding {
@@ -89,8 +98,13 @@ func (p *menu) rows(t theme) []row {
 			label.style = label.style.Strikethrough(true)
 		}
 		left := []span{label}
-		if width > 0 {
+		switch {
+		case width > 0:
 			left = []span{{strings.Repeat(" ", width-lipgloss.Width(item.key)) + item.key + " ", t.key}, label}
+		case item.current:
+			left = []span{{"* ", t.good}, label}
+		case p.current() >= 0:
+			left = []span{{"  ", t.plain}, label}
 		}
 		rows = append(rows, row{id: strconv.Itoa(i), left: left})
 	}

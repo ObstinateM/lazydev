@@ -27,6 +27,8 @@ type Spec struct {
 	Shell string
 	Dir   string
 	Env   []string
+	// Kept has the variables of Env that Shell must not change, PATH excepted.
+	Kept []string
 	// Output and Errors receive what the command prints on its two outputs, from
 	// two goroutines. They are not closed. Without Errors, Output gets both.
 	Output, Errors io.Writer
@@ -79,7 +81,7 @@ func Start(spec Spec, record func(Identity) error) (*Process, error) {
 
 	cmd := exec.Command("/bin/sh", "-c", gate, "sh", spec.script())
 	cmd.Dir = spec.Dir
-	cmd.Env = append(spec.Env[:len(spec.Env):len(spec.Env)], "PWD="+spec.Dir, markVariable+"="+spec.Mark)
+	cmd.Env = spec.environment()
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, outputs.stdout, outputs.stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := Launch(cmd); err != nil {

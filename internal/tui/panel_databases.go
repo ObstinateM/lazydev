@@ -30,8 +30,14 @@ func (m *model) noData() string {
 	if reason := m.noService(); reason != "" {
 		return reason
 	}
-	if service, _ := m.service(); len(service.Data) == 0 {
+	service, _ := m.service()
+	switch {
+	case len(service.Data) == 0:
 		return service.Name + " keeps no data"
+	case service.Mode == api.ModeOff:
+		return service.Name + " is off, D only empties a local database"
+	case service.Mode != api.ModeLocal:
+		return service.Name + " is remote, D only empties a local database"
 	}
 	return ""
 }

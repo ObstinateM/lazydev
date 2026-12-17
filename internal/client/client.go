@@ -75,6 +75,19 @@ func (c *Client) Reset(ctx context.Context, id, service string) (api.ActionResul
 	return c.act(ctx, id, "reset", api.ActionRequest{Services: []string{service}, Env: os.Environ()})
 }
 
+// SetMode chooses the mode of services, with "" for the default one of the
+// file. Without services, it brings the whole workspace back to its defaults.
+func (c *Client) SetMode(ctx context.Context, id, mode string, services ...string) (api.ActionResult, error) {
+	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/mode",
+		api.ModeRequest{Services: services, Mode: mode})
+}
+
+// Config returns what a service receives from its workspace.
+func (c *Client) Config(ctx context.Context, id, service string) (api.Config, error) {
+	path := "/v1/workspaces/" + url.PathEscape(id) + "/services/" + url.PathEscape(service) + "/config"
+	return call[api.Config](ctx, c, http.MethodGet, path, nil)
+}
+
 func (c *Client) act(ctx context.Context, id, action string, request api.ActionRequest) (api.ActionResult, error) {
 	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/"+action, request)
 }

@@ -20,6 +20,9 @@ func workspaceTab() tab {
 		add("Name", span{ws.Name, t.strong})
 		add("File", span{short(ws.File), t.plain})
 		add("Services", span{summary(ws.Services), t.plain})
+		for _, warning := range ws.Warnings {
+			add("Warning", span{warning, t.busy})
+		}
 		if ws.Error != "" {
 			lines = append(lines, "")
 			lines = append(lines, paragraph(t.bad, "The file is invalid, so this is its last valid version:", width)...)

@@ -102,6 +102,9 @@ func (s *Supervisor) conclude(spec Spec, result *result) {
 // await waits until everything that the service needs is ready. It returns a
 // failure when that cannot come any more.
 func (s *Supervisor) await(ctx context.Context, spec Spec, restarts int) *result {
+	if spec.Problem != "" {
+		return &result{state: api.StateFailed, reason: spec.Problem}
+	}
 	var lost *result
 	check := func() (met bool) {
 		met = true
