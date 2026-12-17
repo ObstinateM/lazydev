@@ -5,6 +5,20 @@ name: shop
 # The fake integration environment, described in a workspace of its own.
 include: [integration/lazydev.yaml]
 
+# Their values show as ******** wherever LazyDev shows a configuration.
+secrets: [POSTGRES_PASSWORD]
+
+# One choice for every service. What a preset leaves out runs here.
+presets:
+  front-only:
+    catalog: integration
+    orders: integration
+    billing: integration
+  debug-orders:
+    orders: { config: debug }
+    catalog: integration
+    billing: integration
+
 services:
   web:
     path: web
@@ -44,7 +58,7 @@ services:
     ready: { http: /health }
     remotes: { integration: http://localhost:18080/orders }
     env:
-      DATABASE_URL: "postgres://postgres:dev@${orders-db.host}:${orders-db.port}/postgres"
+      DATABASE_URL: "postgres://postgres:${env.SHOP_DB_PASSWORD:-dev}@${orders-db.host}:${orders-db.port}/postgres"
       LOG_LEVEL: info
     files:
       - target: config.json
@@ -68,10 +82,11 @@ services:
     image: postgres:18.7-alpine
     port: 15432
     container_port: 5432
-    env: { POSTGRES_PASSWORD: dev }
+    # From your terminal, or dev. It only counts when the data is new.
+    env: { POSTGRES_PASSWORD: "${env.SHOP_DB_PASSWORD:-dev}" }
     data: /var/lib/postgresql        # kept when the container is gone
     ready: { command: pg_isready -h localhost -U postgres }
     seed:                            # fills the database when it is new
       path: services/orders
       command: node seed.js
-      env: { DATABASE_URL: "postgres://postgres:dev@${orders-db.host}:${orders-db.port}/postgres" }
+      env: { DATABASE_URL: "postgres://postgres:${env.SHOP_DB_PASSWORD:-dev}@${orders-db.host}:${orders-db.port}/postgres" }

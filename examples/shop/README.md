@@ -41,20 +41,25 @@ lazydev status
 
 The first start downloads Postgres, then fills it with three orders. Open http://localhost:14200 once `web` is `running`. The three panels are green and say `local`.
 
-`lazydev` alone opens the terminal UI, which does the same as the commands below. Keep it next to the browser. `m` switches a service, `c` chooses its config, `?` lists the keys.
+`lazydev` alone opens the terminal UI, which does the same as the commands below. Keep it next to the browser. `m` switches a service, `c` chooses its config, `p` a preset, and `?` lists the keys.
 
 ### 2. Send billing to integration
 
 ```sh
 lazydev mode billing integration
-lazydev restart orders web
 ```
 
 The Billing panel turns violet and says `integration`. The invoice numbers of the orders change from `LOC-3` to `INT-3`, because `orders` calls billing too.
 
-LazyDev stopped `billing` and wrote its new address in the files of the two services that use it. The others keep the same process: compare their `PID` in `lazydev status`.
+LazyDev wrote the new address in the files of the two services that use billing, and restarted them. The others keep their process:
 
-`lazydev mode billing --default` and the same restart bring it back.
+```
+web: restarted, for proxy.conf.json
+orders: restarted, for config.json
+billing: stopped, because it is remote (integration) now
+```
+
+`lazydev mode billing --default` brings it back.
 
 ### 3. Keep the data
 
@@ -71,27 +76,45 @@ Your order is still there. The script that gave the first three orders did not r
 
 ```sh
 lazydev config catalog sale      # 20 % off, in config.json
-lazydev restart catalog
 lazydev config orders debug      # prints each SQL query
-lazydev restart orders
 lazydev logs orders --follow
 ```
 
 `lazydev config --default` forgets both choices.
 
-### 5. Run the page alone
+### 5. Choose a preset
+
+A preset sets the mode and the config of every service at once:
 
 ```sh
-lazydev down
-lazydev mode catalog integration
-lazydev mode orders integration
-lazydev mode billing integration
-lazydev up
+lazydev preset                   # the presets, and what each would change now
+lazydev preset front-only
 ```
 
-Only the page runs here, next to the fake integration environment. The database stays stopped, because nothing on this machine needs it.
+Only the page runs here now, next to the fake integration environment. The database stopped, because nothing on this machine needs it. `debug-orders` runs `orders` here with its `debug` config, the rest in integration. `lazydev preset --default` brings back the choices of the file.
 
-### 6. Stop
+### 6. Make it yours
+
+```sh
+cp lazydev.local.yaml.example lazydev.local.yaml
+lazydev restart
+```
+
+`lazydev.local.yaml` changes the shop for you only, and git ignores it. The example moves the page to port 14300, makes `front-only` your default preset, and gives `orders` its debug logs.
+
+The password of the database is a secret. It comes from `SHOP_DB_PASSWORD` in your terminal, or is `dev`, and LazyDev hides it:
+
+```console
+$ lazydev config orders
+...
+DATABASE_URL   postgres://postgres:********@localhost:15432/postgres
+...
+******** hides a secret. To see it: lazydev config orders --reveal
+```
+
+Postgres only reads it when its data is new, so another password needs `lazydev db reset orders-db --yes`.
+
+### 7. Stop
 
 ```sh
 lazydev down        # the data stays
@@ -116,17 +139,18 @@ A browser only gives the answer of another server to the page when that server a
 
 So the page calls `catalog` and `orders` at their own address, from `environment.development.ts`, and `billing` at `/api/billing`. This address belongs to `ng serve`, which passes the request on to the real one. For the browser, it is the same server. The real address is in `proxy.conf.json`.
 
-`ng serve` reads `proxy.conf.json` only when it starts. So after a switch of `billing`, `web` has to restart, and the open page then loads again by itself. A change of `environment.development.ts` alone would not need it, because `ng serve` watches that file.
+`ng serve` reads `proxy.conf.json` only when it starts. So after a switch of `billing`, `web` has to restart, which LazyDev does, and the open page then loads again by itself. A change of `environment.development.ts` alone would not need it, because `ng serve` watches that file, but `on_change: none` is for a whole service, so `web` keeps the restart.
 
 ## Ports
 
-They are the usual ones plus 10000, so that they rarely clash with your other projects. When one is taken, `lazydev up` says by what. To change one, change its `port` in `lazydev.yaml`: everything else refers to it. The one of the fake integration environment, 18080, is in `integration/lazydev.yaml` and in the three `remotes` of `lazydev.yaml`.
+They are the usual ones plus 10000, so that they rarely clash with your other projects. When one is taken, `lazydev up` says by what. To change one, give the service another `port` in your `lazydev.local.yaml`, as the example does for `web`: everything else refers to it. The port of the fake integration environment, 18080, is in `integration/lazydev.yaml` and in the three `remotes` of `lazydev.yaml`. To change it, write `integration/lazydev.local.yaml` and the `remotes` in yours.
 
 ## The files
 
 | Path | What it is |
 | --- | --- |
 | `lazydev.yaml` | The workspace. Start here. |
+| `lazydev.local.yaml.example` | What a person may change for themselves, in a `lazydev.local.yaml`. |
 | `integration/` | The fake integration environment: one process, in a workspace of its own that the first one includes. With real servers, you would only have their addresses in `remotes`. |
 | `services/` | The three services, one file each, and `orders/seed.js`, which fills a new database. |
 | `web/` | The page. |

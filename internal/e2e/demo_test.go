@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"os/exec"
@@ -30,6 +31,8 @@ type demo struct {
 	chrome string
 	// ports has the port of each service in this copy.
 	ports map[string]int
+	// password is the one of the database, from the terminal.
+	password string
 }
 
 // The test follows the README of examples/shop with the real Node.js services,
@@ -39,8 +42,7 @@ func TestDemo(t *testing.T) {
 	d := newDemo(t)
 
 	d.must("up")
-	d.ready("orders", "web")
-	first := d.status()
+	d.settle()
 	d.expectPage(map[string]string{"Catalog": "local", "Orders": "local", "Billing": "local"}, "invoice LOC-3")
 	if got := d.count(); got != "3" {
 		t.Errorf("the seed gave %s orders", got)
@@ -52,22 +54,35 @@ func TestDemo(t *testing.T) {
 
 	// Billing leaves this machine. Orders calls it from a file, the page through
 	// the proxy of its dev server, and nobody else uses it.
-	d.choose("mode", "billing", "integration")
+	before := d.processes()
+	d.must("mode", "billing", "integration")
+	d.settle()
 	d.expectPage(map[string]string{"Catalog": "local", "Orders": "local", "Billing": "integration"}, "invoice INT-4")
-	d.expectRestarts(first, "orders", "web")
+	d.expectRestarts(before, "orders", "web")
 	if billing := d.status()["billing"]; billing.State != api.StateRemote {
 		t.Errorf("billing is %s", billing.State)
 	}
 
-	second := d.status()
-	d.choose("config", "catalog", "sale")
+	before = d.processes()
+	d.must("config", "catalog", "sale")
+	d.settle()
 	d.expectPage(map[string]string{"Catalog": "local"}, "Sale: 20 % off")
-	d.expectRestarts(second, "catalog")
+	d.expectRestarts(before, "catalog")
+
+	// The password comes from the terminal, and only shows on request.
+	for _, service := range []string{"orders", "orders-db"} {
+		if out := d.must("config", service); strings.Contains(out, d.password) || !strings.Contains(out, "********") {
+			t.Errorf("lazydev config %s shows the password, or no stars:\n%s", service, out)
+		}
+	}
+	if out := d.must("config", "orders", "--reveal"); !strings.Contains(out, d.password) {
+		t.Errorf("--reveal does not show the password:\n%s", out)
+	}
 
 	// The data stays, and the seed does not come back.
 	d.must("down")
 	d.must("up")
-	d.ready("orders", "web")
+	d.settle()
 	if got := d.count(); got != "4" {
 		t.Errorf("%s orders after down and up", got)
 	}
@@ -75,16 +90,14 @@ func TestDemo(t *testing.T) {
 		t.Errorf("%d seeds", got)
 	}
 
-	// Only the page runs here, and the database waits for the return of orders.
-	d.must("down")
-	for _, service := range []string{"catalog", "orders", "billing"} {
-		d.must("mode", service, "integration")
-	}
-	d.must("up")
-	d.ready("web")
+	// Only the page runs here, and the database is not needed any more.
+	d.must("preset", "front-only")
+	d.settle()
 	d.expectPage(map[string]string{"Catalog": "integration", "Orders": "integration", "Billing": "integration"}, "Umbrella")
-	if got := d.status()["orders-db"].State; got != api.StateStopped {
-		t.Errorf("orders-db is %s, although nothing here needs it", got)
+	for name, service := range d.status() {
+		if want := map[string]bool{"web": true, "fake-integration": true}[name]; want != (service.State == api.StateRunning) {
+			t.Errorf("%s is %s", name, service.State)
+		}
 	}
 }
 
@@ -128,9 +141,9 @@ func newDemo(t *testing.T) *demo {
 	if err := os.Symlink(modules, filepath.Join(d.dir, "node_modules")); err != nil {
 		t.Fatal(err)
 	}
-	d.choosePorts(map[string]string{
-		"web": "14200", "orders": "13001", "billing": "13002", "catalog": "13003", "orders-db": "15432", "fake-integration": "18080",
-	})
+	d.choosePorts()
+	d.password = fmt.Sprintf("secret-%d", rand.Int64())
+	d.env = append(d.env, "SHOP_DB_PASSWORD="+d.password)
 	return d
 }
 
@@ -153,51 +166,69 @@ func (d *demo) copy(source string) {
 	}
 }
 
-// choosePorts replaces the ports of the example, which another copy may use.
-func (d *demo) choosePorts(defaults map[string]string) {
+// choosePorts writes local files with other ports, so that several copies can
+// run at the same time.
+func (d *demo) choosePorts() {
 	d.t.Helper()
-	for _, name := range []string{"lazydev.yaml", "integration/lazydev.yaml"} {
-		file := filepath.Join(d.dir, name)
-		content := testkit.Read(file)
-		for service, port := range defaults {
-			if d.ports[service] == 0 {
-				d.ports[service] = testkit.FreePort(d.t)
+	for _, service := range []string{"web", "catalog", "orders", "billing", "orders-db", "fake-integration"} {
+		d.ports[service] = testkit.FreePort(d.t)
+	}
+	integration := fmt.Sprintf("http://localhost:%d", d.ports["fake-integration"])
+	testkit.Write(d.t, filepath.Join(d.dir, "integration", "lazydev.local.yaml"),
+		fmt.Sprintf("services: { fake-integration: { port: %d } }\n", d.ports["fake-integration"]))
+	local := "services:\n"
+	for _, service := range []string{"web", "orders-db"} {
+		local += fmt.Sprintf("  %s: { port: %d }\n", service, d.ports[service])
+	}
+	for _, service := range []string{"catalog", "orders", "billing"} {
+		local += fmt.Sprintf("  %s: { port: %d, remotes: { integration: %s/%[1]s } }\n", service, d.ports[service], integration)
+	}
+	testkit.Write(d.t, filepath.Join(d.dir, "lazydev.local.yaml"), local)
+}
+
+// settle waits until the services that run here are ready, and the switch
+// under way is over.
+func (d *demo) settle() {
+	d.t.Helper()
+	var waiting []string
+	testkit.WaitFor(d.t, "the services to settle", func() bool {
+		waiting = nil
+		for name, service := range d.status() {
+			switch {
+			case service.Next != "":
+			case service.State == api.StateRunning && service.Ready:
+				continue
+			case slices.Contains([]api.State{api.StateRemote, api.StateStopped}, service.State):
+				continue
 			}
-			content = strings.ReplaceAll(content, port, fmt.Sprint(d.ports[service]))
+			waiting = append(waiting, name+" "+string(service.State))
 		}
-		testkit.Write(d.t, file, content+"\n")
-	}
+		return len(waiting) == 0
+	})
 }
 
-func (d *demo) ready(services ...string) {
-	d.t.Helper()
-	for _, service := range services {
-		d.waitFor(service, api.StateRunning)
-	}
-}
-
-// choose makes a switch while everything runs.
-func (d *demo) choose(args ...string) {
-	d.t.Helper()
-	d.must(args...)
+// processes returns what identifies the run of each service.
+func (d *demo) processes() map[string]string {
+	runs := map[string]string{}
 	for name, service := range d.status() {
-		if len(service.Outdated) > 0 {
-			d.must("restart", name)
+		if service.State == api.StateRunning {
+			// An image has a container and no process id.
+			runs[name] = fmt.Sprintf("%d %s since %s", *cmp.Or(service.PID, new(int)), service.Container, service.StartedAt.Format(time.RFC3339Nano))
 		}
 	}
-	d.ready("web", "orders", "catalog")
+	return runs
 }
 
 // expectRestarts checks that these services have another process than before,
 // and that the other ones that ran before and still run have the same.
-func (d *demo) expectRestarts(before map[string]api.Service, names ...string) {
+func (d *demo) expectRestarts(before map[string]string, names ...string) {
 	d.t.Helper()
-	for name, service := range d.status() {
-		if service.State != api.StateRunning || before[name].State != api.StateRunning {
+	for name, run := range d.processes() {
+		if before[name] == "" {
 			continue
 		}
-		if restarted := !service.StartedAt.Equal(*before[name].StartedAt); restarted != slices.Contains(names, name) {
-			d.t.Errorf("%s restarted: %t", name, restarted)
+		if restarted := run != before[name]; restarted != slices.Contains(names, name) {
+			d.t.Errorf("%s restarted: %t, %s then %s", name, restarted, before[name], run)
 		}
 	}
 }
