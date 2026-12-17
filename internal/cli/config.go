@@ -14,9 +14,9 @@ import (
 )
 
 func (a *app) configCommand() *cobra.Command {
-	return a.choice(&cobra.Command{
+	return withValues(a.choice(&cobra.Command{
 		Use:   "config [service] [config]",
-		Short: "Choose between the named configs of a service",
+		Short: "Show what a service receives, and choose between its configs",
 		Long: `Choose how a service is set up. Its config is one of:
 
   default    what the service has in the file, without any config
@@ -24,7 +24,8 @@ func (a *app) configCommand() *cobra.Command {
              files, depends_on or ready, and keeps the rest
 
   lazydev config                    show the config of each service
-  lazydev config orders             show the configs of orders, and what they change
+  lazydev config orders             show the configs of orders, and what it receives
+  lazydev config orders --reveal    the same, with the secrets
   lazydev config orders debug       choose one
   lazydev config orders --default   go back to the config of the workspace file
   lazydev config --default          go back to it for every service
@@ -37,12 +38,33 @@ service runs is another choice: see "lazydev mode".
 
 The choice is the one of this workspace. A service of an included file that
 another workspace started keeps the config of that one, until you restart the
-service by its name.`,
+service by its name.
+
+The values are those that a start would give now, after the local file, the modes
+and the configs. What comes from ${env.NAME} and what "secrets" names has ********
+in its place: only --reveal shows it, and only this time.
+
+With --json and a service, the answer is one object:
+
+  service, config
+  settings     command, files, depends_on and ready: name, value, from, running
+  variables    those of env, a list of:
+    name
+    value      what a start would give now
+    source     the value as the file writes it
+    from       the config that sets it
+    error      why there is no value, or ""
+    running    what the service runs with, or null
+    secret     true when ******** takes the place of something
+    changed    true when running is another value than a start would give
+  removed      variables that the service would not get any more, as above
+  files        as in "lazydev status --json", with template, error and values,
+               which are a list like variables`,
 	}, "config", printConfigs, func(
 		c *client.Client, ctx context.Context, id, config string, services []string, options api.SwitchOptions,
 	) (api.ActionResult, error) {
 		return c.SetConfig(ctx, id, api.ConfigRequest{Services: services, Config: config, SwitchOptions: options})
-	})
+	}), a)
 }
 
 // configName is the config of a service, or "-" when it has nothing to choose.
