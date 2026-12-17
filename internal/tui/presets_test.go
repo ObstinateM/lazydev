@@ -154,12 +154,13 @@ func TestPresetThatLeftTheFile(t *testing.T) {
 
 // Twenty services do not fit below the list. Every line can still be read.
 func TestPresetWithManyServices(t *testing.T) {
-	var services, changes strings.Builder
+	var services, changes, off strings.Builder
 	for i := range 20 {
 		fmt.Fprintf(&services, "  service-%02d: { command: sleep 1000, remotes: { integration: https://a.b }, configs: { debug: {} } }\n", i)
 		fmt.Fprintf(&changes, "    service-%02d: { mode: integration, config: debug }\n", i)
+		fmt.Fprintf(&off, "    service-%02d: off\n", i)
 	}
-	shop := newShop(t, services.String()+"presets:\n  everything: {}\n  remote:\n"+changes.String()+"  one: { service-07: off }\n")
+	shop := newShop(t, services.String()+"presets:\n  everything: {}\n  remote:\n"+changes.String()+"  quiet:\n"+off.String()+"  one: { service-07: off }\n")
 	shop.up("service-03")
 	for _, size := range [][2]int{{80, 24}, {120, 35}, {50, 12}} {
 		screen := shop.open(size[0], size[1])
@@ -182,20 +183,23 @@ func TestPresetWithManyServices(t *testing.T) {
 			t.Errorf("at %v, only %d services can be read:\n%s", size, len(seen), screen.Text())
 		}
 		screen.ExpectLine("service-19  local to ")
-		for range 40 {
-			screen.Press("K")
-		}
+		// The details of another preset start at their first line.
+		screen.Press("j")
+		screen.ExpectLine("service-00  local to off")
+		screen.Press("k")
+		screen.ExpectLine("service-00  local to integration")
+		screen.Press("J", "K")
 		screen.ExpectLine("service-00  local to ")
+		// A click in the details chooses nothing.
+		screen.Click("service-02  local to ")
+		screen.Expect("What remote changes")
 		// The box does not move when another preset is selected.
 		top := strings.Index(screen.Text(), "Presets of shop")
-		screen.Press("j")
+		screen.Press("j", "j")
 		screen.Expect("What one changes")
 		if now := strings.Index(screen.Text(), "Presets of shop"); now != top {
 			t.Errorf("at %v, the box moved:\n%s", size, screen.Text())
 		}
-		// A click in the details chooses nothing.
-		screen.Click("service-07  local to ")
-		screen.Expect("What one changes")
 		screen.Press("esc")
 		checkFrames(t, screen)
 	}
