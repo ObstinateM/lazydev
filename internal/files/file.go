@@ -33,6 +33,9 @@ type File struct {
 	Content *string
 	Format  edit.Format
 	Changes []edit.Change
+	// Private is for a file that receives a secret: a new one is for its owner
+	// only.
+	Private bool
 	// Values are for the person who looks at the service: what the file received,
 	// by the name that the workspace file or the template gives to it.
 	Values map[string]string

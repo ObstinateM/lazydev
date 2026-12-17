@@ -54,6 +54,9 @@ type Workspace struct {
 	OpenedAt *time.Time `json:"opened_at"`
 	// Warnings are texts about what may surprise. Nothing is refused.
 	Warnings []string `json:"warnings"`
+	// LocalFiles has the paths of the local files that complete the workspace, such
+	// as lazydev.local.yaml: the one of its own file, then those of the includes.
+	LocalFiles []string `json:"local_files"`
 	// Includes has the other files that the services come from.
 	Includes []WorkspaceRef `json:"includes"`
 	PresetState

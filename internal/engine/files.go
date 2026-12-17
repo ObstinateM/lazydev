@@ -160,6 +160,7 @@ func generatedFiles(p plan, s *workspace.Service) []generated {
 			content, _ := text.Resolve(func(r expand.Reference) (string, error) { return p.lookup(s, r) })
 			g.file.Content = &content
 		}
+		g.file.Private = slices.ContainsFunc(g.values, func(v variable) bool { return v.secret })
 		all[i] = g
 	}
 	return all

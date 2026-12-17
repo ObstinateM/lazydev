@@ -393,15 +393,16 @@ func TestReferencesToTheEnvironment(t *testing.T) {
 		"${env.1A}":            "is not the name of a variable",
 		"${env.A:-${env.B}}":   "a default value cannot have a reference",
 		"${b.url:-x}":          "only a variable of the environment can have a default value, as in ${env.NAME:-value}",
-		"${env.LAZYDEV_HOME}":  "",
 		"${env.A:-not closed ": "has no closing",
 	} {
 		content := start + text + "\" } } }\n"
-		if reason == "" {
-			load(t, content)
-			continue
-		}
 		refuses(t, content, 1, strings.Index(content, "${")+1, reason)
 	}
+	// Where a service is cannot depend on the terminal that looks at it.
+	const hint = `cannot read the environment, only env and files can. A person who needs another value writes it in lazydev.local.yaml`
+	for key, rest := range map[string]string{"port": ", command: run", "path": ", command: run", "command": "", "image": ", port: 1, container_port: 1"} {
+		refuses(t, "services:\n  b: { "+key+": \"${env.A:-1}\""+rest+" }\n", 2, 8+len(key)+2, key+` of service "b" `+hint)
+	}
+	refuses(t, "services: { a: { command: run, remotes: { int: \"https://${env.A}\" } } }\n", 1, 48, hint)
 	refuses(t, "services: { env: { command: run } }\n", 1, 13, `no service can be named "env", because ${env.NAME} reads the environment`)
 }

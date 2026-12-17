@@ -2,11 +2,14 @@ package workspace
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/ObstinateM/lazydev/internal/expand"
 )
 
 // decoder walks the nodes of one file and collects the problems it meets, so
@@ -148,7 +151,22 @@ func (d *decoder) text(node *yaml.Node, what string) Field[string] {
 		d.fail(node, "%s is empty", what)
 		return Field[string]{}
 	}
+	if d.personal(node, what) {
+		return Field[string]{}
+	}
 	return Field[string]{Value: node.Value, Pos: d.pos(node)}
+}
+
+// personal refuses ${env.NAME} in a value that says where or what a service is.
+// Every terminal and every workspace must agree about that, and it is known
+// before any of them asks for a start.
+func (d *decoder) personal(node *yaml.Node, what string) bool {
+	if node.Kind != yaml.ScalarNode || !strings.Contains(node.Value, expand.Open+expand.Environment+".") {
+		return false
+	}
+	d.fail(node, "%s cannot read the environment, only env and files can. A person who needs another value writes it in %s",
+		what, filepath.Base(localPaths(d.file)[0]))
+	return true
 }
 
 // literal reads a single value of any type as it is written in the file.
@@ -174,6 +192,9 @@ func (d *decoder) boolean(node *yaml.Node, what string) Field[bool] {
 }
 
 func (d *decoder) integer(node *yaml.Node, what string, lowest, highest int) Field[int] {
+	if d.personal(node, what) {
+		return Field[int]{}
+	}
 	if node.Kind != yaml.ScalarNode || node.ShortTag() != "!!int" {
 		d.fail(node, "%s must be a whole number, not %s", what, kindOf(node))
 		return Field[int]{}

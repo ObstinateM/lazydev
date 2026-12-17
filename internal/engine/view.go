@@ -14,16 +14,17 @@ import (
 func (e *Engine) view(target selection) api.Workspace {
 	sharing := e.sharing(target)
 	ws := api.Workspace{
-		ID:       target.plan.ID,
-		Name:     target.plan.Name,
-		File:     target.plan.File,
-		Missing:  target.listed.missing,
-		Personal: target.listed.personal != "",
-		OpenedAt: optional(target.listed.openedAt),
-		Warnings: e.warnings(target, sharing),
-		Problems: []api.Problem{},
-		Includes: make([]api.WorkspaceRef, len(target.plan.Includes)),
-		Services: make([]api.Service, len(target.services)),
+		ID:         target.plan.ID,
+		Name:       target.plan.Name,
+		File:       target.plan.File,
+		Missing:    target.listed.missing,
+		Personal:   target.listed.personal != "",
+		OpenedAt:   optional(target.listed.openedAt),
+		Warnings:   e.warnings(target, sharing),
+		Problems:   []api.Problem{},
+		LocalFiles: append([]string{}, target.plan.Locals...),
+		Includes:   make([]api.WorkspaceRef, len(target.plan.Includes)),
+		Services:   make([]api.Service, len(target.services)),
 
 		PresetState: e.viewPresets(target.plan),
 	}

@@ -2,7 +2,9 @@
 package home
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -87,8 +89,10 @@ func (h Home) Seeds() string { return filepath.Join(h.Dir, "seeds") }
 // Files holds the originals of the files that LazyDev changed in the projects.
 func (h Home) Files() string { return filepath.Join(h.Dir, "files") }
 
-// Prepare creates the folder, or takes away the rights that others have on it.
-// Whoever can write to the socket can run commands as this user.
+// Prepare creates the folder, or takes away the rights that others have on it
+// and on what an older version left there. Whoever can write to the socket can
+// run commands as this user, and the logs, the choices and the copies of files
+// can have secrets.
 func (h Home) Prepare() error {
 	if err := h.check(); err != nil {
 		return err
@@ -109,6 +113,33 @@ func (h Home) Prepare() error {
 				return err
 			}
 		}
+		if dir == h.Dir {
+			continue // somebody may have chosen a folder with other things in it
+		}
+		if err := filepath.WalkDir(dir, closed); err != nil {
+			return err
+		}
+	}
+	for _, file := range []string{h.DaemonLog(), h.Lock(), h.Recents()} {
+		if info, err := os.Lstat(file); err == nil {
+			if err := closed(file, fs.FileInfoToDirEntry(info), nil); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// closed leaves a file or a folder to its owner. One that just went away is fine.
+func closed(path string, entry fs.DirEntry, err error) error {
+	if err == nil && (entry.IsDir() || entry.Type().IsRegular()) {
+		var info fs.FileInfo
+		if info, err = entry.Info(); err == nil && info.Mode().Perm()&0o077 != 0 {
+			err = os.Chmod(path, info.Mode().Perm()&0o700)
+		}
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }
