@@ -22,6 +22,9 @@ type Container struct {
 	// Data has the folders of the container whose content is kept, as absolute
 	// and clean paths.
 	Data []Field[string]
+	// Seed is the task that fills the data when it is new, or nil. Like any task
+	// it runs on this machine, and it has no port, no needs and no modes.
+	Seed *Service
 	// Arguments has the words of Command. They replace the default ones of the
 	// image, and its entry point receives them.
 	Arguments []string

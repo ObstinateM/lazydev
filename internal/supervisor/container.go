@@ -151,13 +151,9 @@ func (s *Supervisor) launchContainer(ctx context.Context, spec Spec) (*launched,
 			return fail(err)
 		}
 	}
-	volumes := owner.Volumes(spec.Image.Data)
-	created, err := d.CreateVolumes(steady, owner, volumes)
+	data, err := s.openData(steady, d, owner, spec)
 	if err != nil {
 		return fail(err)
-	}
-	if created {
-		s.options.Log.Info("data volume created", "service", spec.Label)
 	}
 	if ctx.Err() != nil {
 		return fail(ctx.Err())
@@ -177,7 +173,7 @@ func (s *Supervisor) launchContainer(ctx context.Context, spec Spec) (*launched,
 	}
 	id, err := d.Create(steady, docker.Container{
 		Owner: owner, Image: spec.Image.Name, Arguments: spec.Image.Arguments, Env: spec.Env,
-		Port: spec.Port, InnerPort: spec.Image.Port, Volumes: volumes,
+		Port: spec.Port, InnerPort: spec.Image.Port, Volumes: data.volumes,
 	})
 	if err == nil {
 		err = d.Start(steady, id)
@@ -196,7 +192,7 @@ func (s *Supervisor) launchContainer(ctx context.Context, spec Spec) (*launched,
 	s.options.Log.Info("service started", "service", spec.Label, "container", owner.Container())
 	return &launched{
 		runner: &container{follower: follower, docker: d, owner: owner, id: id, port: spec.Port, grace: s.options.StopGrace, supervisor: s},
-		check:  check, printed: printed,
+		id:     spec.ID, check: check, printed: printed, data: data,
 	}, nil
 }
 

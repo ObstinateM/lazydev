@@ -81,13 +81,16 @@ func (h Home) Logs() string { return filepath.Join(h.Dir, "logs") }
 // Choices holds what the user chose for each workspace, such as the modes.
 func (h Home) Choices() string { return filepath.Join(h.Dir, "choices") }
 
+// Seeds holds what LazyDev knows of the data of the databases with a seed.
+func (h Home) Seeds() string { return filepath.Join(h.Dir, "seeds") }
+
 // Prepare creates the folder, or takes away the rights that others have on it.
 // Whoever can write to the socket can run commands as this user.
 func (h Home) Prepare() error {
 	if err := h.check(); err != nil {
 		return err
 	}
-	for _, dir := range []string{h.Dir, h.Runs(), h.Logs(), h.Choices()} {
+	for _, dir := range []string{h.Dir, h.Runs(), h.Logs(), h.Choices(), h.Seeds()} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}

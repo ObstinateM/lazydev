@@ -14,6 +14,8 @@ const (
 	// labelName and labelPath are for the person who looks at them.
 	labelName = "lazydev.name"
 	labelPath = "lazydev.path"
+	// labelID tells two volumes with the same name apart, see Volume.
+	labelID = "lazydev.id"
 )
 
 // Owner is the service that containers and volumes belong to.

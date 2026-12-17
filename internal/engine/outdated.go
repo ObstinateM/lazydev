@@ -80,6 +80,9 @@ func (e *Engine) warnings(target selection, sharing map[string]sharing) []string
 		if status.State.Active() && sharing[s.ID].uses && len(outdated(p, s, status.Spec)) == 0 {
 			all = append(all, e.absent(p, s)...)
 		}
+		if seed := viewSeed(p, s, status); seed != nil && seed.Skipped != "" && status.Seed.Untold {
+			all = append(all, fmt.Sprintf("the seed of %s did not run: %s%s", s.Name, seed.Skipped, seedAdvice(p, s, sharing[s.ID])))
+		}
 	}
 	return all
 }

@@ -88,7 +88,7 @@ func TestStatusJSONFields(t *testing.T) {
 	orders, web := ws["services"].([]any)[0].(map[string]any), ws["services"].([]any)[1].(map[string]any)
 	want := []string{"command", "config", "configs", "container", "data", "default_config", "default_mode", "depends_on", "differs", "error", "exit_code",
 		"file", "id", "image", "missing", "mode", "modes", "name", "not_ready", "origin", "outdated", "path", "pid", "port", "ready",
-		"restart_at", "restarts", "shared_with", "skipped", "started_at", "started_by", "state", "stopped_at", "type", "url", "used_by", "wanted_mode"}
+		"restart_at", "restarts", "seed", "shared_with", "skipped", "started_at", "started_by", "state", "stopped_at", "type", "url", "used_by", "wanted_mode"}
 	for _, service := range []map[string]any{orders, web} {
 		if got := slices.Sorted(maps.Keys(service)); !slices.Equal(got, want) {
 			t.Errorf("service fields = %v, want %v", got, want)

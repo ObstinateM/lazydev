@@ -22,9 +22,10 @@ var ErrStopping = errors.New("the daemon is stopping")
 
 // Options configure a Supervisor.
 type Options struct {
-	// Records is the folder of the records of running services.
-	Records string
-	Output  *output.Store
+	// Records is the folder of the records of running services, and Seeds the
+	// one of what is known of their data.
+	Records, Seeds string
+	Output         *output.Store
 	// StopGrace is how long a service has to end before force is used.
 	StopGrace time.Duration
 	// RestartDelay is the first delay before an automatic restart. The other
@@ -45,6 +46,7 @@ type Options struct {
 type Supervisor struct {
 	options Options
 	records records
+	volumes volumeRecords
 
 	// mu protects the fields below, and the status of each service.
 	mu       sync.Mutex
@@ -72,6 +74,7 @@ func New(options Options) *Supervisor {
 	return &Supervisor{
 		options:  options,
 		records:  records{options.Records},
+		volumes:  volumeRecords{options.Seeds},
 		services: map[string]*service{},
 		changed:  make(chan struct{}),
 	}
@@ -204,7 +207,7 @@ func (s *Supervisor) runs(service *service) bool {
 		switch service.status.State {
 		case api.StateStopping: // it ended by itself, and its children follow
 			return false
-		case api.StateStarting, api.StateRunning:
+		case api.StateStarting, api.StateSeeding, api.StateRunning:
 			kept = true
 		default:
 			// With mu held, so that it cannot start a process in between.
@@ -287,6 +290,7 @@ func (s *Supervisor) stopped(id string) {
 	}
 	s.update(id, func(status *Status) {
 		status.State, status.Ready, status.NotReady, status.Error = api.StateStopped, false, "", ""
+		status.Seed = SeedStatus{}
 		status.Restarts, status.RestartAt = 0, time.Time{}
 	})
 }

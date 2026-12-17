@@ -52,13 +52,17 @@ func (m *model) noData() string {
 func (m *model) askEmpty() tea.Cmd {
 	ws, _ := m.workspace()
 	service, _ := m.service()
+	seed := ""
+	if service.Seed != nil {
+		seed = "\n\nIts seed runs again at its next start."
+	}
 	shared := ""
 	if len(service.SharedWith) > 0 {
 		shared = " It is the same data in " + workspaceNames(service.SharedWith) + "."
 	}
 	m.ask("Empty "+service.Name, fmt.Sprintf("This destroys all the data of %s in %s, for good.%s\n\n"+
 		"If it runs, it stops first and starts again after. "+
-		"The tasks that need it, such as migrations, run again once it is up.", service.Name, ws.Name, shared),
+		"The tasks that need it, such as migrations, run again once it is up.%s", service.Name, ws.Name, shared, seed),
 		func(m *model) tea.Cmd {
 			return m.actOn(ws, "Emptying "+service.Name, fresh(empty), service.Name)
 		})

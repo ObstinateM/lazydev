@@ -2,34 +2,60 @@ package docker
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"slices"
 	"strings"
 )
 
 // Volume keeps a folder of a container.
-type Volume struct{ Name, Path string }
+type Volume struct {
+	Name, Path string
+	// ID tells this volume from the others that had or will have its name. It is
+	// given once, at the creation. The date of Docker would not do: it has no
+	// fraction of a second. A volume of an earlier version of LazyDev has "".
+	ID string
+}
 
-// CreateVolumes makes sure that the volumes of an owner exist. created is true
-// when none did, so that the data is new.
-func (d *Docker) CreateVolumes(ctx context.Context, owner Owner, volumes []Volume) (created bool, err error) {
-	existing, err := d.existing(ctx, owner, volumes)
-	if err != nil || len(existing) == len(volumes) {
-		return false, err
+// Volumes tells which volumes of an owner exist, and gives an ID to the
+// missing ones, for CreateVolumes. It fails when one of them belongs to
+// somebody else.
+func (d *Docker) Volumes(ctx context.Context, owner Owner, volumes []Volume) (existing, missing []Volume, err error) {
+	if existing, err = d.existing(ctx, owner, volumes); err != nil {
+		return nil, nil, err
 	}
 	for _, volume := range volumes {
-		if slices.Contains(existing, volume) {
-			continue
+		if !slices.ContainsFunc(existing, func(other Volume) bool { return other.Name == volume.Name }) {
+			volume.ID = rand.Text()
+			missing = append(missing, volume)
 		}
-		args := append([]string{"volume", "create", "--label", labelPath + "=" + volume.Path}, owner.labels()...)
+	}
+	return existing, missing, nil
+}
+
+// CreateVolumes creates the missing volumes of an owner.
+func (d *Docker) CreateVolumes(ctx context.Context, owner Owner, missing []Volume) error {
+	if len(missing) == 0 {
+		return nil
+	}
+	for _, volume := range missing {
+		args := append([]string{"volume", "create", "--label", labelPath + "=" + volume.Path, "--label", labelID + "=" + volume.ID}, owner.labels()...)
 		if _, err := d.run(ctx, d.limit, "", append(args, volume.Name)...); err != nil {
-			return false, err
+			return err
 		}
 	}
 	// Docker says nothing when the volume appeared in the meantime, with other
 	// labels.
-	_, err = d.existing(ctx, owner, volumes)
-	return len(existing) == 0, err
+	created, err := d.existing(ctx, owner, missing)
+	if err != nil {
+		return err
+	}
+	for _, volume := range missing {
+		if !slices.Contains(created, volume) {
+			return notOurs("volume", volume.Name)
+		}
+	}
+	return nil
 }
 
 // RemoveVolumes destroys the data of an owner for good. It removes all of the
@@ -62,7 +88,7 @@ func (d *Docker) existing(ctx context.Context, owner Owner, volumes []Volume) ([
 	if len(volumes) == 0 {
 		return nil, nil
 	}
-	output, err := d.run(ctx, d.limit, "", "volume", "ls", "--filter", "name="+owner.Container(), "--format", "{{.Name}}"+columns)
+	output, err := d.run(ctx, d.limit, "", "volume", "ls", "--filter", "name="+owner.Container(), "--format", `{{.Name}}{{"\t"}}{{.Label "`+labelID+`"}}`+columns)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +101,9 @@ func (d *Docker) existing(ctx context.Context, owner Owner, volumes []Volume) ([
 		if !owner.owns(row) {
 			return nil, notOurs("volume", row[0])
 		}
-		found = append(found, volumes[i])
+		volume := volumes[i]
+		volume.ID = row[1]
+		found = append(found, volume)
 	}
 	return found, nil
 }

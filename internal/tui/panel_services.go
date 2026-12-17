@@ -125,6 +125,9 @@ func serviceDetail(t theme, service api.Service) span {
 			return span{"again in " + until(*service.RestartAt), style}
 		}
 	case api.StateFailed:
+		if seedFailed(service) {
+			return span{"seed failed", style}
+		}
 		// Without the date, the exit code is the one of an earlier run.
 		if service.ExitCode != nil && service.StoppedAt != nil {
 			return span{fmt.Sprintf("exit %d", *service.ExitCode), style}

@@ -56,5 +56,12 @@ func (s *Supervisor) removeData(spec Spec) error {
 	if err := s.removeContainer(d, s.owner(spec)); err != nil {
 		return err
 	}
-	return d.RemoveVolumes(ctx, s.owner(spec), s.owner(spec).Volumes(spec.Image.Data))
+	volumes := s.owner(spec).Volumes(spec.Image.Data)
+	if err := d.RemoveVolumes(ctx, s.owner(spec), volumes); err != nil {
+		return err
+	}
+	for _, volume := range volumes {
+		s.volumes.forget(volume)
+	}
+	return nil
 }

@@ -234,7 +234,7 @@ The service without any config is called `default`. `config: debug` next to `con
 | `depends_on` | Replaces the whole list. `[]` empties it. |
 | `ready` | Replaces the whole check, with its `timeout`. `{}` goes back to the port. |
 
-These are the only keys, also for an image. The others, such as `port`, `image` or `data`, would change the address of the service or the data that it keeps.
+These are the only keys, also for an image. The others, such as `port`, `image`, `data` or `seed`, would change the address of the service or the data that it keeps.
 
 The mode says where a service runs, and the config how it is set up. They are two separate choices: the config of a remote or `off` service waits until it is `local` again.
 
@@ -381,6 +381,7 @@ The Services and Databases panels show the mode of each service, and `outdated` 
 | `●` | running |
 | `◌` | waiting for what it needs, whose names are shown |
 | `◔` `◕` | starting, stopping |
+| `◎` | seeding: the database runs, and its seed fills it |
 | `△` | failed, and starts again after the delay that is shown |
 | `○` | stopped |
 | `✓` | ended with code 0 |
@@ -431,11 +432,12 @@ LazyDev runs the `docker` command of your terminal, so your Docker context appli
 | `port` | The port on this machine. Only this machine can reach it, through `127.0.0.1`. |
 | `container_port` | The port inside the container. It is the same as `port` by default. |
 | `data` | The folder of the container to keep, or a list of folders. |
+| `seed` | A command that fills the data when it is new. See [below](#fill-a-new-database). |
 | `env` | The variables of the container. It gets these only, not those of your terminal. |
 | `command` | Replaces the default command of the image, as in Docker Compose: `redis-server --appendonly yes`. It is cut into words and no shell reads it. For a shell, write `sh -c '...'`. |
 | `ready` | `command` runs inside the container, through its `sh`. Without `ready`, the service is ready when the port answers from inside the container. |
 
-`path` and `shell` are for commands of this machine, so an image cannot have them.
+`path` and `shell` are for commands of this machine, so an image cannot have them. Its `seed` can.
 
 For Postgres, keep `-h localhost` in `pg_isready`. During its very first start, the image runs a temporary server for its own setup, and `pg_isready` alone takes it for the real one.
 
@@ -446,6 +448,55 @@ lazydev db reset orders-db --yes
 ```
 
 This destroys the data of `orders-db` for good, and without `--yes` it does nothing. `D` in the Databases panel of the terminal UI does the same once you confirm. A database that runs is stopped first and started again after. The tasks that need it and that had run, such as migrations, run again too. If the database does not run, it stays stopped, and these tasks run again at its next start.
+
+### Fill a new database
+
+A database can have a `seed`: a command of your project that fills it when it is new.
+
+```yaml
+services:
+  orders-db:
+    image: postgres:18
+    port: 5433
+    container_port: 5432
+    env: { POSTGRES_PASSWORD: dev }
+    data: /var/lib/postgresql
+    ready: { command: pg_isready -h localhost }
+    seed:
+      command: pnpm db:migrate && pnpm db:seed
+      path: apps/orders      # the folder of this file by default
+      env: { DATABASE_URL: "postgres://postgres:dev@localhost:${orders-db.port}/postgres" }
+```
+
+The seed runs on this machine and not in the container. It gets the environment of your terminal, and `env`, `shell` and `${...}` work as for a service. It starts once the database is ready. Until it ends, the database shows as `seeding` and what depends on it waits. That includes the tasks, so a seed that needs tables creates them itself, as above. `lazydev logs orders-db` shows what it prints, with `seed |` in front.
+
+It runs by itself only when LazyDev knows that the data is new: LazyDev created the volume, and has not opened it for anything but a seed since. In practice:
+
+| The database | Its seed at the next start |
+| --- | --- |
+| starts for the first time | runs |
+| was seeded before | does not run, even if the command changed |
+| was emptied with `lazydev db reset` or `D`, or its volume was removed with `docker` | runs |
+| had a seed that failed or was interrupted, also by a crash | runs again, on what the first one left |
+| had its data before `seed` was in the file | does not run, and LazyDev says so once |
+| has one new folder in `data` among older ones | does not run |
+| is remote or `off` | never runs |
+
+When the seed fails, the database stops and what needs it does not start. The error has the exit code and the last lines. LazyDev never empties the data by itself, so write a seed that can run twice, or empty the database before the next start with `lazydev db reset orders-db --yes`.
+
+To run the seed on the data that is there, start the database, then:
+
+```sh
+lazydev db seed orders-db          # add --yes when this data was already seeded
+```
+
+This is refused while another running workspace uses the database, as for `lazydev db reset`.
+
+Workspaces that [include](#share-services-between-workspaces) the same database share its data and its seed. The seed runs once, with the modes of the workspace that started the database. One that joins waits for the end of it, and one that stops does not interrupt it for the others.
+
+A seed that uses the address of something remote follows the rule of the [tasks](#tasks-and-remote-databases): it does not run, unless it has `allow_remote: true`. The database then opens without its seed. Its data does not count as new any more, so run the seed by hand later.
+
+### Names and labels
 
 The containers and the volumes have names that begin with `lazydev-` and carry labels. LazyDev uses, stops and removes only those with its own labels. The data belongs to the path of the file that defines the database, so two copies of a repository have separate databases, and a file that moves starts with a new one. `docker volume ls --filter label=lazydev.service` lists them all, and `docker volume rm` removes one that you no longer need.
 
@@ -520,6 +571,7 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `services[].image` | The Docker image, or `""` for a command of this machine. |
 | `services[].container` | The name of the container while it runs, or `""`. |
 | `services[].data` | The folders of the container that are kept. |
+| `services[].seed` | The command that fills a new database, or `null`. An object with `command`, `path`, `done`, `skipped` and `error`. `done` is `null` when the database does not run. `skipped` says why the seed did not run by itself, and `error` why the last one failed. |
 | `services[].started_at`, `services[].stopped_at` | RFC 3339 dates, or `null`. |
 | `services[].exit_code` | The code of the last run that ended, or `null`. It is 128+n after signal n. |
 | `services[].error` | Why the service failed, or could not be stopped. Empty when the exit code says it all. |
@@ -531,6 +583,7 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `stopped` | It never ran, or was stopped on request. |
 | `waiting` | It starts once what it needs is ready. |
 | `starting` | It was started, and is not ready yet. |
+| `seeding` | The database runs, and its seed fills it. |
 | `running` | It runs and is ready. A task is `running` until it ends. |
 | `restarting` | It failed, and starts again at `restart_at`. |
 | `stopping` | Some of its processes are still ending. |
@@ -555,7 +608,7 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `time` | When the line arrived, an RFC 3339 date. |
 | `service` | The name of the service. |
 | `run` | The same number for all the lines of one run: the `seq` of the line that marks its start. |
-| `source` | What printed the line. `service` is the service itself or its container, and more may come. |
+| `source` | What printed the line. `service` is the service itself or its container, `seed` the command that fills a database, and more may come. |
 | `type` | `output` for a line of the service, `start` and `end` for the marks around a run. |
 | `stream` | `stdout` or `stderr`, and `""` for the marks. |
 | `text` | The line without its colours. For `end`, how the run ended. |

@@ -59,7 +59,7 @@ type Service struct {
 	// Remotes are in the order of the file.
 	Remotes []Remote
 
-	// Type is "service", "task" or not set.
+	// Type is "service", "task", "seed" for a Seed, or not set.
 	Type Field[string]
 	// AllowRemote lets a task run when it uses something remote.
 	AllowRemote Field[bool]
@@ -74,7 +74,7 @@ type Service struct {
 }
 
 // IsTask tells whether the command is meant to end.
-func (s *Service) IsTask() bool { return s.Type.Value == task }
+func (s *Service) IsTask() bool { return s.Type.Value == task || s.Type.Value == seed }
 
 // RestartsOnFailure tells whether LazyDev starts the service again by itself
 // after a failure.

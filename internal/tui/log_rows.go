@@ -13,10 +13,15 @@ import (
 
 // logRows cuts a line of the logs into rows that fit. Long lines wrap, as in
 // LazyGit, so that nothing is hidden: the end of an error often matters most.
-// The matches of a search stand out, and do not change the number of rows.
+// The matches of a search stand out, and do not change the number of rows. They
+// are only in the text, so what the line comes from is put before it last.
 func (t theme) logRows(line api.LogLine, width int, found matches) []string {
 	if line.Type == api.LogOutput {
-		return wrapLog(found.paint(t, strings.TrimRight(line.Text, " "), ""), width)
+		source := ""
+		if line.Source != api.LogSourceService {
+			source = line.Source + " | "
+		}
+		return wrapLog(source+found.paint(t, strings.TrimRight(line.Text, " "), ""), width)
 	}
 	text, style := line.Text, t.muted
 	switch {
@@ -25,7 +30,10 @@ func (t theme) logRows(line api.LogLine, width int, found matches) []string {
 	case line.Text != "stopped" && !strings.HasSuffix(line.Text, "exit code 0"):
 		style = t.bad
 	}
-	const before = "── "
+	before := "── "
+	if line.Source != api.LogSourceService {
+		before += line.Source + " "
+	}
 	after := ", " + line.Time.Local().Format("2006-01-02 15:04:05")
 	if rest := width - lipgloss.Width(before+text+after); rest > 0 {
 		after += " " + strings.Repeat("─", rest-1)

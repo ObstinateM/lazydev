@@ -26,8 +26,8 @@ type LogLine struct {
 	// Run is the same for all the lines of one run, from start to end. It is
 	// the Seq of the line that marks the start.
 	Run uint64 `json:"run"`
-	// Source is what printed the line: LogSourceService, or a name that later
-	// versions add.
+	// Source is what printed the line: LogSourceService, LogSourceSeed, or a name
+	// that later versions add.
 	Source string  `json:"source"`
 	Type   LogType `json:"type"`
 	// Stream is "stdout" or "stderr", and empty for a mark.
@@ -44,8 +44,12 @@ type LogLine struct {
 	Unfinished bool `json:"unfinished"`
 }
 
-// LogSourceService is the source of what the service itself prints.
-const LogSourceService = "service"
+const (
+	// LogSourceService is the source of what the service itself prints.
+	LogSourceService = "service"
+	// LogSourceSeed is the one of the command that fills a database.
+	LogSourceSeed = "seed"
+)
 
 // LogType tells what a line is. Clients must accept types they do not know.
 type LogType string

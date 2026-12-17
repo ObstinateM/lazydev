@@ -21,6 +21,8 @@ type Spec struct {
 	// Image replaces Shell, Command and Dir when it is set. The container then
 	// receives Env only, and the docker command Inherited only.
 	Image *Image
+	// Seed fills the data of Image when it is new, or is nil.
+	Seed *Seed
 	// Inherited comes from the client that asked for the start.
 	Inherited api.Environment
 	// Env comes from the workspace. It wins over Inherited, and over what Shell

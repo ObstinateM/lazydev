@@ -23,6 +23,8 @@ type life struct {
 	spec   Spec
 	ctx    context.Context
 	cancel context.CancelFunc
+	// seeds gets the seeds by hand. It is only read while the service is ready.
+	seeds chan seedRequest
 	// over is closed at the end. err is written before.
 	over chan struct{}
 	err  error
@@ -30,7 +32,7 @@ type life struct {
 
 func newLife(spec Spec) *life {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &life{spec: spec, ctx: ctx, cancel: cancel, over: make(chan struct{})}
+	return &life{spec: spec, ctx: ctx, cancel: cancel, seeds: make(chan seedRequest), over: make(chan struct{})}
 }
 
 // end interrupts a life wherever it is, and waits until nothing is left of it.
@@ -51,7 +53,7 @@ func (s *Supervisor) live(l *life) {
 		result := s.await(l.ctx, spec, restarts)
 		began := time.Now()
 		if result == nil {
-			result = s.run(l.ctx, spec, restarts)
+			result = s.run(l, restarts)
 		}
 		if l.ctx.Err() != nil {
 			if result != nil {

@@ -21,6 +21,7 @@ var serviceKeys = []key[Service]{
 		s.ContainerPort = d.integer(v, s.what("container_port"), 1, 65535)
 	}},
 	{"data", decodeData},
+	{"seed", decodeSeed},
 	{"env", decodeEnv},
 	{"config", func(d *decoder, s *Service, v *yaml.Node) { s.Config = d.text(v, s.what("config")) }},
 	{"configs", func(d *decoder, _ *Service, v *yaml.Node) { d.pending = v }},
@@ -61,6 +62,7 @@ func (d *decoder) service(file string, e entry) *Service {
 		s.Dir = resolve(filepath.Dir(file), s.Path.Value)
 	}
 	d.check(s, found)
+	d.seed(s, found)
 	d.configs(s, d.pending, found)
 	return s
 }
