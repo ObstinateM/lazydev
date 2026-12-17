@@ -1,8 +1,11 @@
 # yaml-language-server: $schema=./lazydev.schema.json
 # A LazyDev workspace: the services of this project, how to start them, and where
 # they run. Check it with "lazydev validate", start it with "lazydev up --wait".
-# Every key, with an example: "lazydev guide".
+# Every key, with an example: "lazydev guide". What belongs to one person, such
+# as a key or another port, goes in lazydev.local.yaml beside this file, which git
+# must ignore.
 name: NAME
+# secrets: [API_KEY]           # values to hide, like those of ${env.NAME}
 
 services:
   # A command of this machine. It runs in path, by sh -c, and keeps running after
@@ -13,6 +16,7 @@ services:
     # port: 3000               # ready once this port answers; others use ${api.url}
     env:
       LOG_LEVEL: debug
+      # TOKEN: "${env.API_TOKEN}"  # from the terminal that starts it, hidden
     # depends_on: [db]         # start db first, and wait until it is ready
     # remotes:                 # deployed instances: lazydev mode api integration
     #   integration: https://api.int.example.com

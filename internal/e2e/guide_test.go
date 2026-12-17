@@ -1,9 +1,15 @@
 package e2e
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/ObstinateM/lazydev/internal/testkit"
 )
 
 // Every example of the guide is true: the files pass validate and the schema,
@@ -20,7 +26,14 @@ func TestGuide(t *testing.T) {
 	if len(files) < 6 {
 		t.Fatalf("only %d examples", len(files))
 	}
-	for _, file := range files {
+	local := filepath.Join(term.dir, "lazydev.local.yaml")
+	for i, file := range files {
+		if strings.HasPrefix(file[1], "# lazydev.local.yaml") {
+			continue // it goes with the file before it
+		}
+		if i+1 < len(files) && strings.HasPrefix(files[i+1][1], "# lazydev.local.yaml") {
+			testkit.Write(t, local, files[i+1][1])
+		}
 		cmd := term.command("validate", "-")
 		cmd.Stdin = strings.NewReader(file[1])
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -28,6 +41,9 @@ func TestGuide(t *testing.T) {
 		}
 		if err := conforms(t, schema, file[1]); err != nil {
 			t.Errorf("%v\n%s", err, file[1])
+		}
+		if err := os.Remove(local); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
 		}
 	}
 

@@ -278,7 +278,7 @@ The values change with each mode, so they should not end up in a commit. When gi
 - tell git not to look at your changes, with `git update-index --skip-worktree <file>`. The warning stops too;
 - run `lazydev files restore` before you commit.
 
-**A file that receives a [secret](#what-is-hidden) is another matter.** When git tracks it, LazyDev does not write it, because the next `git commit -a` would take the secret. The service does not start, and one that runs keeps its old configuration after a switch. Use one of the first two ways above. When git does not track the file and does not ignore it either, LazyDev writes it, with a stronger warning. A new file with a secret can only be read by you.
+**A file that receives a [secret](#what-is-hidden) is another matter.** When git tracks it, LazyDev does not write it, because the next `git commit -a` would take the secret. The service does not start, and one that runs keeps its old configuration after a switch. Use one of the first two ways above. When git does not track the file and does not ignore it either, LazyDev writes it, with a stronger warning, which is among the `warnings` of `lazydev status --json` and not among its `git_warnings`. A new file with a secret can only be read by you.
 
 ### The keys of set
 
@@ -497,7 +497,7 @@ services:
     env: { LOG_LEVEL: debug, API_KEY: my-own-key }
 ```
 
-Add `*.local.yaml` to your `.gitignore`. As long as git can see the local file, `lazydev status` and the terminal UI show a warning.
+Add `*.local.yaml` to your `.gitignore`. As long as git can see the local file, `lazydev status`, `lazydev validate` and the terminal UI show a warning.
 
 - **Maps are merged, lists are replaced.** Above, `DATABASE_URL` stays. An `include` or a `depends_on` in the local file has to repeat what it keeps. `secrets` is the exception: the two lists add up, so that nobody shows a secret of the team by accident.
 - **It may contain anything that the shared file may**, such as a service of your own, a `preset:` or a mode. `null` removes what the shared file has: `services: { mailer: null }`. Under `configs`, a variable that is `null` keeps the meaning that it has [there](#named-configs).
@@ -515,6 +515,8 @@ $ lazydev up
 lazydev.yaml:12:21: variable DATABASE_URL of orders needs DB_PASSWORD, which is not set in your environment
 Nothing was started. Set it in this terminal, or write a default value in the file: ${env.DB_PASSWORD:-value}
 ```
+
+The command ends with code 3, as for a mistake in the file: with `--json`, the error has the code `missing_variable` and one problem per place.
 
 It works in `env`, in the `env` of a seed, and in `content` and `set` of [files](#config-files). A template reads it too. It does not work in `port`, `path`, `remotes`, `command` and the other keys: where a service is must not depend on the terminal that looks at it. Write your own value in the local file instead, as `port: 3101` above. A service cannot have the name `env`.
 
@@ -535,6 +537,7 @@ To see the values, ask each time:
 ```sh
 lazydev config orders            # what orders receives
 lazydev config orders --reveal   # the same, with the secrets
+lazydev render orders --reveal   # the final variables and files, with the secrets
 ```
 
 In the terminal UI, `v` does it in the Config tab. They are hidden again as soon as you look at something else.
@@ -850,7 +853,7 @@ An AI agent or a script can do everything with the command line alone. `lazydev 
 lazydev init                          # write a commented lazydev.yaml, and lazydev.schema.json beside it
 lazydev validate                      # check the file without starting anything
 lazydev up --wait --json              # start, and answer once everything is ready or something failed
-lazydev render orders                 # the command, variables and files that orders would receive
+lazydev render orders                 # the command, variables and files that orders would receive, secrets masked
 lazydev logs orders --stderr -n 50    # its last errors
 ```
 
@@ -901,7 +904,7 @@ With `--json`, every command prints one object on the standard output, and nothi
 
 ### Check a file
 
-`lazydev validate` reads the file, those that it includes and the templates of its files, and reports every mistake at once, with the file, the line, the reason, and the name that was probably meant for a key, a service, a mode, a config or a field of `${...}`. It needs neither the daemon nor Docker. `lazydev validate other.yaml` checks another file, and `lazydev validate -` reads the standard input as if it was the `lazydev.yaml` of the current folder. A folder that does not exist on this machine, or two services with the same port, are warnings: the file may still be right. Whether a command works or a port is free, only a start tells.
+`lazydev validate` reads the file, those that it includes and the templates of its files, and reports every mistake at once, with the file, the line, the reason, and the name that was probably meant for a key, a service, a mode, a config or a field of `${...}`. It needs neither the daemon nor Docker. `lazydev validate other.yaml` checks another file, and `lazydev validate -` reads the standard input as if it was the `lazydev.yaml` of the current folder. It reads the [local file](#your-own-file-and-secrets) beside the file too, and its mistakes name it. A folder that does not exist on this machine, two services with the same port, or a local file that git does not ignore, are warnings: the file may still be right. Whether a command works or a port is free, only a start tells.
 
 `lazydev schema` prints the [JSON Schema](https://json-schema.org) of the format, with a description of every key. It comes from the parser itself. `lazydev init` writes it as `lazydev.schema.json` beside the file, and the first line of the file points to it, so that editors with the YAML language server check and complete the file without a network:
 
@@ -1043,7 +1046,7 @@ A script can act on the code without reading a message. `lazydev --help` has the
 | 0 | Done. Without `--wait`, `up`, `restart`, `mode`, `config` and `preset` also end with 0 while services are still starting: look at `ready` and `next`, or use `--wait`. |
 | 1 | LazyDev itself failed, such as a daemon that cannot start. |
 | 2 | A wrong command, flag or name. Nothing was done. |
-| 3 | The workspace file is missing or has mistakes. |
+| 3 | The workspace file is missing or has mistakes, or a `${env.NAME}` that it reads is not set. Nothing was started. |
 | 4 | A service failed, or could not start or stop. |
 | 5 | The time of `--timeout` is over. The services go on starting. |
 | 6 | Refused, because something would be lost, or because another workspace uses the service. The hint says how to insist. |

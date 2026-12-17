@@ -115,6 +115,47 @@ service), include (other workspace files whose services this one uses; a shared
 service runs once for all), on_change: none (a switch leaves the service as it is),
 allow_remote: true (a task runs even when what it uses is remote).
 
+## Your own values and secrets
+
+${env.NAME} reads a variable of the terminal that starts the service, in env and
+in files only; ${env.NAME:-value} has a default. "secrets" names the variables and
+the keys of set whose values must stay hidden:
+
+```yaml
+secrets: [API_KEY]
+services:
+  orders:
+    command: pnpm start:dev
+    port: 3001
+    env:
+      API_KEY: dev-key
+      DATABASE_URL: "postgres://app:${env.DB_PASSWORD}@localhost:5432/orders"
+      REGION: "${env.REGION:-eu}"
+```
+
+What comes from ${env.NAME} and what secrets names shows as ******** everywhere:
+status, config, render, logs, the screen and every --json. Only "lazydev config
+orders --reveal" and "lazydev render orders --reveal" show the values, once. Do
+not use --reveal unless the person asks. A start that lacks a variable is refused
+before anything starts, with code 3 and the place that reads it. A generated file
+that git tracks never receives a secret: the start of that service fails and says
+how to take the file out of git.
+
+What belongs to one person goes in lazydev.local.yaml, beside lazydev.yaml (an
+included file has its own). It has the same keys, only those that change, laid
+over the shared file:
+
+```yaml
+# lazydev.local.yaml
+services:
+  orders:
+    port: 3101
+    env: { API_KEY: my-own-key }
+```
+
+git must ignore it: add *.local.yaml to .gitignore. "lazydev validate" reads it
+too, names it in its mistakes, and warns when git does not ignore it.
+
 ## Commands
 
 ```sh
@@ -155,7 +196,8 @@ EXIT_CODES
 4. "lazydev logs orders --stderr -n 50": what it printed. Logs stay after a crash
    and after a restart of the daemon, 20 MB per service, in the logs folder of
    LAZYDEV_HOME, which is ~/.local/state/lazydev by default.
-5. "lazydev render orders": the values that it receives.
+5. "lazydev render orders": the values that it receives, with ******** for the
+   secrets.
 
 A service gets the environment of the command that starts it, then env. After a
 change of PATH or of a tool version, run "lazydev restart" from the right shell.
@@ -198,4 +240,5 @@ Paste this in the instructions of a project that has a lazydev.yaml:
 > answer; stop them with `lazydev down`. After a change of `lazydev.yaml`, run
 > `lazydev validate`, then `lazydev restart <service> --wait`. To find out why a
 > service fails: `lazydev status <service>`, then `lazydev logs <service> --stderr
-> -n 50`. Never run `lazydev db reset` or a command with `--yes` without asking.
+> -n 50`. Never run `lazydev db reset`, a command with `--yes` or `--reveal`
+> without asking.
