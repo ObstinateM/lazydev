@@ -105,6 +105,7 @@ func TestActOnTheMarks(t *testing.T) {
 		o, b := shop.service("orders").PID, shop.service("billing").PID
 		return o != nil && b != nil && *o != orders && *b != billing
 	})
+	screen.ExpectNo("Restarting")
 
 	// One that runs and one that does not: space starts, S stops.
 	screen.Press("j", "x")
@@ -139,8 +140,11 @@ func TestStartAndStopTheSelectedService(t *testing.T) {
 	if state := shop.service("web").State; state != api.StateStopped {
 		t.Errorf("web is %s", state)
 	}
+	// The keys depend on what the UI knows, which may come after the daemon.
+	screen.ExpectLine("● orders")
 	screen.Press("S")
 	expectStates(t, shop, map[string]api.State{"orders": api.StateStopped})
+	screen.ExpectLine("○ orders")
 	screen.Press("S")
 	screen.ExpectLine("Disabled: orders does not run")
 }
@@ -155,7 +159,7 @@ func TestStartAndStopEverything(t *testing.T) {
 		screen.ExpectLine("shop", "2/2")
 		expectStates(t, shop, map[string]api.State{"orders": api.StateRunning, "web": api.StateRunning})
 		screen.Press("A")
-		screen.ExpectLine("shop", "0/2")
+		screen.ExpectLine("○ shop", "0/2")
 		expectStates(t, shop, map[string]api.State{"orders": api.StateStopped, "web": api.StateStopped})
 	}
 	screen.Press("A")
@@ -202,6 +206,8 @@ func TestMarksInEveryPanel(t *testing.T) {
 	screen.Press("s")
 	screen.ExpectLine("● orders")
 	screen.ExpectLine("◔ orders-db", "downloading")
+	// A stop ends the download once the daemon has answered to the start.
+	screen.ExpectNo("Starting ")
 	if state := shop.service("web").State; state != api.StateStopped {
 		t.Errorf("web is %s", state)
 	}
