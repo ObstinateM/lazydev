@@ -158,7 +158,7 @@ LazyDev remembers the choice for this workspace, even when the daemon restarts, 
 
 A remote service counts as ready for `depends_on`. One that is `off` is done without, except when something uses its address: that service does not start, and says why. What only a remote or `off` service needs does not start either: with `billing` in integration, `lazydev up` leaves `billing-db` alone.
 
-A service that leaves this machine stops at once. The others keep running with what they received, and show as `outdated` until you restart them. An edit of the file marks them in the same way. Those that were still waiting have received nothing yet, so they go on with the new addresses.
+When services run, the new mode reaches them at once: see [Switch while everything runs](#switch-while-everything-runs).
 
 Using `${billing.url}` does not create a dependency, because two services may use each other. When `orders` runs and `billing` does not, `lazydev status` warns you. With `billing` in its `depends_on`, they start together.
 
@@ -229,7 +229,7 @@ services:
 | `content` | The same, with the text of the model in the workspace file. |
 | `set` | Only the keys that it names, in a `.env`, JSON or YAML file. Every other byte stays: comments, order, quotes, indentation, line endings. The file is created when it does not exist. |
 
-After a change of mode, the service shows as `outdated` with the name of the file, and a restart writes it again. A content that is already right is not written, so a watcher does not wake up for nothing. A file is replaced in one step, so nobody reads half of it.
+A change of mode restarts the service, which writes the file again. For a service that reads its files again by itself, `on_change: none` [writes them without a restart](#services-that-reload-their-files). A content that is already right is not written, so a watcher does not wake up for nothing. A file is replaced in one step, so nobody reads half of it.
 
 When a template is missing, or a target cannot be read or written, the error names the file and the service does not start. All the files are checked before the first one changes.
 
@@ -356,7 +356,7 @@ These are the only keys. An image has the same ones, without `files`. The others
 
 The mode says where a service runs, and the config how it is set up. They are two separate choices: the config of a remote or `off` service waits until it is `local` again.
 
-A service that runs keeps what it has and shows as `outdated` until you restart it. The restart also starts what the new config needs. `lazydev up` for the whole workspace leaves out what only other configs need, such as a mock or the service that it replaces. One that was still waiting has received nothing yet, so it goes on with the new config.
+A service that runs [restarts with its new config](#switch-while-everything-runs), once what this one needs in addition is ready. `lazydev up` for the whole workspace leaves out what only other configs need, such as a mock or the service that it replaces.
 
 Every config is checked when the file is read, also those that are not in use. This includes cycles: a file is refused as soon as some combination of configs would make services wait for each other. So no choice of configs can make a cycle later.
 
@@ -383,7 +383,7 @@ lazydev preset --default         # forget every choice, and go back to the file
 lazydev up --preset front-only   # choose one, then start what is useful with it
 ```
 
-In the terminal UI, `p` opens the list. Below it are the services that the selected preset would change, those that would stop and those that would become `outdated`. It also shows the [tasks](#tasks-and-remote-databases) that would be skipped, because they would use something remote, and the databases whose [seed](#fill-a-new-database) would be skipped for this reason, which matters if their data is new. `J` and `K` scroll them when there are many.
+In the terminal UI, `p` opens the list. Below it are the services that the selected preset would change, and those that would start, restart or stop. It also shows the [tasks](#tasks-and-remote-databases) that would be skipped, because they would use something remote, and the databases whose [seed](#fill-a-new-database) would be skipped for this reason, which matters if their data is new. `J` and `K` scroll them when there are many.
 
 `web: local` gives a mode. The long form takes `mode`, `config` or both. Everything that the preset leaves out returns to the default of the service itself, which is its `mode:` and `config:` in the file, or else `local` and `default`:
 
@@ -393,11 +393,79 @@ In the terminal UI, `p` opens the list. Below it are the services that the selec
 
 So a preset always gives the same result, whatever you chose before. An unknown service, mode or config is an error when the file is read.
 
-A preset makes the same choices as `lazydev mode` and `lazydev config`, so the same rules apply: a service that leaves this machine stops, the others keep running and may show as `outdated`, and LazyDev remembers the choice without writing it in the file.
+A preset makes the same choices as `lazydev mode` and `lazydev config`, so the same rules apply: LazyDev remembers the choice without writing it in the file, and [brings it to what runs](#switch-while-everything-runs). It does so once for the whole preset, so a service restarts once at most.
 
 The preset in force is shown by `lazydev status`, and next to the name of the workspace in the terminal UI. It is `modified`, or has a star, as soon as some service has another mode or config than the preset says. Going back to the same choices by hand removes the mark. An edit of the preset in the file moves no service: the preset shows as modified until you choose it again. When it leaves the file, the choices stay and `lazydev status` warns you.
 
 `preset: front-only` at the top of the file sets a default preset. It applies as long as you have chosen no preset yourself, and an edit of it applies at once. A mode or a config that you choose by hand wins over it. `--default`, for `mode`, `config` and `preset`, goes back to what the file says, and so to this preset first.
+
+## Switch while everything runs
+
+When you choose a mode, a config or a preset while services run, LazyDev compares what each of them received with what it would receive now. Only those with a difference restart. The others keep their process.
+
+```
+$ lazydev mode billing integration
+...
+orders: restarted, for BILLING_URL
+billing: stopped, because it is remote (integration) now
+billing-db: stopped, because nothing needs it any more. To keep it: lazydev up billing-db
+```
+
+It happens in this order:
+
+1. What becomes necessary starts. Nothing else moves until it is ready.
+2. The services with a difference restart, each one after those that it needs.
+3. What left this machine stops, and so does what became useless.
+
+When something of step 1 does not become ready, the services that need it keep running with their old configuration. The command names them, ends with code 1, and `lazydev status` goes on warning you. Once the cause is gone, make the same choice again or restart the service.
+
+- A restart changes nothing for those that use the service, since its address stays the same. So `web` keeps running when `orders` restarts.
+- What becomes useless is what only ran because something needed it, such as a mock, when nothing does any more. A service that you started by its name, or that another workspace uses, keeps running. After a `lazydev up` for the whole workspace, what stays is what it would start now.
+- A service that you stopped stays down, unless one that restarts has it in its `depends_on`.
+- The last choice wins. When one comes while another is under way, LazyDev goes straight to the last one. `lazydev down` wins too.
+- A task that succeeded does not run again, and neither does the seed of a database, unless its own command, variables or files changed and something that restarts needs it.
+- A service that only says in another way when it is ready does not restart for that.
+- A service that restarts keeps the variables of the terminal that started it. One that starts because of the choice gets those of the terminal where you choose.
+
+In the terminal UI, the menus of `m`, `c` and `p` say what each choice would do before you press `enter`. The rows then follow the switch, with `restarts soon` and `stops soon`.
+
+`--no-restart` only changes the choice, for a script that makes several of them:
+
+```sh
+lazydev mode billing integration --no-restart
+lazydev config orders debug --no-restart
+lazydev restart orders
+```
+
+What leaves this machine stops. The rest keeps running and shows as `outdated`, until you restart it or make the same choice without the flag.
+
+**The workspace file is another matter.** LazyDev picks up an edit and checks it, and the services that would receive something else show as `outdated`. They only change when you restart them. With a mistake in the file, the error shows, what runs goes on, and a choice is refused until you fix it.
+
+### Services that reload their files
+
+Some tools read their files again by themselves, such as `ng serve` with its environment files. A restart would only cost time:
+
+```yaml
+services:
+  web:
+    path: apps/web
+    command: pnpm start
+    port: 4200
+    on_change: none       # the default is restart
+    files:
+      - target: src/environments/environment.development.ts
+        template: environment.lazydev.ts.tmpl
+```
+
+With `on_change: none`, a switch writes the files of the service, and its process stays. A process cannot see a new variable or a new command, so after such a change the service shows as `outdated` and waits for your restart.
+
+`on_change` is for the whole service. LazyDev writes all its files and cannot know which ones the tool reads again: `ng serve` reads `environment.development.ts` again, and `proxy.conf.json` only when it starts. If the addresses that change are in a file of the second kind, leave `on_change` out, or restart the service yourself after a switch.
+
+### Databases and other images
+
+An image with `data` restarts like any other service when its own definition or variables change. Its data stays. A change elsewhere, such as the mode of another service, is no reason to restart it.
+
+An image without `data` would come back empty. LazyDev cannot know whether it is a database or a mere web server, so a switch neither restarts it nor stops it as useless. It shows as `outdated`, and the command says why. `on_change: restart` in the file allows it, for an image that holds nothing. Choosing another mode for that very service still stops it.
 
 ## Share services between workspaces
 
@@ -456,6 +524,7 @@ A workspace uses a service from the moment it starts it, or needs it and finds i
 | `lazydev down orders-db` | The same. The command ends with code 1, because the service that it names still runs. |
 | `lazydev restart` | `orders-db` is left alone. |
 | `lazydev restart orders-db` | It restarts for both. |
+| `lazydev mode orders integration` | `orders-db` is not needed here any more, and keeps running for `billing`. |
 | `lazydev db reset orders-db --yes` | Refused, because `billing` would lose its data. Stop `billing` first. |
 | `lazydev down --all` | Everything stops. |
 
@@ -468,6 +537,7 @@ Each workspace has its own choices. They count when it starts the service. One t
 - If `shop` wants `orders-db` in integration while `billing` runs it here, `shop` uses the local one too, and gets its address. LazyDev says so, and the choice applies once the service has stopped. To use the remote one at once, run `lazydev down orders-db` in `shop`, then choose the mode.
 - If `shop` already runs with the remote one, the start of `billing` changes nothing for it.
 - A config, or a variable that another choice changes, stays the one of the workspace that started the service. `lazydev restart orders-db` gives it the choices of the workspace where you run it, for all.
+- A switch in the workspace that started the service [restarts it](#switch-while-everything-runs) for all. In the other ones, it never does. The menus and `lazydev preset` name the workspaces that a restart would reach.
 - A [preset](#presets) follows the same rules. `p` and `lazydev preset` say before you choose which services would stay as they are, and for which workspace.
 
 A task never runs against something remote because of another workspace. One that has succeeded does not run again with `lazydev up` while another running workspace uses it, so that the start of one does not touch the data of the other. Its name runs it: `lazydev up migrate`.
@@ -510,9 +580,9 @@ Each name has a colour, which is the same in the terminal UI and in `lazydev log
 | --- | --- |
 | `space` | Start or stop the selected service, or the whole workspace on its row and on `All` |
 | `r`, `R` | Restart the selected service, or the whole workspace |
-| `m` | Choose where the selected service runs, or go back to the modes of the file |
-| `c` | Choose the config of the selected service, or go back to the configs of the file |
-| `p` | Choose a preset for the whole workspace, or go back to the file |
+| `m` | Choose where the selected service runs, or go back to the modes of the file. The menu says what would start, restart and stop |
+| `c` | The same for the config of the selected service |
+| `p` | The same with a preset for the whole workspace |
 | `D` | Destroy the data of the selected database, after a confirmation |
 | `e` | Edit the workspace file in `$EDITOR`, or the included file that defines the selected service or that has a mistake |
 | `ctrl+r` | Go to a recent workspace. Type to filter by name, state or path |
@@ -534,7 +604,7 @@ In a project, its workspace is selected. Elsewhere, what runs comes first. Movin
 
 The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns by 12 lines.
 
-The Services and Databases panels show the mode of each service, and `outdated` when a restart would give it something new. In a narrow panel, `local` is the first thing to go. A config that is not the one of the file comes after the mode, as `+debug`. The Config tab has the variables that the service receives from the file, with their final value, and the [files](#config-files) that LazyDev writes for it. For a service with configs, it also has the other keys that a config can change, and says which config gives each value.
+The Services and Databases panels show the mode of each service, and `outdated` when a restart would give it something new. `restarts soon`, `new files soon` and `stops soon` announce what the [switch](#switch-while-everything-runs) under way will do. In a narrow panel, `local` is the first thing to go. A config that is not the one of the file comes after the mode, as `+debug`. The Config tab has the variables that the service receives from the file, with their final value, and the [files](#config-files) that LazyDev writes for it. For a service with configs, it also has the other keys that a config can change, and says which config gives each value.
 
 | Symbol | State |
 | --- | --- |
@@ -706,7 +776,7 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `preset`, `preset_modified` | The name of the preset in force, or `""`, and whether some mode or config differs from it. |
 | `default_preset` | The one that the file sets with `preset`, or `""`. |
 | `presets` | Those of the file, each with its `name` and its `changes`: what choosing it now would do. |
-| `presets[].changes` | A list of services, each with `service`, `from_mode`, `mode`, `from_config`, `config`, `stops`, and `outdated` as below. `stays_for` names the workspaces that keep the service local for now, and `runs_as` the one whose choices its run keeps. `skips` is `task` or `seed` when this one would not run any more. |
+| `presets[].changes` | A list of services, each with `service`, `from_mode`, `mode`, `from_config`, `config`, and `outdated` as below. `restarts`, `starts`, `stops` and `updates` say what would happen to it, `updates` being for its files alone. `unneeded` tells that it stops because nothing needs it any more, and `keeps` names what would stay `outdated` until you restart it. `also_for` names the other workspaces for which it would restart, and `problem` says why it could not. `stays_for` names the workspaces that keep the service local for now, and `runs_as` the one whose choices its run keeps. `skips` is `task` or `seed` when this one would not run any more. |
 | `default_changes` | The same list, for `lazydev preset --default`. |
 | `services` | A list, in the order of the file, then of the included ones. |
 | `services[].id` | The same in every workspace that shares the service. |
@@ -724,6 +794,8 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `services[].configs` | Those that can be chosen, each with its `name` and its `changes`: the names of the variables and of the other keys that it sets. |
 | `services[].outdated` | What changed since its start: names of variables, targets of `files`, or `command`, `path`, `port`, `shell`, `image`, `container_port`, `data`, `depends_on`, `ready` and `mode`. |
 | `services[].differs` | The same for what it has because another workspace started it with other choices. |
+| `services[].next` | What the switch under way will do: `restart`, `update` for the files alone, `stop`, or `""`. |
+| `services[].on_change` | `restart` when a switch restarts the service for what is outdated, `none` when that is left to you. |
 | `services[].skipped` | Why a task does not run in the current modes. Empty unless its state is `skipped`. |
 | `services[].state` | One of the states below. More may come. |
 | `services[].ready` | `true` when the services that need this one may start. |
@@ -787,7 +859,7 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 
 ## Exit codes
 
-Commands end with code 0 when everything that was asked is done, and 1 otherwise. `up` and `restart` also end with code 0 when services are still starting, so look at `ready` to know more. Errors go to the standard error.
+Commands end with code 0 when everything that was asked is done, and 1 otherwise. `up`, `restart`, `mode`, `config` and `preset` also end with code 0 when services are still starting, so look at `ready` and `next` to know more. Errors go to the standard error.
 
 ## License
 
