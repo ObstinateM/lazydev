@@ -36,6 +36,7 @@ services:
         ready: { log: ready }
         env: { BILLING_URL: null, PAYMENTS: "${billing-mock.url}" }
       nothing: {}
+      port-only: { ready: {}, depends_on: [] }
     path: apps/orders
     command: pnpm start:dev
     port: 3001
@@ -46,7 +47,7 @@ services:
   billing-mock: { command: run, port: 3003 }
 `)
 	orders, billing := ws.Service("orders"), ws.Service("billing")
-	if got, want := orders.ConfigNames(), []string{"default", "debug", "mock", "nothing"}; !slices.Equal(got, want) {
+	if got, want := orders.ConfigNames(), []string{"default", "debug", "mock", "nothing", "port-only"}; !slices.Equal(got, want) {
 		t.Errorf("configs of orders = %v, want %v", got, want)
 	}
 	if got := billing.ConfigNames(); !slices.Equal(got, []string{"default"}) {
@@ -69,6 +70,8 @@ services:
 		"mock": {"pnpm start:dev", "log: ready", "billing-mock",
 			map[string]string{"LOG_LEVEL": "info", "PAYMENTS": "${billing-mock.url}"}},
 		"nothing": {"pnpm start:dev", "http: /health, timeout: 1m0s", "billing",
+			map[string]string{"LOG_LEVEL": "info", "BILLING_URL": "${billing.url}"}},
+		"port-only": {"pnpm start:dev", "", "",
 			map[string]string{"LOG_LEVEL": "info", "BILLING_URL": "${billing.url}"}},
 	} {
 		s := orders.With(name)

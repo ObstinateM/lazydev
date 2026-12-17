@@ -114,7 +114,7 @@ func TestConfigThatLeftTheFile(t *testing.T) {
 }
 
 func TestConfigTabSaysWhereValuesComeFrom(t *testing.T) {
-	shop := newShop(t, ordersWithConfigs)
+	shop := newShop(t, ordersWithConfigs+"  plain: { command: sleep 1000, env: { LEVEL: high } }\n")
 	shop.up("orders")
 	screen := shop.open(120, 35)
 	screen.Press("]")
@@ -135,6 +135,7 @@ func TestConfigTabSaysWhereValuesComeFrom(t *testing.T) {
 	screen.ExpectLine("command", "default", "sleep 1000")
 	screen.ExpectLine("depends_on", "mock-payments", "web")
 	screen.ExpectLine("runs without it until a restart")
+	screen.ExpectNo(`runs with ""`)
 	screen.ExpectLine("MOCK", "mock-payments", "1")
 	screen.ExpectLine("PAYMENTS", "mock-payments", "removed")
 	screen.ExpectLine("runs with real until a restart")
@@ -147,7 +148,10 @@ func TestConfigTabSaysWhereValuesComeFrom(t *testing.T) {
 	screen.Press("j")
 	screen.Expect("No variables")
 	screen.ExpectNo("LOG_LEVEL", "depends_on")
-	screen.Press("k")
+	screen.Press("j")
+	screen.ExpectLine("│LEVEL  high")
+	screen.ExpectNo("command", "default")
+	screen.Press("k", "k")
 	screen.Resize(50, 12)
 	screen.Press("0", "+")
 	screen.ExpectLine("depends_on", "mock-", "web")
@@ -192,10 +196,21 @@ func TestConfigsInANarrowPanel(t *testing.T) {
 	checkFrames(t, screen)
 
 	screen.Resize(50, 12)
-	screen.ExpectLine("● ord", "+moc")
+	screen.ExpectLine("│● ord… +mock-p…│")
 	checkFrames(t, screen)
 	screen.Resize(200, 35)
 	screen.ExpectLine("● orders", "local +mock-payments-and-more", "outdated")
 	screen.ExpectLine("◇ billing-and-more", "integration +debug")
+	checkFrames(t, screen)
+}
+
+func TestConfigsAreAlignedInANarrowPanel(t *testing.T) {
+	shop := newShop(t, `  web: { command: sleep 1000, configs: { debug: {} } }
+  payments-mock: { command: sleep 1000, configs: { debug: {} } }
+`)
+	shop.setConfig("debug", "web", "payments-mock")
+	screen := shop.open(80, 24)
+	screen.ExpectLine("○ web           +debug")
+	screen.ExpectLine("○ payments-mock +debug")
 	checkFrames(t, screen)
 }

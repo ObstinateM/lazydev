@@ -491,6 +491,10 @@ func TestEditedFileMarksWhatRuns(t *testing.T) {
 	if b.State != api.StateRunning || b.Mode != "int" || !slices.Equal(b.Outdated, []string{"mode"}) || b.PID == nil {
 		t.Errorf("the service still runs here, and shows %+v", b)
 	}
+	setMode(t, c, ws, "local", "a")
+	if now = setConfig(t, c, ws, "default", "a", "b"); service(t, now, "b").State != api.StateRunning {
+		t.Error("a choice for a, or a config, stopped b")
+	}
 	if now = mustUp(t, c, ws, "b"); service(t, now, "b").State != api.StateRunning {
 		t.Error("up stopped a service")
 	}

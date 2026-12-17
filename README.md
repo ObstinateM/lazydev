@@ -237,7 +237,7 @@ The mode says where a service runs, and the config how it is set up. They are tw
 
 A service that runs keeps what it has and shows as `outdated` until you restart it. The restart also starts what the new config needs. `lazydev up` for the whole workspace leaves out what only other configs need, such as a mock or the service that it replaces. One that was still waiting has received nothing yet, so it goes on with the new config.
 
-Every config is checked when the file is read, also those that are not in use. This includes cycles: a file is refused as soon as some combination of configs would make services wait for each other. So once the file is accepted, every combination can start.
+Every config is checked when the file is read, also those that are not in use. This includes cycles: a file is refused as soon as some combination of configs would make services wait for each other. So no choice of configs can make a cycle later.
 
 ## Logs
 
