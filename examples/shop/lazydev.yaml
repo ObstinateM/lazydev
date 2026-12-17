@@ -1,0 +1,77 @@
+# A small shop: one page, three services, one database. Each service can run on
+# this machine or in the integration environment. README.md goes through it.
+name: shop
+
+# The fake integration environment, described in a workspace of its own.
+include: [integration/lazydev.yaml]
+
+services:
+  web:
+    path: web
+    command: npm start
+    port: 14200
+    env: { PORT: "${web.port}" }
+    depends_on: [catalog, orders, billing]
+    # The Angular CLI reads files and not variables, so LazyDev writes them
+    # before each start, from a model with the address of each service.
+    files:
+      - target: src/environments/environment.development.ts
+        template: environment.lazydev.ts.tmpl
+      - target: proxy.conf.json
+        template: proxy.lazydev.json.tmpl
+
+  # Set up with a file only.
+  catalog:
+    path: services/catalog
+    command: node server.js
+    port: 13003
+    remotes: { integration: http://localhost:18080/catalog }
+    files:
+      - target: config.json
+        set: { port: "${catalog.port}", discount: 0 }
+    configs:
+      sale:
+        files:
+          - target: config.json
+            set: { port: "${catalog.port}", discount: 20 }
+
+  # Set up with both: variables and a file.
+  orders:
+    path: services/orders
+    command: node server.js
+    port: 13001
+    depends_on: [orders-db, catalog, billing]
+    ready: { http: /health }
+    remotes: { integration: http://localhost:18080/orders }
+    env:
+      DATABASE_URL: "postgres://postgres:dev@${orders-db.host}:${orders-db.port}/postgres"
+      LOG_LEVEL: info
+    files:
+      - target: config.json
+        set:
+          port: "${orders.port}"
+          catalog.url: "${catalog.url}"
+          billing.url: "${billing.url}"
+    configs:
+      debug:
+        env: { LOG_LEVEL: debug }    # prints each SQL query
+
+  # Set up with variables only.
+  billing:
+    path: services/billing
+    command: node server.js
+    port: 13002
+    remotes: { integration: http://localhost:18080/billing }
+    env: { PORT: "${billing.port}", INVOICE_PREFIX: LOC, VAT_RATE: 20 }
+
+  orders-db:
+    image: postgres:18.7-alpine
+    port: 15432
+    container_port: 5432
+    env: { POSTGRES_PASSWORD: dev }
+    data: /var/lib/postgresql        # kept when the container is gone
+    ready: { command: pg_isready -h localhost -U postgres }
+    seed:                            # fills the database when it is new
+      path: services/orders
+      command: node seed.js
+      env: { DATABASE_URL: "postgres://postgres:dev@${orders-db.host}:${orders-db.port}/postgres" }

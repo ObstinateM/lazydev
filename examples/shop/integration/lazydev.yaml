@@ -1,0 +1,9 @@
+# The fake integration environment. It is a workspace of its own, so that it
+# looks like something outside of the shop, and the shop includes it so that one
+# command starts everything.
+name: integration
+services:
+  fake-integration:
+    command: node server.js
+    port: 18080       # the remotes of ../lazydev.yaml have this port too
+    env: { PORT: "${fake-integration.port}" }

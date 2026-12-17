@@ -1,0 +1,48 @@
+:host {
+  --tint: light-dark(#f0f0f0, #262626);
+  --ink: light-dark(#555, #b5b5b5);
+
+  display: block;
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--tint);
+}
+
+:host([data-from='local']) {
+  --tint: light-dark(#e3f3ea, #14291f);
+  --ink: light-dark(#0b6b3f, #7bd8a6);
+}
+
+:host([data-from='integration']) {
+  --tint: light-dark(#ece8fc, #251f3d);
+  --ink: light-dark(#5536b8, #bda8ff);
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+h2,
+p {
+  margin: 0;
+}
+
+h2 {
+  font-size: 1.125rem;
+}
+
+.from {
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.url {
+  margin: 0.25rem 0 1rem;
+  font: 0.8125rem ui-monospace, monospace;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}

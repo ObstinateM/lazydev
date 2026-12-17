@@ -1,0 +1,9 @@
+// Written by LazyDev before each start, from environment.lazydev.ts.tmpl.
+export const environment = {
+  // These two allow the pages of localhost, so the browser calls them directly.
+  catalogUrl: '${catalog.url}',
+  ordersUrl: '${orders.url}',
+  // The billing of the integration environment does not. The browser calls the
+  // server of this page instead, which passes the request on: proxy.conf.json.
+  billingUrl: '/api/billing',
+};
