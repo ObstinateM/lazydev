@@ -24,6 +24,7 @@ workspace file.`,
 
 func (a *app) dbResetCommand() *cobra.Command {
 	var yes bool
+	w := &waiting{}
 	command := &cobra.Command{
 		Use:   "reset <name>",
 		Short: "Destroy the data of one database",
@@ -56,9 +57,9 @@ because it would lose its data: stop it there first.`,
 				switch service.Mode {
 				case api.ModeLocal:
 				case api.ModeOff:
-					return fmt.Errorf("%s is off, and LazyDev only empties a database that runs on this machine", name)
+					return usage("%s is off, and LazyDev only empties a database that runs on this machine", name)
 				default:
-					return fmt.Errorf("%s is remote (%s), and LazyDev only empties a database that runs on this machine", name, service.Mode)
+					return usage("%s is remote (%s), and LazyDev only empties a database that runs on this machine", name, service.Mode)
 				}
 				what := ""
 				if data := service.Data; len(data) > 0 {
@@ -68,19 +69,23 @@ because it would lose its data: stop it there first.`,
 				if len(service.SharedWith) > 0 {
 					shared = " It is the same data in " + workspaceNames(service.SharedWith) + "."
 				}
-				return fmt.Errorf("This destroys all the data of %s in %s%s, for good.%s Nothing was done: add --yes to do it.",
-					name, ws.Name, what, shared)
+				return refuse(api.CodeConfirmation, "To do it: "+a.again("db", "reset", name, "--yes"),
+					"This destroys all the data of %s in %s%s, for good.%s Nothing was done.", name, ws.Name, what, shared)
 			}
-			result, err := c.Reset(cmd.Context(), ws.ID, name)
+			result, err := c.ResetWith(cmd.Context(), ws.ID, api.ActionRequest{Services: []string{name}, WaitMS: w.begin(cmd, false)})
+			if err == nil {
+				result, err = w.rest(cmd.Context(), c, result)
+			}
 			if err != nil {
 				return err
 			}
-			if len(result.Failures) == 0 {
+			if len(result.Failures) == 0 && !a.json {
 				fmt.Fprintf(cmd.OutOrStdout(), "The data of %s is gone.\n\n", name)
 			}
-			return printResult(cmd, result, true)
+			return a.printResult(cmd, result, true)
 		},
 	}
+	w.addTo(command)
 	command.Flags().BoolVar(&yes, "yes", false, "destroy the data, without this flag nothing happens")
 	return command
 }

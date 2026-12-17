@@ -317,14 +317,14 @@ func (e *Engine) Forget(request api.OpenRequest) (api.Workspace, error) {
 	if err != nil {
 		return api.Workspace{}, err
 	}
-	refuse := func(format string, args ...any) (api.Workspace, error) {
-		return ws, &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf(format, args...)}
+	refuse := func(code api.ErrorCode, format string, args ...any) (api.Workspace, error) {
+		return ws, &api.Error{Code: code, Message: fmt.Sprintf(format, args...)}
 	}
 	switch {
 	case ws.Active():
-		return refuse("services of %s still run: stop them first", ws.Name)
+		return refuse(api.CodeInUse, "services of %s still run: stop them first", ws.Name)
 	case ws.Personal:
-		return refuse("%s is always listed, because its file is in %s", ws.Name, e.list.configDir)
+		return refuse(api.CodeBadRequest, "%s is always listed, because its file is in %s", ws.Name, e.list.configDir)
 	}
 
 	e.list.mu.Lock()

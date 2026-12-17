@@ -271,8 +271,24 @@ type ActionResult struct {
 // Failure says why an action did not work for one service.
 type Failure struct {
 	Service string `json:"service"`
-	Message string `json:"message"`
+	// Code tells a service that failed from one that only needs more time.
+	Code    FailureCode `json:"code"`
+	Message string      `json:"message"`
+	// Logs has the last lines that the service printed, without colours. It is
+	// empty when the service did not run, or when the message has them.
+	Logs []string `json:"logs"`
 }
+
+// FailureCode is the stable name of a kind of failure.
+type FailureCode string
+
+const (
+	// FailureFailed: the service did not do what was asked, and will not without
+	// a change.
+	FailureFailed FailureCode = "failed"
+	// FailureNotReady: the time was over before the service was ready. It goes on.
+	FailureNotReady FailureCode = "not_ready"
+)
 
 // Event is one line of the event stream.
 type Event struct {

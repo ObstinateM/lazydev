@@ -89,7 +89,7 @@ func (e *Engine) unseeded(id string, s *workspace.Service) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if others := e.others(id, s.ID); len(others) > 0 {
-		return &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf(
+		return &api.Error{Code: api.CodeInUse, Message: fmt.Sprintf(
 			"%s keeps its data as it is, because %s too. Stop it there first, then seed it", s.Name, e.called(others))}
 	}
 	return nil

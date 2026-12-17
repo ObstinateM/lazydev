@@ -56,7 +56,7 @@ func statusOf(code api.ErrorCode) int {
 		return http.StatusBadRequest
 	case api.CodeWorkspaceNotFound, api.CodeServiceNotFound, api.CodeModeNotFound, api.CodeConfigNotFound, api.CodePresetNotFound:
 		return http.StatusNotFound
-	case api.CodeAlreadySeeded:
+	case api.CodeAlreadySeeded, api.CodeInUse:
 		return http.StatusConflict
 	case api.CodeInvalidWorkspace:
 		return http.StatusUnprocessableEntity

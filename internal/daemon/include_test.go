@@ -603,7 +603,7 @@ func TestResetOfASharedDatabase(t *testing.T) {
 	in(t, m.client, shop, "db", "echo more >> /a/runs")
 
 	_, err := m.client.Reset(t.Context(), shop.ID, "db")
-	if errorCode(err) != api.CodeBadRequest || !strings.Contains(err.Error(), "db keeps its data, because the workspace blog uses it too") {
+	if errorCode(err) != api.CodeInUse || !strings.Contains(err.Error(), "db keeps its data, because the workspace blog uses it too") {
 		t.Errorf("the reset gives %v", err)
 	}
 	if got := in(t, m.client, shop, "db", "cat /a/runs"); got != "run\nmore" {

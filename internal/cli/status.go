@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
@@ -16,10 +15,10 @@ import (
 )
 
 func (a *app) statusCommand() *cobra.Command {
-	var asJSON bool
-	command := &cobra.Command{
-		Use:   "status [service...]",
-		Short: "Show the state of services, all of them by default",
+	return &cobra.Command{
+		Use:        "status [service...]",
+		SuggestFor: []string{"ps", "show", "wait"},
+		Short:      "Show the state of services, all of them by default",
 		Long: `Show the state of the named services, or of the whole workspace.
 
 With --json, the answer is one object. Every field is always present, and null
@@ -113,11 +112,8 @@ or "" means that there is no value.
 					return err
 				}
 			}
-			if asJSON {
-				encoder := json.NewEncoder(cmd.OutOrStdout())
-				encoder.SetIndent("", "  ")
-				encoder.SetEscapeHTML(false)
-				return encoder.Encode(ws)
+			if a.json {
+				return writeJSON(cmd.OutOrStdout(), ws)
 			}
 			printInvalid(cmd.ErrOrStderr(), ws)
 			if err := printWorkspace(cmd.OutOrStdout(), ws); err != nil {
@@ -130,8 +126,6 @@ or "" means that there is no value.
 			return nil
 		},
 	}
-	command.Flags().BoolVar(&asJSON, "json", false, "print the state as JSON, see above")
-	return command
 }
 
 func printInvalid(w io.Writer, ws api.Workspace) {

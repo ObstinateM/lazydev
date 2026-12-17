@@ -53,14 +53,19 @@ func (c *Client) Workspace(ctx context.Context, id string, services ...string) (
 // Up starts the named services, or all of them, with the environment of this
 // process.
 func (c *Client) Up(ctx context.Context, id string, services ...string) (api.ActionResult, error) {
-	return c.act(ctx, id, "up", api.ActionRequest{Services: services, Env: os.Environ()})
+	return c.UpWith(ctx, id, api.UpRequest{ActionRequest: api.ActionRequest{Services: services}})
 }
 
 // UpPreset chooses a preset, then starts the named services, or all those that
 // are useful with it.
 func (c *Client) UpPreset(ctx context.Context, id, preset string, services ...string) (api.ActionResult, error) {
-	return call[api.ActionResult](ctx, c, http.MethodPost, "/v1/workspaces/"+url.PathEscape(id)+"/up",
-		api.UpRequest{ActionRequest: api.ActionRequest{Services: services, Env: os.Environ()}, Preset: preset})
+	return c.UpWith(ctx, id, api.UpRequest{ActionRequest: api.ActionRequest{Services: services}, Preset: preset})
+}
+
+// UpWith is Up or UpPreset with the other fields of the request.
+func (c *Client) UpWith(ctx context.Context, id string, request api.UpRequest) (api.ActionResult, error) {
+	request.Env = os.Environ()
+	return c.choose(ctx, id, "up", request)
 }
 
 // Down stops the named services, or all of them.
@@ -71,12 +76,24 @@ func (c *Client) Down(ctx context.Context, id string, services ...string) (api.A
 // Restart stops then starts the named services, or all of them, with the
 // environment of this process.
 func (c *Client) Restart(ctx context.Context, id string, services ...string) (api.ActionResult, error) {
-	return c.act(ctx, id, "restart", api.ActionRequest{Services: services, Env: os.Environ()})
+	return c.RestartWith(ctx, id, api.ActionRequest{Services: services})
+}
+
+// RestartWith is Restart with the other fields of the request.
+func (c *Client) RestartWith(ctx context.Context, id string, request api.ActionRequest) (api.ActionResult, error) {
+	request.Env = os.Environ()
+	return c.act(ctx, id, "restart", request)
 }
 
 // Reset destroys the data of one database, and starts it again if it ran.
 func (c *Client) Reset(ctx context.Context, id, service string) (api.ActionResult, error) {
-	return c.act(ctx, id, "reset", api.ActionRequest{Services: []string{service}, Env: os.Environ()})
+	return c.ResetWith(ctx, id, api.ActionRequest{Services: []string{service}})
+}
+
+// ResetWith is Reset with the other fields of the request.
+func (c *Client) ResetWith(ctx context.Context, id string, request api.ActionRequest) (api.ActionResult, error) {
+	request.Env = os.Environ()
+	return c.act(ctx, id, "reset", request)
 }
 
 // Seed runs the seed of a database by hand, and waits for its end. again allows

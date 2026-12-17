@@ -14,6 +14,9 @@ import (
 // openUI is what lazydev does without a command. A script, which has no
 // terminal, gets the help instead.
 func (a *app) openUI(cmd *cobra.Command, _ []string) error {
+	if a.json {
+		return usage("--json needs a command")
+	}
 	if !isTerminal(cmd.InOrStdin()) || !isTerminal(cmd.OutOrStdout()) {
 		return cmd.Help()
 	}

@@ -11,6 +11,9 @@ type Error struct {
 	// Workspace is the id of the one that was refused, for CodeInvalidWorkspace.
 	// It is in the list all the same.
 	Workspace string `json:"workspace,omitempty"`
+	// Hint says what to do next, often as a command. Only the command line fills
+	// it, because what to do depends on the client.
+	Hint string `json:"hint,omitempty"`
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -38,7 +41,8 @@ type Place struct {
 	Column int    `json:"column"`
 }
 
-// ErrorCode is the stable name of an error, for clients that react to it.
+// ErrorCode is the stable name of an error, for clients that react to it. Codes
+// may be added, and none changes its meaning.
 type ErrorCode string
 
 const (
@@ -54,4 +58,21 @@ const (
 	CodeStopping          ErrorCode = "daemon_stopping"
 	CodeAlreadySeeded     ErrorCode = "already_seeded"
 	CodeInternal          ErrorCode = "internal"
+	// CodeInUse refuses what would harm another workspace, or one that runs.
+	CodeInUse ErrorCode = "in_use"
+)
+
+// The codes of the command line, which the daemon never sends.
+const (
+	CodeWrongUsage        ErrorCode = "wrong_usage"
+	CodeDaemonUnavailable ErrorCode = "daemon_unavailable"
+	// CodeServiceFailed and CodeTimeout go with the list of these services.
+	CodeServiceFailed ErrorCode = "service_failed"
+	CodeTimeout       ErrorCode = "timeout"
+	// CodeConfirmation refuses what cannot be undone, until --yes.
+	CodeConfirmation ErrorCode = "confirmation_needed"
+	// CodeFileExists refuses to write over a file.
+	CodeFileExists ErrorCode = "file_exists"
+	// CodeFileNotRestored goes with the list of these files.
+	CodeFileNotRestored ErrorCode = "file_not_restored"
 )

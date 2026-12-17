@@ -53,7 +53,7 @@ goes on in the background. When another choice comes meanwhile, the last one win
 
 The choice is the one of this workspace. A service of an included file that
 another running workspace uses stays local for both. The choice then applies
-once the service has stopped, and the command ends with code 1.
+once the service has stopped, and the command ends with code 6.
 
 A task that would use something remote is skipped, so that a migration never
 changes a shared database by accident. "allow_remote: true" in the file lets it
@@ -68,7 +68,10 @@ run.`,
 const noRestartHelp = `
 With --no-restart, only the choice changes: what leaves this machine stops, and
 the rest keeps running as it is. The same command without it applies the choice
-later, and so does "lazydev restart" with the name of a service.`
+later, and so does "lazydev restart" with the name of a service.
+
+With --wait, the command ends once the switch is over and the services are ready,
+or one of them fails. --timeout says how long to wait, 90s by default.`
 
 func addNoRestart(command *cobra.Command, options *api.SwitchOptions) {
 	command.Flags().BoolVar(&options.NoRestart, "no-restart", false, "remember the choice, and restart nothing")
@@ -82,11 +85,13 @@ func (a *app) choice(
 ) *cobra.Command {
 	var options api.SwitchOptions
 	addNoRestart(command, &options)
+	w := &waiting{}
+	w.addTo(command)
 	byDefault := command.Flags().Bool("default", false, "go back to the "+what+" of the workspace file")
 	command.Args = cobra.MaximumNArgs(2)
 	command.RunE = func(cmd *cobra.Command, args []string) error {
 		if *byDefault && len(args) == 2 {
-			return fmt.Errorf("choose the %s %s or --default, not both", what, args[1])
+			return usage("choose the %s %s or --default, not both", what, args[1])
 		}
 		c, ws, err := a.open(cmd.Context())
 		if err != nil {
@@ -97,6 +102,9 @@ func (a *app) choice(
 			if ws, err = c.Workspace(cmd.Context(), ws.ID, services...); err != nil {
 				return err
 			}
+			if a.json {
+				return writeJSON(cmd.OutOrStdout(), choicesOf(ws))
+			}
 			printInvalid(cmd.ErrOrStderr(), ws)
 			return show(cmd.OutOrStdout(), ws, services)
 		}
@@ -104,11 +112,15 @@ func (a *app) choice(
 		if !*byDefault {
 			value = args[1]
 		}
+		options.WaitMS = w.begin(cmd, true)
 		result, err := set(c, cmd.Context(), ws.ID, value, services, options)
+		if err == nil {
+			result, err = w.rest(cmd.Context(), c, result)
+		}
 		if err != nil {
 			return err
 		}
-		return printResult(cmd, result, len(services) > 0)
+		return a.printResult(cmd, result, len(services) > 0)
 	}
 	return command
 }
@@ -135,4 +147,25 @@ func printModes(w io.Writer, ws api.Workspace, _ []string) error {
 	}
 	printWarnings(w, ws)
 	return nil
+}
+
+// choicesOf is what --json prints when nothing is chosen, for modes and configs.
+func choicesOf(ws api.Workspace) any {
+	type choice struct {
+		Name          string            `json:"name"`
+		Mode          string            `json:"mode"`
+		DefaultMode   string            `json:"default_mode"`
+		Modes         []api.Mode        `json:"modes"`
+		Config        string            `json:"config"`
+		DefaultConfig string            `json:"default_config"`
+		Configs       []api.NamedConfig `json:"configs"`
+	}
+	answer := struct {
+		Workspace string   `json:"workspace"`
+		Services  []choice `json:"services"`
+	}{ws.Name, []choice{}}
+	for _, s := range ws.Services {
+		answer.Services = append(answer.Services, choice{s.Name, s.Mode, s.DefaultMode, s.Modes, s.Config, s.DefaultConfig, s.Configs})
+	}
+	return answer
 }

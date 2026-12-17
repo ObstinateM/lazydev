@@ -38,6 +38,9 @@ changes. It is empty outside a repository.
 					return err
 				}
 			}
+			if a.json {
+				return writeJSON(cmd.OutOrStdout(), filesOf(ws))
+			}
 			printInvalid(cmd.ErrOrStderr(), ws)
 			return printFiles(cmd.OutOrStdout(), ws)
 		},
@@ -104,18 +107,67 @@ The service writes its files again at its next start.`,
 			if err != nil {
 				return err
 			}
-			return printRestored(cmd, result)
+			return a.printRestored(cmd, result)
 		},
 	}
 	command.Flags().BoolVar(&yes, "yes", false, "also restore the files that somebody changed, and keep a copy of them")
 	return command
 }
 
-func printRestored(cmd *cobra.Command, result api.RestoreResult) error {
+// filesOf is what --json prints: the files with their service.
+func filesOf(ws api.Workspace) any {
+	type file struct {
+		Service string `json:"service"`
+		api.File
+	}
+	answer := struct {
+		Workspace string `json:"workspace"`
+		Files     []file `json:"files"`
+	}{ws.Name, []file{}}
+	for _, service := range ws.Services {
+		for _, f := range service.Files {
+			answer.Files = append(answer.Files, file{service.Name, f})
+		}
+	}
+	return answer
+}
+
+// notRestored is the error of a restore that left files alone, or nil.
+func (a *app) notRestored(result api.RestoreResult) *api.Error {
+	failure := (*api.Error)(nil)
+	for _, file := range result.Files {
+		switch {
+		case file.Outcome == api.OutcomeEdited && failure == nil:
+			again := []string{"files", "restore", "--yes"}
+			if file.Service != "" {
+				again = []string{"files", "restore", file.Service, file.Target, "--yes"}
+			}
+			failure = &api.Error{
+				Code: api.CodeFileNotRestored, Message: "some files were changed since LazyDev first wrote them, and were left alone",
+				Hint: "To restore one anyway, and keep a copy of it as it is now: " + a.again(again...),
+			}
+		case file.Outcome == api.OutcomeFailed:
+			return &api.Error{Code: api.CodeInternal, Message: "some files could not be restored"}
+		}
+	}
+	return failure
+}
+
+func (a *app) printRestored(cmd *cobra.Command, result api.RestoreResult) error {
+	failure := a.notRestored(result)
+	if a.json {
+		err := writeJSON(cmd.OutOrStdout(), struct {
+			api.RestoreResult
+			Error *api.Error `json:"error"`
+		}{result, failure})
+		if err != nil || failure == nil {
+			return err
+		}
+		return told{exitCode(failure.Code)}
+	}
 	if len(result.Files) == 0 {
 		fmt.Fprintln(cmd.OutOrStdout(), "Nothing to restore: these files have nothing from LazyDev.")
 	}
-	failed := false
 	var running []string
 	for _, file := range result.Files {
 		name := file.Target
@@ -128,14 +180,8 @@ func printRestored(cmd *cobra.Command, result api.RestoreResult) error {
 		case api.OutcomeRemoved:
 			fmt.Fprintf(cmd.OutOrStdout(), "%s is removed, because it did not exist before\n", name)
 		case api.OutcomeEdited:
-			failed = true
-			again := "lazydev files restore --yes"
-			if file.Service != "" {
-				again = "lazydev files restore " + file.Service + " " + file.Target + " --yes"
-			}
-			fmt.Fprintf(cmd.ErrOrStderr(), "%s was left alone: %s. To restore it anyway, and keep a copy of it as it is now: %s\n", name, file.Message, again)
+			fmt.Fprintf(cmd.ErrOrStderr(), "%s was left alone: %s\n", name, file.Message)
 		default:
-			failed = true
 			fmt.Fprintf(cmd.ErrOrStderr(), "%s: %s\n", name, file.Message)
 		}
 		if file.Copy != "" {
@@ -149,8 +195,5 @@ func printRestored(cmd *cobra.Command, result api.RestoreResult) error {
 	if len(running) > 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "\nStill running: %s. The next start writes the files again.\n", strings.Join(running, ", "))
 	}
-	if failed {
-		return errReported
-	}
-	return nil
+	return tell(cmd, failure)
 }

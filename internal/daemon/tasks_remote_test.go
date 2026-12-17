@@ -54,10 +54,10 @@ func TestATaskIsSkippedWhenItsDatabaseIsRemote(t *testing.T) {
 				t.Errorf("orders misses %v", orders.Missing)
 			}
 
-			want := []api.Failure{{Service: "migrate", Message: "not started, because " + reason}}
+			want := []string{"migrate: not started, because " + reason}
 			for _, action := range []func(context.Context, string, ...string) (api.ActionResult, error){c.Up, c.Restart} {
 				result, err := action(t.Context(), ws.ID, "migrate")
-				if err != nil || !slices.Equal(result.Failures, want) {
+				if err != nil || !slices.Equal(reasons(result), want) {
 					t.Errorf("asked by name: %+v, %v", result.Failures, err)
 				}
 			}

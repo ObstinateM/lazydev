@@ -27,11 +27,12 @@ import (
 const defaultTail = 200
 
 func (a *app) logsCommand() *cobra.Command {
-	var follow, asJSON bool
+	var follow bool
 	var tail, since string
 	command := &cobra.Command{
-		Use:   "logs [service...]",
-		Short: "Show what services print, also after they ended",
+		Use:        "logs [service...]",
+		SuggestFor: []string{"tail"},
+		Short:      "Show what services print, also after they ended",
 		Long: `Show what the named services printed, or all of them, in the order in which the
 lines arrived. A service does not have to run: the logs of its earlier runs stay
 until the files reach their limit of 20 MB per service. Each run begins and ends
@@ -76,8 +77,8 @@ With --json, each line is one object. Every field is always present:
 				shown = some.Services
 			}
 			query.Services = services
-			p := &logPrinter{out: cmd.OutOrStdout(), json: asJSON}
-			if !asJSON {
+			p := &logPrinter{out: cmd.OutOrStdout(), json: a.json}
+			if !a.json {
 				// It takes the colours out when the output is not a terminal.
 				out := colorprofile.NewWriter(cmd.OutOrStdout(), os.Environ())
 				p.out = out
@@ -87,7 +88,7 @@ With --json, each line is one object. Every field is always present:
 				}
 			}
 			past, err := p.past(cmd.Context(), c, ws.ID, query, all, func() {
-				if tail == "" {
+				if tail == "" && !a.json {
 					fmt.Fprintf(cmd.ErrOrStderr(), "Only the last %d lines are shown, see --tail and --since.\n", defaultTail)
 				}
 			})
@@ -101,7 +102,9 @@ With --json, each line is one object. Every field is always present:
 				Services: services, After: past.Cursor, First: true, Limit: api.MaxLogLimit,
 			})
 			if errors.Is(err, io.EOF) {
-				fmt.Fprintln(cmd.ErrOrStderr(), "The daemon stopped.")
+				if !a.json {
+					fmt.Fprintln(cmd.ErrOrStderr(), "The daemon stopped.")
+				}
 				return nil
 			}
 			return err
@@ -110,7 +113,6 @@ With --json, each line is one object. Every field is always present:
 	command.Flags().BoolVar(&follow, "follow", false, "keep printing the new lines")
 	command.Flags().StringVar(&tail, "tail", "", "print the last `n` lines, or all")
 	command.Flags().StringVar(&since, "since", "", "print the lines since a `time`, such as 10m, 2h or 2026-12-31T08:00:00Z")
-	command.Flags().BoolVar(&asJSON, "json", false, "print one JSON object per line, see above")
 	return command
 }
 
@@ -132,7 +134,7 @@ func logQuery(tail, since string) (query api.LogQuery, all bool, err error) {
 	default:
 		count, err := strconv.Atoi(tail)
 		if err != nil || count < 0 {
-			return query, false, fmt.Errorf("--tail needs a number of lines or all, not %q", tail)
+			return query, false, usage("--tail needs a number of lines or all, not %q", tail)
 		}
 		query.Limit, all = count, false
 	}
@@ -149,7 +151,7 @@ func parseSince(text string) (time.Time, error) {
 			return date, nil
 		}
 	}
-	return time.Time{}, fmt.Errorf("--since needs a duration such as 10m or a date such as 2026-12-31T08:00:00Z, not %q", text)
+	return time.Time{}, usage("--since needs a duration such as 10m or a date such as 2026-12-31T08:00:00Z, not %q", text)
 }
 
 type logPrinter struct {

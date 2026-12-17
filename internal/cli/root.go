@@ -5,7 +5,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 
@@ -21,51 +20,63 @@ type app struct {
 	version string
 	// file and name come from -f and -w.
 	file, name string
+	// json is true when the answer must be JSON.
+	json bool
+	// began is true once the command line was understood.
+	began bool
 }
 
-// errReported makes the exit code 1 without another message.
-var errReported = errors.New("already reported")
-
-// Run executes a command line and returns the exit code: 0 when everything
-// that was asked is done, 1 otherwise.
+// Run executes a command line and returns the exit code, see outcome.go.
 func Run(args []string, stdout, stderr io.Writer, version string) int {
-	root := newRoot(version)
+	a := &app{version: version}
+	root := a.root()
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	err := root.ExecuteContext(context.Background())
-	if err == nil {
-		return 0
-	}
-	if !errors.Is(err, errReported) {
-		fmt.Fprintln(stderr, err)
-	}
-	return 1
+	cmd, err := root.ExecuteContextC(context.Background())
+	return a.finish(cmd, err, args)
 }
 
-func newRoot(version string) *cobra.Command {
-	a := &app{version: version}
+func (a *app) root() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "lazydev",
 		Short: "Run your microservices on your dev machine",
 		Long: `Run your microservices on your dev machine.
 
 Without a command, lazydev opens its terminal UI. Press "?" there to see the keys.`,
-		Version: version,
+		Version: a.version,
 		RunE:    a.openUI,
 		// Errors are printed by Run, without the usage text that would hide them.
 		SilenceErrors: true,
 		SilenceUsage:  true,
+		// The hint of the error has them.
+		DisableSuggestions: true,
 	}
 	root.PersistentFlags().StringVarP(&a.file, "file", "f", "", "use this workspace `file`")
 	root.PersistentFlags().StringVarP(&a.name, "workspace", "w", "", "use the workspace with this `name`, see lazydev ls")
+	root.PersistentFlags().BoolVar(&a.json, "json", false, "print one JSON object, also for an error")
 	root.MarkFlagsMutuallyExclusive("file", "workspace")
 	root.AddCommand(
 		a.upCommand(), a.downCommand(), a.restartCommand(), a.modeCommand(), a.configCommand(), a.presetCommand(),
 		a.statusCommand(), a.logsCommand(),
 		a.listCommand(), a.forgetCommand(), a.filesCommand(), a.dbCommand(), a.daemonCommand(),
 	)
+	a.watch(root)
 	return root
+}
+
+// watch notes when a command begins. What fails before that is a mistake in the
+// command line.
+func (a *app) watch(command *cobra.Command) {
+	if run := command.RunE; run != nil {
+		command.RunE = func(cmd *cobra.Command, args []string) error {
+			a.began = true
+			return run(cmd, args)
+		}
+	}
+	for _, child := range command.Commands() {
+		a.watch(child)
+	}
 }
 
 // connect returns a client for the daemon, which it starts when needed.
@@ -78,7 +89,11 @@ func (a *app) connect(ctx context.Context) (*client.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return client.Connect(ctx, h, program)
+	c, err := client.Connect(ctx, h, program)
+	if public := (*api.Error)(nil); err != nil && !errors.As(err, &public) {
+		err = &api.Error{Code: api.CodeDaemonUnavailable, Message: err.Error()}
+	}
+	return c, err
 }
 
 // open connects and opens the workspace that the flags or the folder give.

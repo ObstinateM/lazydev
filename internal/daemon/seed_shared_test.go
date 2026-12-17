@@ -68,7 +68,7 @@ func TestSeedByHandOfASharedDatabase(t *testing.T) {
 	refused := func(again bool) {
 		t.Helper()
 		_, err := m.client.Seed(t.Context(), m.open("shop").ID, "db", again)
-		if errorCode(err) != api.CodeBadRequest || !strings.Contains(err.Error(), "db keeps its data as it is, because the workspace blog uses it too. Stop it there first") {
+		if errorCode(err) != api.CodeInUse || !strings.Contains(err.Error(), "db keeps its data as it is, because the workspace blog uses it too. Stop it there first") {
 			t.Errorf("the seed gives %v", err)
 		}
 	}
