@@ -1,0 +1,82 @@
+name: Release
+
+# A tag such as v0.2.0 builds the binaries and publishes them in a GitHub
+# release. A manual run, or a pull request that changes this file, builds the
+# same files and keeps them as artifacts of the run, without a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/release.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # The last patch of the Go of go.mod, for its security fixes. go.mod gives
+      # 1.27.0, the oldest that builds LazyDev.
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: "1.27.x"
+      # Static binaries: CGO_ENABLED=0 needs no C library on the machine. The
+      # version is the tag. Without a tag, the binary finds the version and the
+      # commit that Go records, as with go install.
+      - name: Build
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        # Everything is written outside the checkout: a new file in it would make
+        # Go record the source as modified.
+        run: |
+          out=$RUNNER_TEMP/release
+          mkdir -p "$out/dist"
+          for target in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
+            os=${target%/*}
+            arch=${target#*/}
+            echo "Building $os/$arch"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X main.version=$VERSION -X main.commit=$GITHUB_SHA" \
+              -o "$out/build/$os-$arch/lazydev" ./cmd/lazydev
+            tar -czf "$out/dist/lazydev_${os}_${arch}.tar.gz" -C "$out/build/$os-$arch" lazydev -C "$GITHUB_WORKSPACE" README.md LICENSE docs
+          done
+          cd "$out/dist"
+          sha256sum -- *.tar.gz > checksums.txt
+          cat checksums.txt
+      - name: Check the binary of this machine
+        run: |
+          tar -xzOf "$RUNNER_TEMP/release/dist/lazydev_linux_amd64.tar.gz" lazydev > "$RUNNER_TEMP/lazydev"
+          chmod +x "$RUNNER_TEMP/lazydev"
+          said=$("$RUNNER_TEMP/lazydev" version)
+          echo "$said"
+          case $said in
+            *dirty* | *"with changes"*) echo "The build saw changes that were not committed."; exit 1 ;;
+          esac
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: lazydev
+          path: ${{ runner.temp }}/release/dist/
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: lazydev
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" --generate-notes --verify-tag

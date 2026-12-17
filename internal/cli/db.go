@@ -18,7 +18,7 @@ workspace file.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	command.AddCommand(a.dbResetCommand(), a.dbSeedCommand())
+	command.AddCommand(a.dbResetCommand(), a.dbSeedCommand(), a.dbListCommand())
 	return command
 }
 

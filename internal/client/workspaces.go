@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"os"
 	"time"
 
 	"github.com/ObstinateM/lazydev/internal/api"
@@ -31,4 +32,10 @@ func (c *Client) Forget(ctx context.Context, request api.OpenRequest) (api.Works
 func (c *Client) Await(ctx context.Context, id string, wait time.Duration, services ...string) (api.ActionResult, error) {
 	query := api.AwaitQuery{Services: services, Wait: wait}.Values().Encode()
 	return call[api.ActionResult](ctx, c, http.MethodGet, "/v1/workspaces/"+url.PathEscape(id)+"/ready?"+query, nil)
+}
+
+// Volumes lists the volumes that keep the data of databases, in every
+// workspace. The Docker engine is the one of the environment of this process.
+func (c *Client) Volumes(ctx context.Context) ([]api.Volume, error) {
+	return call[[]api.Volume](ctx, c, http.MethodPost, "/v1/volumes", api.VolumesRequest{Env: os.Environ()})
 }

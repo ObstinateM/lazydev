@@ -64,7 +64,8 @@ presets: { demo: { web: off } }
 	}{
 		{"statsu", 2, "wrong_usage", `unknown command "statsu"`, "lazydev status"},
 		{"start", 2, "wrong_usage", `unknown command "start"`, "lazydev up"},
-		{"daemon rest", 2, "wrong_usage", `unknown command "rest"`, "lazydev daemon --help"},
+		{"daemon rest", 2, "wrong_usage", `unknown command "rest"`, "Did you mean: lazydev daemon restart"},
+		{"daemon bounce", 2, "wrong_usage", `unknown command "bounce"`, "lazydev daemon --help"},
 		{"up --prest demo", 2, "wrong_usage", "unknown flag: --prest", "--preset"},
 		{"up --nothing", 2, "wrong_usage", "unknown flag: --nothing", "lazydev up --help"},
 		{"db reset", 2, "wrong_usage", "1 arg", "lazydev db reset --help"},

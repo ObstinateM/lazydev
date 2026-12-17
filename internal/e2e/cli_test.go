@@ -64,7 +64,7 @@ func TestUpStatusRestartDown(t *testing.T) {
 	}
 }
 
-// The names below are documented in the README and used by scripts. A field
+// The names below are documented in docs/scripts-and-agents.md and used by scripts. A field
 // may be added, none may change.
 func TestStatusJSONFields(t *testing.T) {
 	t.Parallel()

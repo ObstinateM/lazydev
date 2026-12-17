@@ -22,6 +22,8 @@ type Options struct {
 	Home home.Home
 	// Program is the path of lazydev, to start a daemon when none runs.
 	Program string
+	// Version is the one of this lazydev. The UI offers to replace a daemon with
+	// another version, unless it is "".
 	Version string
 	// Workspace is the one to open first.
 	Workspace api.OpenRequest

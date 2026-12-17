@@ -13,22 +13,26 @@ import (
 	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/client"
 	"github.com/ObstinateM/lazydev/internal/home"
+	"github.com/ObstinateM/lazydev/internal/version"
 )
 
 // app is what the commands share.
 type app struct {
-	version string
+	build version.Info
 	// file and name come from -f and -w.
 	file, name string
 	// json is true when the answer must be JSON.
 	json bool
 	// began is true once the command line was understood.
 	began bool
+	// stdin and stderr are those of the person, for a question about the daemon.
+	stdin  io.Reader
+	stderr io.Writer
 }
 
 // Run executes a command line and returns the exit code, see outcome.go.
-func Run(args []string, stdout, stderr io.Writer, version string) int {
-	a := &app{version: version}
+func Run(args []string, stdout, stderr io.Writer, build version.Info) int {
+	a := &app{build: build, stdin: os.Stdin, stderr: stderr}
 	root := a.root()
 	root.SetArgs(args)
 	root.SetOut(stdout)
@@ -51,7 +55,7 @@ Every command takes --json, and then prints one JSON object, also for an error.
 
 Exit codes:
 ` + exitCodesHelp,
-		Version: a.version,
+		Version: a.build.Version,
 		RunE:    a.openUI,
 		// Errors are printed by Run, without the usage text that would hide them.
 		SilenceErrors: true,
@@ -67,8 +71,10 @@ Exit codes:
 		a.upCommand(), a.downCommand(), a.restartCommand(), a.modeCommand(), a.configCommand(), a.presetCommand(),
 		a.statusCommand(), a.logsCommand(), a.initCommand(), a.validateCommand(), a.schemaCommand(), a.renderCommand(), a.guideCommand(),
 		a.listCommand(), a.forgetCommand(), a.filesCommand(), a.dbCommand(), a.daemonCommand(),
+		a.versionCommand(),
 	)
 	a.watch(root)
+	a.complete(root)
 	return root
 }
 
@@ -86,7 +92,8 @@ func (a *app) watch(command *cobra.Command) {
 	}
 }
 
-// connect returns a client for the daemon, which it starts when needed.
+// connect returns a client for the daemon, which it starts when needed. When
+// the daemon has another version, it says so, and offers to replace it.
 func (a *app) connect(ctx context.Context) (*client.Client, error) {
 	h, err := home.Resolve()
 	if err != nil {
@@ -100,7 +107,10 @@ func (a *app) connect(ctx context.Context) (*client.Client, error) {
 	if public := (*api.Error)(nil); err != nil && !errors.As(err, &public) {
 		err = &api.Error{Code: api.CodeDaemonUnavailable, Message: err.Error()}
 	}
-	return c, err
+	if err != nil {
+		return nil, err
+	}
+	return a.upToDate(ctx, c, h, program), nil
 }
 
 // open connects and opens the workspace that the flags or the folder give.

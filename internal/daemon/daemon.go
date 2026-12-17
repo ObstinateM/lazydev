@@ -28,8 +28,9 @@ const DefaultRestartDelay = time.Second
 
 // Options configure a daemon.
 type Options struct {
-	Home    home.Home
-	Version string
+	Home home.Home
+	// Version and Commit describe the lazydev program, for the clients.
+	Version, Commit string
 	// ConfigDir is the folder of the personal workspaces. Without it there are
 	// none.
 	ConfigDir string
@@ -41,6 +42,8 @@ type Options struct {
 	DockerLimit time.Duration
 	// Log receives the events of the daemon. Without it they are dropped.
 	Log *slog.Logger
+	// Now replaces time.Now for the sweep of the workspaces whose file is gone.
+	Now func() time.Time
 }
 
 type server struct {
@@ -79,11 +82,11 @@ func Run(ctx context.Context, options Options) error {
 	defer unlock()
 
 	log := options.Log
-	log.Info("daemon started", "pid", os.Getpid(), "version", options.Version, "home", options.Home.Dir)
+	log.Info("daemon started", "pid", os.Getpid(), "version", options.Version, "commit", options.Commit, "home", options.Home.Dir)
 	e, err := engine.New(engine.Options{
 		Home: options.Home, ConfigDir: options.ConfigDir,
 		StopGrace: options.StopGrace, RestartDelay: options.RestartDelay,
-		DockerLimit: options.DockerLimit, Log: log,
+		DockerLimit: options.DockerLimit, Log: log, Now: options.Now,
 	})
 	if err != nil {
 		return err
@@ -102,7 +105,7 @@ func Run(ctx context.Context, options Options) error {
 		stop:    sync.OnceFunc(func() { close(stopped) }),
 		streams: streams,
 		about: api.Daemon{
-			PID: os.Getpid(), Version: options.Version, StartedAt: time.Now(),
+			PID: os.Getpid(), Version: options.Version, Commit: options.Commit, StartedAt: time.Now(),
 			Home: options.Home.Dir, ConfigDir: options.ConfigDir,
 		},
 	}

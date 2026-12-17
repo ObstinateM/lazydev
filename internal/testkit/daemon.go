@@ -48,7 +48,7 @@ func Daemon(t testing.TB, dir string, change ...func(*daemon.Options)) (*client.
 	h := home.Home{Dir: dir}
 	var log logBuffer
 	options := daemon.Options{
-		Home: h, Version: "test", StopGrace: StopGrace, RestartDelay: RestartDelay,
+		Home: h, Version: "v1.2.3", StopGrace: StopGrace, RestartDelay: RestartDelay,
 		Log: slog.New(slog.NewTextHandler(&log, nil)),
 	}
 	for _, change := range change {

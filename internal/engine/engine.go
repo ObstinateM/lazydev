@@ -19,6 +19,7 @@ import (
 	"github.com/ObstinateM/lazydev/internal/recents"
 	"github.com/ObstinateM/lazydev/internal/suggest"
 	"github.com/ObstinateM/lazydev/internal/supervisor"
+	"github.com/ObstinateM/lazydev/internal/sweep"
 	"github.com/ObstinateM/lazydev/internal/workspace"
 )
 
@@ -31,6 +32,9 @@ type Options struct {
 	RestartDelay time.Duration
 	DockerLimit  time.Duration
 	Log          *slog.Logger
+	// Now is the clock of the sweep of vanished workspaces, time.Now by
+	// default.
+	Now func() time.Time
 }
 
 // Engine holds the workspaces that it read, for a client or for the list.
@@ -41,7 +45,12 @@ type Engine struct {
 	choices    choices.Store
 	files      *files.Store
 	list       list
-	log        *slog.Logger
+	known      *sweep.Known
+	now        func() time.Time
+	// home is the folder of the daemon, as the labels of Docker have it.
+	home        string
+	dockerLimit time.Duration
+	log         *slog.Logger
 
 	mu     sync.Mutex
 	opened map[string]*opened
@@ -93,28 +102,43 @@ func New(options Options) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	printed, err := output.New(options.Home.Logs(), options.Log)
-	if err != nil {
-		return nil, err
+	if options.Now == nil {
+		options.Now = time.Now
 	}
 	remembered, err := recents.Load(options.Home.Recents())
 	if err != nil {
 		options.Log.Error("cannot read the list of recent workspaces, it starts again", "error", err)
+	}
+	known, err := sweep.Load(options.Home.Known())
+	if err != nil {
+		options.Log.Error("cannot read the list of known workspaces, it starts again", "error", err)
+	}
+	// Before the logs are read.
+	sweep.Run(sweep.Options{
+		Home: options.Home, Known: known, Recents: remembered.All(), Now: options.Now(), Log: options.Log,
+	})
+	printed, err := output.New(options.Home.Logs(), options.Log)
+	if err != nil {
+		return nil, err
 	}
 	generated, err := files.Open(files.Options{Dir: options.Home.Files(), Log: options.Log})
 	if err != nil {
 		return nil, err
 	}
 	e := &Engine{
-		opened:  map[string]*opened{},
-		usages:  map[string]*usage{},
-		git:     map[string]git.State{},
-		files:   generated,
-		output:  printed,
-		changes: newChanges(),
-		choices: choices.Store{Dir: options.Home.Choices()},
-		log:     options.Log,
-		list:    list{configDir: options.ConfigDir, recents: remembered, glances: map[string]glance{}},
+		opened:      map[string]*opened{},
+		usages:      map[string]*usage{},
+		git:         map[string]git.State{},
+		files:       generated,
+		output:      printed,
+		changes:     newChanges(),
+		choices:     choices.Store{Dir: options.Home.Choices()},
+		known:       known,
+		now:         options.Now,
+		home:        dir,
+		dockerLimit: options.DockerLimit,
+		log:         options.Log,
+		list:        list{configDir: options.ConfigDir, recents: remembered, glances: map[string]glance{}},
 	}
 	e.supervisor = supervisor.New(supervisor.Options{
 		Records:      options.Home.Runs(),

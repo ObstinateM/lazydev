@@ -11,9 +11,13 @@ import (
 
 // Daemon describes the running daemon.
 type Daemon struct {
-	PID     int    `json:"pid"`
+	PID int `json:"pid"`
+	// Version is the one of the lazydev program that runs the daemon. A client
+	// compares it with its own at each connection.
 	Version string `json:"version"`
-	Home    string `json:"home"`
+	// Commit is the full hash of its source, or "" when the build does not know.
+	Commit string `json:"commit"`
+	Home   string `json:"home"`
 	// ConfigDir is the folder of the personal workspaces.
 	ConfigDir string    `json:"config_dir"`
 	StartedAt time.Time `json:"started_at"`

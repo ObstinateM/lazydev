@@ -71,8 +71,14 @@ func (h Home) Socket() string    { return filepath.Join(h.Dir, "daemon.sock") }
 func (h Home) Lock() string      { return filepath.Join(h.Dir, "daemon.lock") }
 func (h Home) DaemonLog() string { return filepath.Join(h.Dir, "daemon.log") }
 
+// Declined has the daemon whose restart for a new version the person refused.
+func (h Home) Declined() string { return filepath.Join(h.Dir, "restart-declined") }
+
 // Recents is the list of the workspaces that were opened last.
 func (h Home) Recents() string { return filepath.Join(h.Dir, "recents.json") }
+
+// Known has the file of each workspace that was opened, by its id.
+func (h Home) Known() string { return filepath.Join(h.Dir, "known.json") }
 
 // Runs holds one record per running service.
 func (h Home) Runs() string { return filepath.Join(h.Dir, "run") }
@@ -120,7 +126,7 @@ func (h Home) Prepare() error {
 			return err
 		}
 	}
-	for _, file := range []string{h.DaemonLog(), h.Lock(), h.Recents()} {
+	for _, file := range []string{h.DaemonLog(), h.Lock(), h.Recents(), h.Known()} {
 		if info, err := os.Lstat(file); err == nil {
 			if err := closed(file, fs.FileInfoToDirEntry(info), nil); err != nil {
 				return err

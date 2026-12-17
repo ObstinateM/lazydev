@@ -40,6 +40,8 @@ const (
 	// stopped: somebody stopped the daemon. Starting it again behind their back
 	// would be wrong, so the UI asks, and watches for another client to do it.
 	stopped linkState = "Daemon stopped"
+	// restarting: the user asked for a daemon of this version, see version.go.
+	restarting linkState = "Restarting the daemon..."
 )
 
 const firstPause, maxPause = 200 * time.Millisecond, 2 * time.Second
@@ -47,8 +49,11 @@ const firstPause, maxPause = 200 * time.Millisecond, 2 * time.Second
 // away is why nothing can be asked to the daemon, "" when it is there. A
 // stopped daemon is not a reason: an action then offers to start it.
 func (m *model) away() string {
-	if m.link.state == connecting || m.link.state == lost {
+	switch m.link.state {
+	case connecting, lost:
 		return "the daemon does not answer yet"
+	case restarting:
+		return "the daemon restarts"
 	}
 	return ""
 }
@@ -157,6 +162,7 @@ func (m *model) connected(found connection) tea.Cmd {
 	for _, ws := range found.list {
 		m.order = append(m.order, ws.ID)
 	}
+	m.compareVersions(found.daemon)
 	if m.asked {
 		return listen(found.events)
 	}
@@ -205,6 +211,10 @@ func listen(events *client.Events) tea.Cmd {
 // stop, from one that died.
 func (m *model) disconnected(err error) tea.Cmd {
 	m.link.client, m.link.events = nil, nil
+	if m.link.state == restarting {
+		// The restart connects again once the new daemon is there.
+		return nil
+	}
 	if errors.Is(err, io.EOF) {
 		m.link.state = stopped
 		m.askStart()

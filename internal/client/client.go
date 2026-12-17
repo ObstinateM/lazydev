@@ -18,6 +18,8 @@ import (
 // Client is safe for use by several goroutines.
 type Client struct {
 	http *http.Client
+	// reached is what the daemon said of itself to Connect.
+	reached api.Daemon
 }
 
 // New returns a client for the daemon of this home. It does not start it:
@@ -28,6 +30,10 @@ func New(h home.Home) *Client {
 	}
 	return &Client{http: &http.Client{Transport: &http.Transport{DialContext: dial}}}
 }
+
+// Reached is what the daemon said of itself when Connect reached it, such as
+// its version. It is empty for a client made by New.
+func (c *Client) Reached() api.Daemon { return c.reached }
 
 // Daemon describes the running daemon.
 func (c *Client) Daemon(ctx context.Context) (api.Daemon, error) {

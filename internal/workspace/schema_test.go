@@ -169,12 +169,20 @@ presets:
 	}
 }
 
-// The examples of the README show the format as it is.
+// The examples of the README and of docs show the format as it is.
 func TestSchemaAcceptsTheExamplesOfTheReadme(t *testing.T) {
 	s := schema(t)
-	content, err := os.ReadFile("../../README.md")
+	pages, err := filepath.Glob("../../docs/*.md")
 	if err != nil {
 		t.Fatal(err)
+	}
+	var content []byte
+	for _, page := range append([]string{"../../README.md"}, pages...) {
+		text, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		content = append(content, text...)
 	}
 	blocks := regexp.MustCompile("(?s)```yaml\n(.*?)```").FindAllStringSubmatch(string(content), -1)
 	if len(blocks) < 10 {
