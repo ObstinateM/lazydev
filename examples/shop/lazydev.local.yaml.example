@@ -1,0 +1,11 @@
+# Copy this file to lazydev.local.yaml to change the shop for yourself only.
+# Git ignores the copy. Every part is optional, and it wins over lazydev.yaml.
+
+# The preset of your usual day, which lazydev preset --default comes back to.
+# preset: front-only
+
+services:
+  web:
+    port: 14300                  # when 14200 is taken on your machine
+  orders:
+    env: { LOG_LEVEL: debug }

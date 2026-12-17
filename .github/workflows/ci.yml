@@ -29,3 +29,24 @@ jobs:
         run: go test -race -timeout 20m ./...
       - name: Build
         run: go build ./cmd/lazydev
+
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: examples/shop/package-lock.json
+      - name: Install the dependencies of the demo
+        working-directory: examples/shop
+        run: npm ci
+      - name: Test the demo
+        run: go test -race -run TestDemo -v ./internal/e2e
+        env:
+          LAZYDEV_TEST_DEMO: 1

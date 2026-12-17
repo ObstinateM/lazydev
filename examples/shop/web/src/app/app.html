@@ -1,0 +1,62 @@
+<main>
+  <h1>Shop</h1>
+  <p>Each panel shows one API, and where its answer came from.</p>
+
+  <div class="panels">
+    <app-api-panel name="Catalog" [url]="urls.catalogUrl" [api]="shop.catalog">
+      @if (shop.catalog.hasValue()) {
+        @let catalog = shop.catalog.value();
+        @if (catalog.discount) {
+          <p class="sale">Sale: {{ catalog.discount }} % off</p>
+        }
+        <ul>
+          @for (product of catalog.products; track product.id) {
+            <li>
+              <span>{{ product.name }}</span>
+              <span class="number">{{ product.cents / 100 | currency: 'EUR' }}</span>
+              <button type="button" (click)="shop.order(product.id)">
+                Order<span class="hidden"> {{ product.name }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </app-api-panel>
+
+    <app-api-panel name="Orders" [url]="urls.ordersUrl" [api]="shop.orders">
+      @if (shop.orders.hasValue()) {
+        <ul>
+          @for (order of shop.orders.value().orders; track order.id) {
+            <li>
+              <span>
+                {{ order.product }}
+                <small>
+                  order {{ order.id }},
+                  @if (order.invoice; as invoice) {
+                    invoice <strong>{{ invoice.number }}</strong> with VAT
+                  } @else {
+                    no invoice
+                  }
+                </small>
+              </span>
+              <span class="number">{{ (order.invoice?.total ?? order.cents) / 100 | currency: 'EUR' }}</span>
+            </li>
+          }
+        </ul>
+      }
+    </app-api-panel>
+
+    <app-api-panel name="Billing" [url]="urls.billingUrl + ', passed on by ng serve'" [api]="shop.terms">
+      @if (shop.terms.hasValue()) {
+        @let terms = shop.terms.value();
+        <ul>
+          <li>Invoice numbers <span class="number">{{ terms.prefix }}-...</span></li>
+          <li>VAT <span class="number">{{ terms.vatRate }} %</span></li>
+          <li>To pay within <span class="number">{{ terms.days }} days</span></li>
+        </ul>
+      }
+    </app-api-panel>
+  </div>
+
+  <p>To switch one: <code>lazydev mode billing integration</code>, or <kbd>m</kbd> in the terminal UI.</p>
+</main>

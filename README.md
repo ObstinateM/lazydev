@@ -37,6 +37,8 @@ lazydev down               # stop everything
 lazydev ls                 # list the workspaces, see below
 ```
 
+For a small project with an Angular page, three Node.js services, Postgres and a fake integration environment, follow [examples/shop](examples/shop/README.md).
+
 ## Several workspaces
 
 A workspace is one of these files. LazyDev lists them all, in the terminal UI and with `lazydev ls`:

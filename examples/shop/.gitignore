@@ -1,0 +1,11 @@
+node_modules
+dist/
+.angular/
+
+# Written by LazyDev before each start, with the addresses of the moment.
+services/*/config.json
+web/proxy.conf.json
+web/src/environments/environment.development.ts
+
+# What belongs to one person.
+*.local.yaml
