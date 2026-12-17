@@ -83,6 +83,7 @@ func (e *Engine) answer(ctx context.Context, target selection, started []string,
 	if e.supervisor.Stopping() {
 		return api.ActionResult{}, errStopping
 	}
+	e.askGit(target.services)
 	result := api.ActionResult{Workspace: e.view(target), Failures: []api.Failure{}, Kept: append([]api.Kept{}, target.kept...)}
 	for i, service := range result.Workspace.Services {
 		if message := failure(service); message != "" && slices.Contains(started, target.services[i].ID) {
@@ -115,7 +116,7 @@ func (e *Engine) begin(id string, request api.ActionRequest, restart bool) (
 	whole, together := len(request.Services) == 0, useful(p)
 	for _, service := range target.services {
 		again := restart && runs(service)
-		reason, skipped := unresolved(variables(p, service)), p.skipped(service)
+		reason, skipped := e.unstartable(p, service), p.skipped(service)
 		switch {
 		case !p.local(service):
 			elsewhere = append(elsewhere, service)
@@ -211,7 +212,6 @@ func image(s *workspace.Service) *supervisor.Image {
 // spec is what the supervisor needs to run a service. given is the environment
 // of the client, or nil when no client asked for this start.
 func (e *Engine) spec(p plan, s *workspace.Service, given api.Environment) supervisor.Spec {
-	own := variables(p, s)
 	return supervisor.Spec{
 		Image:            image(s),
 		Seed:             e.seed(p, s, given),
@@ -221,8 +221,9 @@ func (e *Engine) spec(p plan, s *workspace.Service, given api.Environment) super
 		Command:          s.Command.Value,
 		Dir:              s.Dir,
 		Inherited:        e.inherited(s, given),
-		Env:              environment(own),
-		Problem:          unresolved(own),
+		Env:              environment(variables(p, s)),
+		Files:            written(p, s),
+		Problem:          unresolved(p, s),
 		Written:          settingsByName(s),
 		Port:             s.Port.Value,
 		Needs:            waitsFor(p, s),

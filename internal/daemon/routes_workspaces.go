@@ -58,6 +58,14 @@ func (s *server) workspaceRoutes(mux *http.ServeMux) {
 		return s.engine.Seed(r.Context(), r.PathValue("id"), request)
 	}))
 
+	mux.HandleFunc("POST /v1/workspaces/{id}/files/restore", s.answer(func(r *http.Request) (any, error) {
+		request, err := read[api.RestoreRequest](r)
+		if err != nil {
+			return nil, err
+		}
+		return s.engine.Restore(r.PathValue("id"), request)
+	}))
+
 	type action func(ctx context.Context, id string, request api.ActionRequest) (api.ActionResult, error)
 	for name, act := range map[string]action{
 		"up":      s.engine.Up,

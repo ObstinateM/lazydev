@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ObstinateM/lazydev/internal/api"
+	"github.com/ObstinateM/lazydev/internal/files"
 )
 
 // Spec is everything needed to run one service.
@@ -28,6 +29,8 @@ type Spec struct {
 	// Env comes from the workspace. It wins over Inherited, and over what Shell
 	// sets.
 	Env api.Environment
+	// Files are written right before each run.
+	Files []files.File
 	// Problem says why the service cannot start, or "". Nothing is tried then.
 	Problem string
 	// Port is the port that must be free before the start, or 0.

@@ -157,7 +157,7 @@ func TestLoadRefusesMistakesInConfigs(t *testing.T) {
 		reason       string
 	}{
 		{"unknown key", service("        prot: 3\n"), 8, 9,
-			`unknown key "prot" in config "debug" of service "orders", the known keys are: command, env, depends_on, ready`},
+			`unknown key "prot" in config "debug" of service "orders", the known keys are: command, env, files, depends_on, ready`},
 		{"key of the service only", service("        port: 3\n"), 8, 9, `unknown key "port" in config "debug" of service "orders"`},
 		{"empty", service(""), 7, 13, `config "debug" of service "orders" must be a map, not empty`},
 		{"command", service("        command: 3\n"), 8, 18, `command of config "debug" of service "orders" must be text, not "3"`},

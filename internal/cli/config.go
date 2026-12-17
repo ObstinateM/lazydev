@@ -20,7 +20,7 @@ func (a *app) configCommand() *cobra.Command {
 
   default    what the service has in the file, without any config
   <config>   a name under "configs" of the service: it changes command, env,
-             depends_on or ready, and keeps the rest
+             files, depends_on or ready, and keeps the rest
 
   lazydev config                    show the config of each service
   lazydev config orders             show the configs of orders, and what they change

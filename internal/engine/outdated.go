@@ -50,7 +50,7 @@ func outdated(p plan, s *workspace.Service, received supervisor.Spec) []string {
 	}
 	changed = slices.AppendSeq(changed, maps.Keys(before))
 	slices.Sort(changed)
-	return append(names, changed...)
+	return slices.Concat(names, changed, outdatedFiles(p, s, received.Files))
 }
 
 // warnings says what may surprise about the services of a selection.
@@ -70,11 +70,12 @@ func (e *Engine) warnings(target selection, sharing map[string]sharing) []string
 				chosen, s.Name, s.Using.Name))
 		}
 		all = append(all, e.sharedWarnings(p, s, sharing[s.ID])...)
+		all = append(all, e.fileWarnings(s)...)
 		if !p.starts(s) {
 			continue
 		}
 		status := e.supervisor.Status(s.ID)
-		if problem := unresolved(variables(p, s)); problem != "" && status.Error != problem {
+		if problem := e.unstartable(p, s); problem != "" && status.Error != problem {
 			all = append(all, fmt.Sprintf("%s cannot start: %s", s.Name, problem))
 		}
 		if status.State.Active() && sharing[s.ID].uses && len(outdated(p, s, status.Spec)) == 0 {
@@ -82,6 +83,13 @@ func (e *Engine) warnings(target selection, sharing map[string]sharing) []string
 		}
 		if seed := viewSeed(p, s, status); seed != nil && seed.Skipped != "" && status.Seed.Untold {
 			all = append(all, fmt.Sprintf("the seed of %s did not run: %s%s", s.Name, seed.Skipped, seedAdvice(p, s, sharing[s.ID])))
+		}
+	}
+	// The last valid version of a file does not say what the next one will.
+	if target.problem == nil && len(target.services) >= len(p.Services) {
+		for _, f := range e.leftFiles(p.Workspace) {
+			all = append(all, fmt.Sprintf("LazyDev changed %s, and the workspace file does not mention it any more. "+
+				"To put the original back: lazydev files restore", f.Path))
 		}
 	}
 	return all
@@ -96,7 +104,7 @@ func (e *Engine) warnings(target selection, sharing map[string]sharing) []string
 // a warning.
 func (e *Engine) absent(p plan, s *workspace.Service) []string {
 	var seen, all []string
-	for _, r := range references(s) {
+	for _, r := range references(p, s) {
 		other := p.Service(r.Name)
 		if other == s || slices.Contains(seen, r.Name) || slices.Contains(declared(s), r.Name) {
 			continue

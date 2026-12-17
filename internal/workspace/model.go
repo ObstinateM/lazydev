@@ -43,6 +43,10 @@ type Service struct {
 	Port  Field[int]
 	// Env has the variables, whose values may refer to other services.
 	Env map[string]Field[expand.Text]
+	// Files are written before each start.
+	Files []*File
+	// scope is what its texts can refer to.
+	scope scope
 	// Container is empty for a service that runs a command of this machine.
 	Container
 

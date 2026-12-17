@@ -26,18 +26,22 @@ func (d *decoder) workspace(ws *Workspace, root *yaml.Node) {
 	for _, service := range ws.Services {
 		for _, config := range service.Configs {
 			s := config.Service
-			s.Origin = ws.Name
+			s.Origin, s.scope = ws.Name, d.scope()
 			if !s.Shell.IsSet() && !s.IsImage() {
 				s.Shell = ws.Shell
 			}
 		}
-		if seed := service.Seed; seed != nil && !seed.Shell.IsSet() {
-			seed.Shell = ws.Shell
+		if seed := service.Seed; seed != nil {
+			seed.scope = d.scope()
+			if !seed.Shell.IsSet() {
+				seed.Shell = ws.Shell
+			}
 		}
 	}
 	d.include(ws)
 	d.dependencies(ws)
 	d.references(ws)
+	d.targets(ws)
 	if len(ws.Services) == 0 && len(d.problems) == 0 && !d.incomplete {
 		d.fail(root, "the workspace has no services")
 	}

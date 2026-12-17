@@ -23,6 +23,7 @@ var serviceKeys = []key[Service]{
 	{"data", decodeData},
 	{"seed", decodeSeed},
 	{"env", decodeEnv},
+	{"files", decodeFiles},
 	{"config", func(d *decoder, s *Service, v *yaml.Node) { s.Config = d.text(v, s.what("config")) }},
 	{"configs", func(d *decoder, _ *Service, v *yaml.Node) { d.pending = v }},
 	{"mode", func(d *decoder, s *Service, v *yaml.Node) { s.Mode = d.text(v, s.what("mode")) }},
@@ -69,6 +70,11 @@ func (d *decoder) service(file string, e entry) *Service {
 
 // check looks at what depends on several keys of a definition.
 func (d *decoder) check(s *Service, found map[string]bool) {
+	for _, f := range s.Files {
+		if f.Template.IsSet() {
+			f.Template.Value = resolve(s.Dir, f.Template.Value)
+		}
+	}
 	d.start(s, found)
 	d.container(s, found)
 }

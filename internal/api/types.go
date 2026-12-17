@@ -117,9 +117,9 @@ type Service struct {
 	// Configs has all those that can be chosen, default first.
 	Configs []NamedConfig `json:"configs"`
 	// Outdated names what a service that runs was started with, and would not be
-	// any more: variables by their name, or command, path, port, shell, image,
-	// container_port, data, depends_on, ready and mode. A restart applies the
-	// new values.
+	// any more: variables by their name, files by their target, or command, path,
+	// port, shell, image, container_port, data, depends_on, ready and mode. A
+	// restart applies the new values.
 	Outdated []string `json:"outdated"`
 	// Differs names in the same way what the service has because another
 	// workspace started it, with its own modes and configs. A restart from here
@@ -151,7 +151,9 @@ type Service struct {
 	// them.
 	Data []string `json:"data"`
 	// Seed is null for a service that has none in the file.
-	Seed      *Seed      `json:"seed"`
+	Seed *Seed `json:"seed"`
+	// Files are written by LazyDev before the service starts.
+	Files     []File     `json:"files"`
 	Command   string     `json:"command"`
 	Path      string     `json:"path"`
 	StartedAt *time.Time `json:"started_at"`

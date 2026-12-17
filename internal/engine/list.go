@@ -200,6 +200,9 @@ func (e *Engine) Open(request api.OpenRequest) (api.Workspace, error) {
 	if id == "" {
 		return api.Workspace{}, translate(problem)
 	}
+	if target, err := e.selection(id, nil, false); err == nil {
+		e.askGit(target.services)
+	}
 	ws, err := e.Workspace(id, nil)
 	if err == nil && problem != nil && len(ws.Services) == 0 {
 		public := translate(problem)

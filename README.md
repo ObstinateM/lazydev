@@ -104,7 +104,7 @@ When something fails:
 
 `lazydev down` stops a service after those that need it. `lazydev down orders-db` stops only the database, and leaves what needs it running.
 
-A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for the whole workspace, or with its name. When it is only needed by the service that you start, it runs if it has not succeeded since the last `lazydev down` or the start of the daemon. So `lazydev restart orders` does not run the migrations again, unless their command or their variables changed, for example the address of the database.
+A task runs each time you ask for it: with `lazydev up` or `lazydev restart` for the whole workspace, or with its name. When it is only needed by the service that you start, it runs if it has not succeeded since the last `lazydev down` or the start of the daemon. So `lazydev restart orders` does not run the migrations again, unless their command, their variables or their files changed, for example the address of the database.
 
 ## Local or remote
 
@@ -154,7 +154,7 @@ LazyDev remembers the choice for this workspace, even when the daemon restarts, 
 - The URL of a remote is the one of the file, with its path, and without a slash at the end. So `${billing.url}/invoices` works in every mode.
 - When that URL has no port, `port` is 80 for http and 443 for https. With another scheme, such as `redis://`, write the port if something uses it.
 - A local service without a `port` has no address, so using one is an error too.
-- References work in `env`. `$${` writes a literal `${`. In a `command`, `${NAME}` is left to the shell.
+- References work in `env` and in [`files`](#config-files). `$${` writes a literal `${`. In a `command`, `${NAME}` is left to the shell.
 
 A remote service counts as ready for `depends_on`. One that is `off` is done without, except when something uses its address: that service does not start, and says why. What only a remote or `off` service needs does not start either: with `billing` in integration, `lazydev up` leaves `billing-db` alone.
 
@@ -178,7 +178,7 @@ services:
     allow_remote: true      # it also runs when orders-db is remote
 ```
 
-LazyDev only knows what the file says. A task that finds the database in another way, such as a `.env` file, needs that database in its `depends_on` to be skipped.
+LazyDev only knows what the file says. A task that finds the database in another way, such as a `.env` file that LazyDev does not write, needs that database in its `depends_on` to be skipped.
 
 ### Docker images
 
@@ -190,6 +190,123 @@ A service with an `image` has the same modes, `remotes` and `${...}`. See [Datab
 - Without Docker Desktop, on Linux, a container only reaches the services that listen on every address, such as `0.0.0.0`. The other images are out of its reach, since their port is only open on `127.0.0.1`.
 - A database that is remote or `off` has no container here, and its local data waits for its return. `lazydev db reset` and `D` refuse it, so that nobody takes the local data for the remote one.
 - The port of an image answers on `127.0.0.1` only. Node 17 to 19 try `::1` first for `localhost` and stop there: with them, write `127.0.0.1:${orders-db.port}`.
+
+## Config files
+
+Some tools do not read variables. With `files`, LazyDev writes the addresses in the file that they read, right before each start:
+
+```yaml
+name: shop
+services:
+  web:
+    path: apps/web
+    command: pnpm start
+    port: 4200
+    files:
+      - target: src/environments/environment.development.ts
+        template: environment.lazydev.ts.tmpl
+  orders:
+    path: apps/orders
+    command: pnpm start:dev
+    port: 3001
+    files:
+      - target: .env
+        set: { BILLING_URL: "${billing.url}" }
+      - target: config/local.json
+        set: { services.billing.url: "${billing.url}", services.billing.retries: 3 }
+  billing:
+    path: apps/billing
+    command: pnpm start:dev
+    port: 3002
+    remotes: { integration: https://billing.int.example.com }
+```
+
+`target` is the file to write, relative to the folder of the service. It must stay inside that folder. Each entry has one of these:
+
+| Key | What LazyDev writes |
+| --- | --- |
+| `template` | The whole file, from a model with `${billing.url}` in it. The path is relative to the folder of the service too, but the model may be elsewhere. |
+| `content` | The same, with the text of the model in the workspace file. |
+| `set` | Only the keys that it names, in a `.env`, JSON or YAML file. Every other byte stays: comments, order, quotes, indentation, line endings. The file is created when it does not exist. |
+
+After a change of mode, the service shows as `outdated` with the name of the file, and a restart writes it again. A content that is already right is not written, so a watcher does not wake up for nothing. A file is replaced in one step, so nobody reads half of it.
+
+When a template is missing, or a target cannot be read or written, the error names the file and the service does not start. All the files are checked before the first one changes.
+
+### The Angular example
+
+`ng generate environments` makes the two files, and `fileReplacements` in `angular.json` takes the second one in development. Write the model next to them, as `apps/web/environment.lazydev.ts.tmpl`:
+
+```ts
+export const environment = {
+  production: false,
+  billingUrl: '${billing.url}',
+  invoice: (id: string) => `/invoices/$${id}`,
+};
+```
+
+In a template, `$${` writes a literal `${`. Any other `${...}` must be an address such as `${billing.url}`: a name that LazyDev does not know is an error with its line, and not a text that it lets through. Otherwise a typing mistake would end in your code.
+
+### Your files are safe
+
+LazyDev writes in your project, so it never replaces something that it did not write without a copy.
+
+- **The original.** Before its first change, LazyDev copies the file to the `files` folder of `~/.local/state/lazydev`, which only you can read. `lazydev files restore` puts it back, with its rights. A file that did not exist is removed.
+- **You edit the file, with `set`.** Your changes stay. LazyDev only changes its own keys, also in the next starts.
+- **You edit the file, with `template` or `content`.** The next start writes the whole file again. Your version goes to the same folder first, and a warning says where until the start after. To change the file for good, edit the model.
+- **A pull or another branch brings a new version.** When git tracks the file and says that it has no changes, this version is the new original.
+- **Restore after an edit.** The original does not have your changes, so the restore leaves the file alone and says so. `--yes` restores it and keeps a copy of your version.
+- **You delete the file.** The next start writes it again, and a restore still brings the original back.
+- **An editor saves at the same moment.** LazyDev begins again with what was saved.
+- **Links.** A link is followed and stays a link, as long as it leads to a place inside the folder of the service. Otherwise the start is refused.
+- **Rights.** A file keeps its rights. A read-only file is not written, and the start says so.
+- **A crash or a full disk.** You have the old file or the new one, never a mix.
+
+`lazydev down` leaves the files as they are, so that your editor and your tools agree with the last run. LazyDev keeps the original and the 19 last versions that it replaced.
+
+```sh
+lazydev files                           # each file, its state, and what git does with it
+lazydev files restore                   # every file of the workspace, as before LazyDev
+lazydev files restore orders .env       # one of them
+```
+
+### Files that git tracks
+
+The values change with each mode, so they should not end up in a commit. When git tracks the target, LazyDev writes it all the same, and `lazydev status` and the terminal UI show a warning. They also do for a new file that `.gitignore` does not name. You can:
+
+- take the file out of git and name it in `.gitignore`. `git rm --cached` does not delete it from your disk, but a pull deletes it for your colleagues;
+- tell git not to look at your changes, with `git update-index --skip-worktree <file>`. The warning stops too;
+- run `lazydev files restore` before you commit.
+
+### The keys of set
+
+For a `.env` file, a key is the name of a variable. For JSON and YAML, it is a path:
+
+| Key | What it names |
+| --- | --- |
+| `services.billing.url` | `url` in `billing` in `services`. The maps that are missing are created. |
+| `servers[0].url` | `url` in the first entry of the list `servers`. The entry must exist. |
+| `level.org\.hibernate` | `org.hibernate` in `level`. `\.`, `\[`, `\]` and `\\` stand for the character itself. |
+
+The name of the target tells the format: `.env`, `.env.local`, `test.env`, `.json`, `.yaml`, `.yml`. For another name, add `format: env`, `json` or `yaml`. For another format, use a template.
+
+**Types.** In JSON and YAML, the value takes the type that the key has now: a port that was the text `"3002"` stays a text. For a new key, or when the value does not fit that type, the workspace file decides: `3` is a number, `true` a boolean, `"3"` a text. `"${billing.port}"` alone is a number, although YAML needs the quotes. To force a type, write `!!str`, `!!int` or `!!bool` before the value.
+
+**JSON with comments**, as in `tsconfig.json`, works, with its last commas too. JSON5 is refused.
+
+**.env files.** `export` stays, and so does a comment after the value. The quotes stay when the value suits them, and come when it needs some. A variable that is there twice changes in its last place, the one that counts.
+
+**YAML** is refused, with a message, where a change could damage the rest: several documents in one file, a value inside an anchor or an alias, a text on several lines. Use a template there.
+
+### Good to know
+
+- Two services may write the same file when they give it the same content, or with `set`, when they agree on the keys that both have. Otherwise the workspace file is refused.
+- Two workspaces that do not include each other may write the same file too. LazyDev then keeps the original and your own changes as always, the last start decides about the values, and while both services run, each workspace shows a warning.
+- In an [included](#share-services-between-workspaces) file, `target` and `template` stay relative to that file, and a template only sees the services that the file sees.
+- While nobody else changes the file, `set` starts from the original each time. So a key that you take out of `set` goes back to its first value.
+- A shared service has one set of files. They have the values of the workspace that started it, as its variables do: another workspace that uses it does not write them again.
+- A file that you take out of the workspace file stays as it is. A warning says so, and `lazydev files restore` puts the original back.
+- A service with an `image` cannot have `files`, because the container does not see your project. Give it the values in `env`.
 
 ## Named configs
 
@@ -233,8 +350,9 @@ The service without any config is called `default`. `config: debug` next to `con
 | `command` | Replaces the command. |
 | `depends_on` | Replaces the whole list. `[]` empties it. |
 | `ready` | Replaces the whole check, with its `timeout`. `{}` goes back to the port. |
+| `files` | Replaces the whole list. `[]` empties it. The next start puts back the original of a file that only another config writes, unless somebody changed it since. |
 
-These are the only keys, also for an image. The others, such as `port`, `image`, `data` or `seed`, would change the address of the service or the data that it keeps.
+These are the only keys. An image has the same ones, without `files`. The others, such as `port`, `image`, `data` or `seed`, would change the address of the service or the data that it keeps.
 
 The mode says where a service runs, and the config how it is set up. They are two separate choices: the config of a remote or `off` service waits until it is `local` again.
 
@@ -374,7 +492,7 @@ In a project, its workspace is selected. Elsewhere, what runs comes first. Movin
 
 The mouse selects, scrolls and changes tab. The smallest terminal is 50 columns by 12 lines.
 
-The Services and Databases panels show the mode of each service, and `outdated` when a restart would give it something new. In a narrow panel, `local` is the first thing to go. A config that is not the one of the file comes after the mode, as `+debug`. The Config tab has the variables that the service receives from the file, with their final value. For a service with configs, it also has the other keys that a config can change, and says which config gives each value.
+The Services and Databases panels show the mode of each service, and `outdated` when a restart would give it something new. In a narrow panel, `local` is the first thing to go. A config that is not the one of the file comes after the mode, as `+debug`. The Config tab has the variables that the service receives from the file, with their final value, and the [files](#config-files) that LazyDev writes for it. For a service with configs, it also has the other keys that a config can change, and says which config gives each value.
 
 | Symbol | State |
 | --- | --- |
@@ -527,7 +645,7 @@ The whole command runs inside the prefix, in the folder of the service. What `en
 
 The first command starts a daemon, one per user, which owns the services. They keep running when the terminal closes. Stopping a service stops every process that it started: first with SIGTERM, then by force after 10 seconds. If the daemon crashes, the next command starts a new one, which stops the processes and the containers left behind.
 
-The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state, the list of recent workspaces and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. What the services print is written there, in the `logs` folder. The daemon has a log of its own, `daemon.log`, limited to 1 MB plus the 1 MB before it in `daemon.log.1`.
+The daemon listens on a Unix socket that only you can open, never on a TCP port. The socket, the state, the list of recent workspaces, the originals of the [files](#config-files) that LazyDev changed and the logs live in `~/.local/state/lazydev`. Set `LAZYDEV_HOME` to move them, for example to run a second and separate LazyDev. The environment of your terminal is not written there: the daemon keeps it in memory. What the services print is written there, in the `logs` folder. The daemon has a log of its own, `daemon.log`, limited to 1 MB plus the 1 MB before it in `daemon.log.1`.
 
 ## Status for scripts
 
@@ -557,7 +675,7 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `services[].url` | Where the other services reach it in its current mode. |
 | `services[].config`, `services[].default_config` | `default` or the name of a config: the current one, and the one of the file. |
 | `services[].configs` | Those that can be chosen, each with its `name` and its `changes`: the names of the variables and of the other keys that it sets. |
-| `services[].outdated` | What changed since its start: names of variables, or `command`, `path`, `port`, `shell`, `image`, `container_port`, `data`, `depends_on`, `ready` and `mode`. |
+| `services[].outdated` | What changed since its start: names of variables, targets of `files`, or `command`, `path`, `port`, `shell`, `image`, `container_port`, `data`, `depends_on`, `ready` and `mode`. |
 | `services[].differs` | The same for what it has because another workspace started it with other choices. |
 | `services[].skipped` | Why a task does not run in the current modes. Empty unless its state is `skipped`. |
 | `services[].state` | One of the states below. More may come. |
@@ -572,6 +690,11 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `services[].container` | The name of the container while it runs, or `""`. |
 | `services[].data` | The folders of the container that are kept. |
 | `services[].seed` | The command that fills a new database, or `null`. An object with `command`, `path`, `done`, `skipped` and `error`. `done` is `null` when the database does not run. `skipped` says why the seed did not run by itself, and `error` why the last one failed. |
+| `services[].files` | The files that LazyDev writes before the start, without their values. |
+| `services[].files[].target`, `services[].files[].path` | As in the file, and absolute. |
+| `services[].files[].source` | `template`, `content` or `set`, or `original` when only another config writes it and the next start puts the original back. |
+| `services[].files[].state` | `untouched`: nothing from LazyDev is in it. `generated`: it is as LazyDev wrote it. `edited`: somebody changed it since. `deleted`: somebody removed it. |
+| `services[].files[].git` | `tracked`, `ignored`, `untracked` for a file that git shows as new, `hidden` when git was told not to look at its changes, or `""`. |
 | `services[].started_at`, `services[].stopped_at` | RFC 3339 dates, or `null`. |
 | `services[].exit_code` | The code of the last run that ended, or `null`. It is 128+n after signal n. |
 | `services[].error` | Why the service failed, or could not be stopped. Empty when the exit code says it all. |

@@ -94,12 +94,14 @@ func (s *Subscription) add(id string) {
 	}
 }
 
-// serviceChanged marks the workspaces that show a service.
+// serviceChanged marks the workspaces that show a service, or another one that
+// writes the same files: each of them tells what the other one does.
 func (e *Engine) serviceChanged(service string) {
+	services := append(e.files.Sharing(service), service)
 	e.mu.Lock()
 	var ids []string
 	for id, o := range e.opened {
-		if o.shows(service) {
+		if slices.ContainsFunc(services, o.shows) {
 			ids = append(ids, id)
 		}
 	}

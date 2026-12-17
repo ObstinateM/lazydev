@@ -61,6 +61,7 @@ func (e *Engine) viewService(p plan, s *workspace.Service, shared sharing) api.S
 		Image:      s.Image.Value,
 		Container:  status.Container,
 		Data:       s.DataPaths(),
+		Files:      e.viewFiles(s),
 		Port:       optional(s.Port.Value),
 		Command:    s.Command.Value,
 		Path:       s.Dir,

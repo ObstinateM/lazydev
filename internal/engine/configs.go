@@ -16,7 +16,7 @@ import (
 func newPlan(ws *workspace.Workspace, chosen choices.Workspace) plan {
 	now := *ws
 	now.Services = withConfigs(ws.Services, chosen)
-	return plan{Workspace: &now, choices: chosen}
+	return plan{Workspace: &now, choices: chosen, templates: newTemplates()}
 }
 
 // withConfigs returns the definition that each service has with its config. A
@@ -71,6 +71,7 @@ type setting struct{ name, value string }
 func settings(s *workspace.Service) []setting {
 	return []setting{
 		{"command", s.Command.Value},
+		{"files", joinNames(targets(s.Files))},
 		{"depends_on", joinNames(slices.Sorted(slices.Values(declared(s))))},
 		{"ready", s.Ready.String()},
 	}

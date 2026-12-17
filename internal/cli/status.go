@@ -53,9 +53,9 @@ or "" means that there is no value.
     default_config  the one of the file
     configs         those it can have, a list of name and changes, which are
                     the names of what the config sets
-    outdated        what changed since its start: variables by name, or
-                    command, path, port, shell, image, container_port, data,
-                    depends_on, ready and mode
+    outdated        what changed since its start: variables by name, files by
+                    target, or command, path, port, shell, image,
+                    container_port, data, depends_on, ready and mode
     skipped         why a task does not run in the current modes
     state           stopped
                     waiting     for what it needs, see missing
@@ -85,6 +85,11 @@ or "" means that there is no value.
                     not run
       skipped       why the seed did not run by itself
       error         why the last seed failed
+    files           those that LazyDev writes before the start, a list of:
+      target, path  as in the file, and absolute
+      source        template, content or set
+      state         untouched, generated, edited or deleted, see "lazydev files"
+      git           tracked, untracked, ignored, hidden, or ""
     started_at      RFC 3339 dates
     stopped_at
     exit_code       of the last run that ended, 128+n after signal n

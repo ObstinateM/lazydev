@@ -33,7 +33,7 @@ func useful(p plan) []*workspace.Service {
 	}
 	return p.reach(first, func(name string) []string {
 		all := needs(p, name)
-		for _, r := range references(p.Service(name)) {
+		for _, r := range references(p, p.Service(name)) {
 			if p.local(p.Service(r.Name)) {
 				all = append(all, r.Name)
 			}

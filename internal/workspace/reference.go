@@ -3,6 +3,7 @@ package workspace
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -71,28 +72,62 @@ func (d *decoder) within(node *yaml.Node, offset int) Pos {
 	return start
 }
 
-// references checks what every text refers to. A reference is refused when no
-// mode can ever give it a value. When only the current mode cannot, that is an
-// error of the start.
+// references checks what every text refers to.
 func (d *decoder) references(ws *Workspace) {
 	for _, u := range d.uses {
 		target := ws.Service(u.Name)
 		if d.incomplete && (target == nil || target.Pos.File != d.file) {
 			continue
 		}
-		gives := func(field string) bool {
-			return slices.ContainsFunc(target.Modes(), func(mode string) bool { return target.Address(mode).Field(field) != "" })
-		}
-		switch {
-		case target == nil:
-			d.add(u.pos, "%s uses %s, but no service is named %q. %s", u.what, u.Reference, u.Name, d.known(ws))
-		case !slices.Contains(AddressFields, u.Field):
-			d.add(u.pos, "%s uses %s, but the fields of a service are: %s", u.what, u.Reference, strings.Join(AddressFields, ", "))
-		case !gives("url"):
-			d.add(u.pos, "%s uses %s, but %q has neither a port nor a remote, so it has no address", u.what, u.Reference, u.Name)
-		case !gives(u.Field):
-			d.add(u.pos, "%s uses %s, but %q has no port in any mode. Write it in the address of its remote %q",
-				u.what, u.Reference, u.Name, target.Remotes[0].Name)
+		if problem := d.scope().check(u.Reference); problem != "" {
+			d.add(u.pos, "%s uses %s", u.what, problem)
 		}
 	}
+}
+
+// scope is what a file can refer to: its own services and those of the files
+// that it includes. This is the same when another file includes it.
+type scope struct {
+	ws *Workspace
+	// included tells that the file was reached through another one, so that the
+	// person may expect the services of that one.
+	included bool
+}
+
+func (d *decoder) scope() scope { return scope{d.ws, len(d.parents) > 0} }
+
+// known ends the message about a name that does not exist.
+func (s scope) known() string {
+	names := make([]string, len(s.ws.Services))
+	for i, service := range s.ws.Services {
+		names[i] = service.Name
+	}
+	text := "The services are: " + strings.Join(names, ", ")
+	if s.included {
+		text += ". A file only sees its own services and those of the files that it includes"
+	}
+	return text
+}
+
+// Check says what is wrong with a reference in a text of this service, or "".
+// It is refused when no mode can ever give it a value. When only the current
+// mode cannot, that is an error of the start.
+func (s *Service) Check(r expand.Reference) string { return s.scope.check(r) }
+
+func (s scope) check(r expand.Reference) string {
+	target := s.ws.Service(r.Name)
+	gives := func(field string) bool {
+		return slices.ContainsFunc(target.Modes(), func(mode string) bool { return target.Address(mode).Field(field) != "" })
+	}
+	switch {
+	case target == nil:
+		return fmt.Sprintf("%s, but no service is named %q. %s", r, r.Name, s.known())
+	case !slices.Contains(AddressFields, r.Field):
+		return fmt.Sprintf("%s, but the fields of a service are: %s", r, strings.Join(AddressFields, ", "))
+	case !gives("url"):
+		return fmt.Sprintf("%s, but %q has neither a port nor a remote, so it has no address", r, r.Name)
+	case !gives(r.Field):
+		return fmt.Sprintf("%s, but %q has no port in any mode. Write it in the address of its remote %q", r, r.Name, target.Remotes[0].Name)
+	}
+	return ""
 }
