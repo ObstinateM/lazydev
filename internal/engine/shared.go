@@ -32,6 +32,7 @@ func (e *Engine) sharing(target selection) map[string]sharing {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	id, all := target.plan.ID, map[string]sharing{}
+	plans := map[*opened]*plan{}
 	for _, s := range target.services {
 		users := e.users(s.ID)
 		others := e.others(id, s.ID)
@@ -45,14 +46,16 @@ func (e *Engine) sharing(target selection) map[string]sharing {
 			}
 			now.starter = &refs([]*opened{o})[0]
 			if o.definition.ID != id && has(o.definition, s) {
-				p := e.planOf(o)
-				now.plan = &p
+				if plans[o] == nil {
+					p := e.planOf(o)
+					plans[o] = &p
+				}
+				now.plan = plans[o]
 			}
 		}
 		var with []*opened
 		for other, o := range e.opened {
-			listed := e.active(o) || o.personal != "" || !o.openedAt.IsZero()
-			if other != id && listed && has(o.definition, s) {
+			if other != id && e.lists(o) && has(o.definition, s) {
 				with = append(with, o)
 			}
 		}

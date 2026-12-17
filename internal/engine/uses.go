@@ -287,13 +287,13 @@ func notRestarted(name, users string) string {
 }
 
 // called names workspaces as the beginning of a sentence, such as "shop uses it".
-// When a name is not enough, the file follows. e.mu is held.
+// When two workspaces of the list have the name, the file follows. e.mu is held.
 func (e *Engine) called(users []*opened) string {
 	names := make([]string, len(users))
 	for i, o := range users {
 		names[i] = o.definition.Name
 		for _, other := range e.opened {
-			if other != o && other.definition.Name == o.definition.Name {
+			if other != o && e.lists(other) && other.definition.Name == o.definition.Name {
 				names[i] = fmt.Sprintf("%s (%s)", o.definition.Name, o.definition.File)
 			}
 		}

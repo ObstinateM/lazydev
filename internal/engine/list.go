@@ -139,6 +139,12 @@ func (e *Engine) read(path, lastName string) (id string, problem error) {
 	return definition.ID, problem
 }
 
+// lists tells whether a workspace is in the list. The others are known from
+// earlier, and nobody sees them. e.mu is held.
+func (e *Engine) lists(o *opened) bool {
+	return e.active(o) || o.personal != "" || !o.openedAt.IsZero()
+}
+
 // order returns the ids of the list: first what runs, then the last opened,
 // then the rest by name.
 func (e *Engine) order() []string {
@@ -152,11 +158,10 @@ func (e *Engine) order() []string {
 	defer e.mu.Unlock()
 	var all []place
 	for id, o := range e.opened {
-		active := e.active(o)
 		switch {
-		case active:
+		case e.active(o):
 			all = append(all, place{id, 0, o})
-		case o.personal != "" || !o.openedAt.IsZero():
+		case e.lists(o):
 			all = append(all, place{id, 1, o})
 		}
 	}

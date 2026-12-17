@@ -275,6 +275,25 @@ func TestForgetAWorkspaceWhoseServiceRunsForAnother(t *testing.T) {
 	}
 }
 
+// A name that two workspaces of the list have is not enough to find one.
+func TestWhoUsesAServiceWhenTwoWorkspacesHaveItsName(t *testing.T) {
+	m := newTeam(t, "", two())
+	m.write("old/blog", "services: { site: { command: sleep 1000 } }\n")
+	m.open("old/blog")
+	m.up("blog")
+	expect := func(want string) {
+		t.Helper()
+		if kept := m.down("shop", "db"); len(kept) != 1 || !strings.Contains(kept[0].Message, want) {
+			t.Errorf("kept = %+v, want %s", kept, want)
+		}
+	}
+	expect("because blog (" + filepath.Join(m.dir, "blog.yaml") + ") uses it.")
+	if _, err := m.client.Forget(t.Context(), api.OpenRequest{Dir: m.dir, File: "old/blog.yaml"}); err != nil {
+		t.Fatal(err)
+	}
+	expect("because blog uses it.")
+}
+
 // An edit never stops anything, so a workspace can stop what it started.
 func TestAFileThatLosesItsInclude(t *testing.T) {
 	m := newTeam(t, "", two())
