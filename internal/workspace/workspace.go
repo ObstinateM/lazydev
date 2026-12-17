@@ -17,6 +17,7 @@ var (
 var workspaceKeys = []key[Workspace]{
 	{"name", decodeName},
 	{"shell", func(d *decoder, ws *Workspace, v *yaml.Node) { ws.Shell = d.shell(v, "shell of the workspace") }},
+	{"include", decodeInclude},
 	{"services", decodeServices},
 }
 
@@ -24,14 +25,17 @@ func (d *decoder) workspace(ws *Workspace, root *yaml.Node) {
 	decodeKeys(d, ws, root, "the workspace", workspaceKeys)
 	for _, service := range ws.Services {
 		for _, config := range service.Configs {
-			if s := config.Service; !s.Shell.IsSet() && !s.IsImage() {
+			s := config.Service
+			s.Origin = ws.Name
+			if !s.Shell.IsSet() && !s.IsImage() {
 				s.Shell = ws.Shell
 			}
 		}
 	}
+	d.include(ws)
 	d.dependencies(ws)
 	d.references(ws)
-	if len(ws.Services) == 0 && len(d.problems) == 0 {
+	if len(ws.Services) == 0 && len(d.problems) == 0 && !d.incomplete {
 		d.fail(root, "the workspace has no services")
 	}
 }

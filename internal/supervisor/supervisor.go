@@ -108,9 +108,15 @@ func (s *Supervisor) Restart(asked, needed []Spec) error {
 // that need it. It is not an error when a service does not run. The result has
 // the services that could not be stopped.
 func (s *Supervisor) Stop(ids []string) map[string]error {
+	return s.StopUnless(ids, func(string) bool { return false })
+}
+
+// StopUnless is Stop, except for the services that somebody still needs. The
+// question comes once no start is under way: a later one waits for the stop.
+func (s *Supervisor) StopUnless(ids []string, needed func(id string) bool) map[string]error {
 	held, release := s.hold(ids)
 	defer release()
-	return s.stop(held, ids, s.stopped)
+	return s.stop(held, slices.DeleteFunc(slices.Clone(ids), needed), s.stopped)
 }
 
 // StopAll ends every service and refuses to start any after that.

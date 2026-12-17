@@ -75,19 +75,17 @@ func (d *decoder) within(node *yaml.Node, offset int) Pos {
 // mode can ever give it a value. When only the current mode cannot, that is an
 // error of the start.
 func (d *decoder) references(ws *Workspace) {
-	names := make([]string, len(ws.Services))
-	for i, service := range ws.Services {
-		names[i] = service.Name
-	}
 	for _, u := range d.uses {
 		target := ws.Service(u.Name)
+		if d.incomplete && (target == nil || target.Pos.File != d.file) {
+			continue
+		}
 		gives := func(field string) bool {
 			return slices.ContainsFunc(target.Modes(), func(mode string) bool { return target.Address(mode).Field(field) != "" })
 		}
 		switch {
 		case target == nil:
-			d.add(u.pos, "%s uses %s, but no service is named %q. The services are: %s",
-				u.what, u.Reference, u.Name, strings.Join(names, ", "))
+			d.add(u.pos, "%s uses %s, but no service is named %q. %s", u.what, u.Reference, u.Name, d.known(ws))
 		case !slices.Contains(AddressFields, u.Field):
 			d.add(u.pos, "%s uses %s, but the fields of a service are: %s", u.what, u.Reference, strings.Join(AddressFields, ", "))
 		case !gives("url"):

@@ -5,37 +5,36 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"os"
 
 	"go.yaml.in/yaml/v4"
 )
 
-// Load reads a workspace file. A file with mistakes gives a Problems error.
+// Load reads a workspace file and those that it includes. Mistakes in any of
+// them give a Problems error.
 func Load(path string) (*Workspace, error) {
+	ws, _, err := Read(path)
+	return ws, err
+}
+
+// Read is Load for a caller that keeps the workspace up to date. It also returns
+// the files that it looked at, after an error too.
+func Read(path string) (*Workspace, Sources, error) {
+	l := &loader{files: map[string]*decoder{}, sources: Sources{sourceAt(path)}}
 	file, err := canonical(path)
 	if err != nil {
-		return nil, err
+		return nil, l.sources, err
 	}
-	data, err := os.ReadFile(file)
+	d, err := l.file(file, nil, nil)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, notFoundError("no workspace file at " + file)
+		return nil, l.sources, notFoundError("no workspace file at " + file)
 	}
 	if err != nil {
-		return nil, err
+		return nil, l.sources, err
 	}
-
-	d := &decoder{file: file, source: data}
-	root := d.parse(data)
-	if root == nil {
-		return nil, d.problems
+	if problems := l.problems(); len(problems) > 0 {
+		return nil, l.sources, problems
 	}
-	ws := &Workspace{ID: idOf(file), Name: defaultName(file), File: file}
-	d.workspace(ws, root)
-	if len(d.problems) > 0 {
-		d.problems.sort()
-		return nil, d.problems
-	}
-	return ws, nil
+	return d.ws, l.sources, nil
 }
 
 // parse returns the top node of the only document, or nil after it recorded a

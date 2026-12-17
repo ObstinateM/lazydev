@@ -29,22 +29,34 @@ func (p Pos) compare(other Pos) int {
 type Problem struct {
 	Pos     Pos
 	Message string
+	// Route has the places that include the file, the nearest first. It is empty
+	// for the file that was asked for.
+	Route []Pos
 }
 
 func (p Problem) String() string { return p.Pos.String() + ": " + p.Message }
 
 // Problems is the error returned for a file that was found but refused. It
-// holds every mistake, in the order of the file.
+// holds every mistake, file by file and in the order of each one.
 type Problems []Problem
 
+// Error has one line for each problem. The route to a file comes once, after the
+// last problem of that file.
 func (p Problems) Error() string {
-	lines := make([]string, len(p))
+	var lines []string
 	for i, problem := range p {
-		lines[i] = problem.String()
+		lines = append(lines, problem.String())
+		if i+1 < len(p) && p[i+1].Pos.File == problem.Pos.File {
+			continue
+		}
+		for _, include := range problem.Route {
+			lines = append(lines, "  included by "+include.String())
+		}
 	}
 	return strings.Join(lines, "\n")
 }
 
+// sort is for the problems of one file.
 func (p Problems) sort() {
 	slices.SortStableFunc(p, func(a, b Problem) int { return a.Pos.compare(b.Pos) })
 }

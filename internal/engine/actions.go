@@ -28,25 +28,24 @@ func (e *Engine) Restart(ctx context.Context, id string, request api.ActionReque
 	return e.launch(ctx, id, request, true)
 }
 
-// Down stops the services and all their processes. It also works when the
-// file became invalid.
+// Down stops the services and all their processes, except for what other
+// workspaces use. It also works when the file became invalid.
 func (e *Engine) Down(_ context.Context, id string, request api.ActionRequest) (api.ActionResult, error) {
 	// A service that left the file can be stopped, not started.
 	target, err := e.selection(id, request.Services, true)
 	if err != nil {
 		return api.ActionResult{}, err
 	}
-	failures := e.stop(target.services)
-	return api.ActionResult{Workspace: e.view(target), Failures: failures}, nil
-}
-
-// stop ends services, and returns those that could not be.
-func (e *Engine) stop(services []*workspace.Service) []api.Failure {
-	ids := make([]string, len(services))
-	for i, service := range services {
-		ids[i] = service.ID
+	// Without names, what only runs for others is none of this request.
+	concerned := target.services
+	if len(request.Services) == 0 {
+		concerned = e.usedBy(id, concerned)
 	}
-	return failuresOf(services, e.supervisor.Stop(ids))
+	failures := e.leave(id, target.services)
+	target.plan = e.plan(id)
+	return api.ActionResult{
+		Workspace: e.view(target), Failures: failures, Kept: e.kept(id, concerned, stillRuns),
+	}, nil
 }
 
 // failuresOf lists the services that could not be stopped.
@@ -84,7 +83,7 @@ func (e *Engine) answer(ctx context.Context, target selection, started []string,
 	if e.supervisor.Stopping() {
 		return api.ActionResult{}, errStopping
 	}
-	result := api.ActionResult{Workspace: e.view(target), Failures: []api.Failure{}}
+	result := api.ActionResult{Workspace: e.view(target), Failures: []api.Failure{}, Kept: append([]api.Kept{}, target.kept...)}
 	for i, service := range result.Workspace.Services {
 		if message := failure(service); message != "" && slices.Contains(started, target.services[i].ID) {
 			result.Failures = append(result.Failures, api.Failure{Service: service.Name, Message: message})
@@ -110,7 +109,9 @@ func (e *Engine) begin(id string, request api.ActionRequest, restart bool) (
 	p, failures := target.plan, []api.Failure{}
 	runs := func(s *workspace.Service) bool { return e.supervisor.Status(s.ID).State.Active() }
 
-	var asked, elsewhere []*workspace.Service
+	// joined has what is up for other workspaces too. It stays as it is, unless
+	// the request names it.
+	var asked, joined, elsewhere, left []*workspace.Service
 	whole, together := len(request.Services) == 0, useful(p)
 	for _, service := range target.services {
 		again := restart && runs(service)
@@ -125,6 +126,13 @@ func (e *Engine) begin(id string, request api.ActionRequest, restart bool) (
 			if !whole {
 				failures = append(failures, api.Failure{Service: service.Name, Message: "not started, because " + skipped})
 			}
+		case p.shared[service.ID] && (whole || !restart && runs(service)):
+			if !whole || slices.Contains(together, service) {
+				joined = append(joined, service)
+			}
+			if again {
+				left = append(left, service)
+			}
 		case again && reason != "":
 			// It would stop and not start again.
 			failures = append(failures, api.Failure{Service: service.Name, Message: "not restarted: " + reason})
@@ -134,36 +142,41 @@ func (e *Engine) begin(id string, request api.ActionRequest, restart bool) (
 	}
 	if restart {
 		// They may still run, when the file changed and not a person.
-		failures = append(failures, e.stop(elsewhere)...)
+		failures = append(failures, e.leave(id, append(elsewhere, e.replaced(id, target.services)...))...)
+		target.kept = e.kept(id, e.usedBy(id, left), notRestarted)
 	}
 
 	if !whole {
 		target.services = withSkipped(p, withNeeds(p, target.services))
 	}
-	start := e.supervisor.Start
-	if restart {
-		start = e.supervisor.Restart
-	}
-	if started, err = e.start(start, p, asked, request.Env); err != nil {
+	if started, err = e.start(p, asked, joined, restart, request.Env); err != nil {
 		return target, nil, nil, err
 	}
 	return target, started, failures, nil
 }
 
-// start gives services and what they need to the supervisor. It returns their
-// ids.
-func (e *Engine) start(start func(asked, needed []supervisor.Spec) error, p plan, services []*workspace.Service, given api.Environment) (
-	started []string, err error,
-) {
+// start gives services and what they need to the supervisor. The joined ones only
+// have to be there: they start if they are down. It returns the ids of all.
+func (e *Engine) start(p plan, services, joined []*workspace.Service, restart bool, given api.Environment) (started []string, err error) {
+	all := withNeeds(p, slices.Concat(services, joined))
+	waiting, done := e.join(p, all, services, restart)
+	defer done()
 	var asked, needed []supervisor.Spec
-	for _, service := range withNeeds(p, services) {
+	for _, service := range all {
 		started = append(started, service.ID)
+		if waiting[service.ID] {
+			continue
+		}
 		spec := e.spec(p, service, given)
 		if slices.Contains(services, service) {
 			asked = append(asked, spec)
 		} else {
 			needed = append(needed, spec)
 		}
+	}
+	start := e.supervisor.Start
+	if restart {
+		start = e.supervisor.Restart
 	}
 	if start(asked, needed) != nil {
 		return nil, errStopping
@@ -202,7 +215,7 @@ func (e *Engine) spec(p plan, s *workspace.Service, given api.Environment) super
 	return supervisor.Spec{
 		Image:            image(s),
 		ID:               s.ID,
-		Label:            p.Name + "/" + s.Name,
+		Label:            s.Origin + "/" + s.Name,
 		Shell:            s.Shell.Value,
 		Command:          s.Command.Value,
 		Dir:              s.Dir,

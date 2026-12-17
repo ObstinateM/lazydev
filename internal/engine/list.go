@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -25,31 +23,15 @@ type list struct {
 	mu        sync.Mutex
 	configDir string
 	recents   *recents.List
-	// glances has what each listed path looked like when its file was last read.
+	// glances has what each listed path gave when it was last read.
 	glances map[string]glance
 }
 
-// glance tells whether a file changed without reading it.
+// glance is the workspace that was read from a path, and the state of its files
+// at that time.
 type glance struct {
-	id string
-	// target is the path without symbolic links, and info is nil when nothing is
-	// there.
-	target string
-	info   fs.FileInfo
-}
-
-func glanceAt(path string) glance {
-	target, _ := filepath.EvalSymlinks(path)
-	info, _ := os.Stat(path)
-	return glance{target: target, info: info}
-}
-
-func (g glance) same(other glance) bool {
-	if g.info == nil || other.info == nil {
-		return g.info == nil && other.info == nil
-	}
-	return g.target == other.target && os.SameFile(g.info, other.info) &&
-		g.info.Size() == other.info.Size() && g.info.ModTime().Equal(other.info.ModTime())
+	id      string
+	sources workspace.Sources
 }
 
 // Refresh brings the list up to date with the disk. It only reads the files
@@ -73,15 +55,10 @@ func (e *Engine) personalFiles() []string {
 	return workspace.Files(e.list.configDir)
 }
 
-// look reads a file if it changed since the last time.
+// look reads a workspace if one of its files changed since the last time.
 func (e *Engine) look(path, lastName string) {
-	now, before := glanceAt(path), e.list.glances[path]
-	if before.id != "" && before.same(now) {
-		return
-	}
-	if id, _ := e.read(path, lastName); id != "" {
-		now.id = id
-		e.list.glances[path] = now
+	if before := e.list.glances[path]; before.id == "" || before.sources.Changed() {
+		_, _ = e.read(path, lastName)
 	}
 }
 
@@ -115,7 +92,7 @@ func (e *Engine) arrange() {
 	}
 	e.mu.Unlock()
 	for _, id := range changed {
-		e.changes.add(id)
+		e.changed(id)
 	}
 }
 
@@ -123,7 +100,7 @@ func (e *Engine) arrange() {
 // why the file cannot be used. lastName is the name of a workspace that only the
 // list remembers. e.list.mu is held.
 func (e *Engine) read(path, lastName string) (id string, problem error) {
-	definition, problem := workspace.Load(path)
+	definition, sources, problem := workspace.Read(path)
 	if problem != nil {
 		id, err := workspace.ID(path)
 		if err != nil {
@@ -148,7 +125,7 @@ func (e *Engine) read(path, lastName string) (id string, problem error) {
 		e.mu.Unlock()
 		return "", problem
 	case o == nil:
-		o = &opened{definition: definition, choices: e.recall(definition.ID)}
+		o = &opened{definition: definition, choices: e.recall(definition.ID), taken: map[string]bool{}}
 		e.opened[definition.ID] = o
 	case problem == nil || missing || len(o.definition.Services) == 0:
 		o.replace(definition)
@@ -157,7 +134,8 @@ func (e *Engine) read(path, lastName string) (id string, problem error) {
 	// gone, except what still runs.
 	o.problem, o.missing = problem, missing
 	e.mu.Unlock()
-	e.changes.add(definition.ID)
+	e.list.glances[path] = glance{definition.ID, sources}
+	e.changed(definition.ID)
 	return definition.ID, problem
 }
 
@@ -191,13 +169,6 @@ func (e *Engine) order() []string {
 		ids[i] = p.id
 	}
 	return ids
-}
-
-// active tells whether something of a workspace runs. e.mu is held.
-func (e *Engine) active(o *opened) bool {
-	return slices.ContainsFunc(slices.Concat(o.definition.Services, o.removed), func(s *workspace.Service) bool {
-		return e.supervisor.Status(s.ID).State.Active()
-	})
 }
 
 // Workspaces returns the list, in order.
@@ -362,9 +333,11 @@ func (e *Engine) DownAll() []api.ActionResult {
 		if err != nil {
 			continue
 		}
+		e.mu.Lock()
 		target.services = slices.DeleteFunc(target.services, func(s *workspace.Service) bool {
-			return !e.supervisor.Status(s.ID).State.Active()
+			return !e.uses(id, s.ID) || !e.supervisor.Status(s.ID).State.Active()
 		})
+		e.mu.Unlock()
 		for _, service := range target.services {
 			ids = append(ids, service.ID)
 		}
@@ -372,12 +345,20 @@ func (e *Engine) DownAll() []api.ActionResult {
 			targets = append(targets, target)
 		}
 	}
-	// All at once, so that one that resists does not delay the others.
+	// Nobody needs a shared one any more, since every workspace stops.
 	slices.Sort(ids)
-	failed := e.supervisor.Stop(slices.Compact(ids))
+	ids = slices.Compact(ids)
+	e.mu.Lock()
+	for _, id := range ids {
+		clear(e.usages[id].by)
+	}
+	e.mu.Unlock()
+	// All at once, so that one that resists does not delay the others.
+	failed := e.supervisor.Stop(ids)
 	results := make([]api.ActionResult, len(targets))
 	for i, target := range targets {
-		results[i] = api.ActionResult{Workspace: e.view(target), Failures: failuresOf(target.services, failed)}
+		target.plan = e.plan(target.plan.ID)
+		results[i] = api.ActionResult{Workspace: e.view(target), Failures: failuresOf(target.services, failed), Kept: []api.Kept{}}
 	}
 	return results
 }

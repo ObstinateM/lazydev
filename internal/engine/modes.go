@@ -19,10 +19,23 @@ import (
 type plan struct {
 	*workspace.Workspace
 	choices choices.Workspace
+	// taken has the services that already run here for another workspace, and that
+	// this one uses as they are. shared has all those that another one uses. Both
+	// are by id.
+	taken, shared map[string]bool
 }
 
-// mode is where a service runs. A choice that left the file does not count.
+// mode is where a service runs.
 func (p plan) mode(s *workspace.Service) string {
+	if p.taken[s.ID] {
+		return workspace.Local
+	}
+	return p.wanted(s)
+}
+
+// wanted is the mode that this workspace asks for. A choice that left the file
+// does not count.
+func (p plan) wanted(s *workspace.Service) string {
 	if chosen := p.choices.Services[s.Name].Mode; slices.Contains(s.Modes(), chosen) {
 		return chosen
 	}
@@ -97,18 +110,26 @@ func (p plan) lookup(from *workspace.Service, r expand.Reference) (string, error
 // machine stop. The others keep running as they are: the answer shows which
 // ones received something that changed. Those that only wait have received
 // nothing yet, so they go on with the new modes.
+//
+// What another workspace runs here stays here, also for this one: the choice
+// then applies once it has stopped.
 func (e *Engine) SetMode(id string, request api.ModeRequest) (api.ActionResult, error) {
 	if len(request.Services) == 0 && request.Mode != "" {
 		return api.ActionResult{}, &api.Error{Code: api.CodeBadRequest, Message: "name the services that get this mode"}
 	}
 	defer e.hold(id)()
+	var held []*workspace.Service
 	now, leaving, err := e.decide(id, request.Services, func(s *workspace.Service) error {
 		if request.Mode == "" || slices.Contains(s.Modes(), request.Mode) {
 			return nil
 		}
 		return &api.Error{Code: api.CodeModeNotFound, Message: fmt.Sprintf(
 			"%s has no mode %q, it has: %s", s.Name, request.Mode, strings.Join(s.Modes(), ", "))}
-	}, func(choice *choices.Service) { choice.Mode = request.Mode })
+	}, func(choice *choices.Service) {
+		choice.Mode = request.Mode
+	}, func(services []*workspace.Service) {
+		held = e.take(id, services)
+	})
 	if err != nil {
 		return api.ActionResult{}, err
 	}
@@ -120,13 +141,16 @@ func (e *Engine) SetMode(id string, request api.ModeRequest) (api.ActionResult, 
 			leaving = append(leaving, service)
 		}
 	}
-	failures := e.stop(leaving)
-	return api.ActionResult{Workspace: e.view(now), Failures: failures}, nil
+	failures := e.leave(id, leaving)
+	kept := e.kept(id, held, func(name, users string) string {
+		return fmt.Sprintf("stays local, because %s. The mode %s applies once it has stopped", users, now.plan.wanted(now.plan.Service(name)))
+	})
+	return api.ActionResult{Workspace: e.view(now), Failures: failures, Kept: kept}, nil
 }
 
 // viewMode fills the part of a service that depends on its modes.
 func viewMode(p plan, s *workspace.Service, view *api.Service) {
-	view.Mode, view.DefaultMode = p.mode(s), s.DefaultMode()
+	view.Mode, view.WantedMode, view.DefaultMode = p.mode(s), p.wanted(s), s.DefaultMode()
 	view.URL = s.Address(view.Mode).URL
 	for _, mode := range s.Modes() {
 		view.Modes = append(view.Modes, api.Mode{Name: mode, URL: s.Address(mode).URL})
