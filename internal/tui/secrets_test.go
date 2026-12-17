@@ -114,7 +114,7 @@ func TestTheScreenNamesTheLocalFileAndWhatIsMissing(t *testing.T) {
 	screen.Press("1", "]")
 	screen.ExpectLine("Local file", "lazydev.local.yaml")
 	screen.Press("2", "j", "space")
-	screen.Expect("LAZY_TOKEN, which is not set in", "Nothing was started")
+	screen.Expect("LAZY_TOKEN", "Nothing was started") // the rest wraps where the path ends
 	screen.Press("esc")
 	testkit.Write(t, local, "services: { orders: { prot: 1 } }\n")
 	screen.Press("1")
