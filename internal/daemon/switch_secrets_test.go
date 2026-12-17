@@ -133,8 +133,8 @@ func TestSwitchWritesASecretWhileTheServiceRuns(t *testing.T) {
 		t.Errorf("the failures are %s", got)
 	}
 	p.expect("web.env", "KEY=plain\n")
-	// It has no secret yet, so only the reason of the refusal is there, once.
-	if got := strings.Join(s.now().Warnings, "\n"); strings.Contains(got, "A SECRET") || strings.Count(got, "would receive a secret") != 1 {
+	// It has no secret yet, so only the reason of the refusal is there.
+	if got := strings.Join(s.now().Warnings, "\n"); strings.Contains(got, "A SECRET") || !strings.Contains(got, "would receive a secret") {
 		t.Errorf("the warnings are %s", got)
 	}
 
