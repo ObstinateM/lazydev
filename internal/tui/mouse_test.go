@@ -17,28 +17,28 @@ func TestMouse(t *testing.T) {
 	screen := newShop(t, services.String()).open(80, 24)
 
 	screen.Click("service-03")
-	screen.Expect("4 of 30")
+	screen.Expect("5 of 31")
 	screen.Click("[1]")
 	if got := focused(t, screen.Styled()); got != "[1]" {
 		t.Fatalf("the click gives the focus to %q", got)
 	}
 	screen.Click("service-05")
-	screen.Expect("6 of 30")
+	screen.Expect("7 of 31")
 	if got := focused(t, screen.Styled()); got != "[2]" {
 		t.Fatalf("the click gives the focus to %q", got)
 	}
 
 	// The wheel shows other rows and leaves the selection.
-	screen.Wheel("service-05", 3)
-	screen.Expect("service-06", "service-16", "6 of 30")
+	screen.Wheel("service-05", 4)
+	screen.Expect("service-07", "service-16", "7 of 31")
 	screen.ExpectNo("service-05")
 	screen.Click("service-16")
-	screen.Expect("17 of 30")
+	screen.Expect("18 of 31")
 	screen.Wheel("service-16", -20)
 	screen.Expect("service-00")
 	// A key brings the selected row back.
 	screen.Press("j")
-	screen.Expect("service-17", "18 of 30")
+	screen.Expect("service-17", "19 of 31")
 
 	screen.Click("Info")
 	screen.ExpectLine("Name", "service-17")
@@ -70,7 +70,7 @@ func TestClickOnTheTitleOfAProblemKeepsTheOpenTab(t *testing.T) {
 	t.Setenv("EDITOR", "cp '"+content+"'")
 	screen.Press("e")
 	screen.ExpectLine("○ orders")
-	screen.Press("]", "]")
+	screen.Press("j", "]", "]")
 	screen.ExpectLine("Process id")
 
 	// The file becomes invalid for a daemon that has never seen a valid one.

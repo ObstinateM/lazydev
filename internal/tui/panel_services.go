@@ -11,12 +11,13 @@ import (
 	"github.com/ObstinateM/lazydev/internal/api"
 )
 
-// servicesPanel lists the services that run a command of this machine.
+// servicesPanel lists the services that run a command of this machine, after a
+// row for everything.
 func servicesPanel() *panel {
 	return &panel{
 		title:  "Services",
 		weight: 2,
-		rows:   func(m *model) []row { return m.serviceRows(false) },
+		rows:   func(m *model) []row { return m.withAll(m.serviceRows(false)) },
 		empty:  func(*model) string { return "No services" },
 		keys:   serviceKeys(),
 		enter:  enterMain,

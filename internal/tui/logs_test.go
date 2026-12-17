@@ -22,9 +22,13 @@ func counter(dir string, first int) string {
 func (s *shop) printUntil(line int) {
 	s.t.Helper()
 	// A rename, so that the service never reads half of it.
-	written := testkit.Write(s.t, filepath.Join(s.dir, "more.new"), fmt.Sprint(line))
-	if err := os.Rename(written, filepath.Join(s.dir, "more")); err != nil {
-		s.t.Fatal(err)
+	rename(s.t, testkit.Write(s.t, filepath.Join(s.dir, "more.new"), fmt.Sprint(line)), filepath.Join(s.dir, "more"))
+}
+
+func rename(t *testing.T, from, to string) {
+	t.Helper()
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -97,6 +101,9 @@ func TestScrollThroughLongLogs(t *testing.T) {
 	visible := func() (first, last int) { return visibleLines(t, screen) }
 	travel := func(key string, arrived func() bool) {
 		t.Helper()
+		// When the lines of a page are on their way, the text goes as far as it can.
+		// The rest of that page then comes with the next one.
+		owed := 0
 		for step := 0; !arrived(); step++ {
 			if step > 2*last/height {
 				t.Fatalf("%s does not reach the end:\n%s", key, screen.Text())
@@ -104,10 +111,15 @@ func TestScrollThroughLongLogs(t *testing.T) {
 			first, last := visible()
 			screen.Press(key)
 			var top, bottom int
-			testkit.WaitFor(t, "the text to move after "+key, func() bool { top, bottom = visible(); return top != first })
-			if top > last+1 || bottom < first-1 {
+			testkit.WaitFor(t, "the text to move after "+key, func() bool {
+				top, bottom = visible()
+				return top != first || arrived()
+			})
+			page, moved := last-first+1, max(top-first, first-top)
+			if moved > page+owed {
 				t.Fatalf("%s jumps from lines %d to %d to lines %d to %d", key, first, last, top, bottom)
 			}
+			owed = min(page, page+owed-moved)
 		}
 	}
 	travel("pgup", func() bool { return strings.Contains(screen.Text(), "started,") })

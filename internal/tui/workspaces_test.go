@@ -504,7 +504,7 @@ func TestFirstUse(t *testing.T) {
 	testkit.Write(t, filepath.Join(folder, "lazydev.yaml"), strings.Join(example, "\n")+"\n")
 	screen.ExpectLine("○ shop", "0/2")
 	screen.ExpectNo("Getting started", "Invalid file")
-	screen.Press("enter", "]", "]")
+	screen.Press("enter", "]", "]", "j")
 	screen.ExpectLine("Name", "api")
 	screen.ExpectLine("Port", "3000")
 	checkFrames(t, screen)

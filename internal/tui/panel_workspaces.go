@@ -41,15 +41,19 @@ func workspacesPanel() *panel {
 // workspaceKeys act on the whole selected workspace.
 func workspaceKeys() []binding {
 	return []binding{
-		{
-			keys: []string{"space"}, label: "Start/stop all", hint: true,
-			now: (*model).toggleAllLabel, off: (*model).noToggleAll, run: (*model).toggleAll,
-		},
+		toggleAllKey(),
 		{
 			keys: []string{"d"}, label: "Remove from the list", hint: true,
 			now: (*model).forgetLabel, off: (*model).noForget, run: (*model).forget,
 		},
 		{keys: []string{"S"}, label: "Stop every workspace", off: (*model).noDownAll, run: (*model).downAll},
+	}
+}
+
+func toggleAllKey() binding {
+	return binding{
+		keys: []string{"space"}, label: "Start/stop all", hint: true,
+		now: (*model).toggleAllLabel, off: (*model).noToggleAll, run: (*model).toggleAll,
 	}
 }
 

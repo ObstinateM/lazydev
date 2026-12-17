@@ -23,12 +23,13 @@ type Screen struct {
 }
 
 // NewScreen starts the UI in a terminal of this size, and ends it with the
-// test.
-func NewScreen(t testing.TB, model tea.Model, width, height int) *Screen {
+// test. The terminal has no colours unless an option says so.
+func NewScreen(t testing.TB, model tea.Model, width, height int, options ...tea.ProgramOption) *Screen {
 	t.Helper()
 	s := &Screen{t: t, ended: make(chan struct{})}
-	s.program = tea.NewProgram(recorder{model, s},
-		tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutSignalHandler(), tea.WithWindowSize(width, height))
+	s.program = tea.NewProgram(recorder{model, s}, append([]tea.ProgramOption{
+		tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutSignalHandler(), tea.WithWindowSize(width, height),
+	}, options...)...)
 	go func() {
 		defer close(s.ended)
 		if _, err := s.program.Run(); err != nil {
