@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/client"
 	"github.com/ObstinateM/lazydev/internal/daemon"
 	"github.com/ObstinateM/lazydev/internal/home"
@@ -20,6 +21,8 @@ func (a *app) daemonCommand() *cobra.Command {
 		Short: "Manage the background process that owns the services",
 		Long: `Manage the background process that owns the services. The other commands start
 it when they need it.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	command.AddCommand(a.daemonRunCommand(), a.daemonStatusCommand(), a.daemonStopCommand())
 	return command
@@ -69,12 +72,19 @@ func (a *app) daemonStatusCommand() *cobra.Command {
 				return err
 			}
 			about, err := client.New(h).Daemon(cmd.Context())
-			if client.IsNotRunning(err) {
+			stopped := client.IsNotRunning(err)
+			if err != nil && !stopped {
+				return err
+			}
+			if a.json {
+				return writeJSON(cmd.OutOrStdout(), struct {
+					Running bool        `json:"running"`
+					Daemon  *api.Daemon `json:"daemon"`
+				}{!stopped, running(about, stopped)})
+			}
+			if stopped {
 				fmt.Fprintln(cmd.OutOrStdout(), "The daemon is not running.")
 				return nil
-			}
-			if err != nil {
-				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "The daemon is running, pid %d, version %s, in %s\n", about.PID, about.Version, about.Home)
 			return nil
@@ -93,15 +103,27 @@ func (a *app) daemonStopCommand() *cobra.Command {
 				return err
 			}
 			err = client.New(h).StopDaemon(cmd.Context())
-			if client.IsNotRunning(err) {
+			was := !client.IsNotRunning(err)
+			if err != nil && was {
+				return err
+			}
+			if a.json {
+				return writeJSON(cmd.OutOrStdout(), map[string]bool{"running": false, "was_running": was})
+			}
+			if !was {
 				fmt.Fprintln(cmd.OutOrStdout(), "The daemon is not running.")
 				return nil
-			}
-			if err != nil {
-				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "The services and the daemon are stopped.")
 			return nil
 		},
 	}
+}
+
+// running returns the daemon, or nil when there is none.
+func running(about api.Daemon, stopped bool) *api.Daemon {
+	if stopped {
+		return nil
+	}
+	return &about
 }

@@ -121,6 +121,10 @@ func (d *decoder) duration(node *yaml.Node, what string) Field[time.Duration] {
 func (d *decoder) choice(node *yaml.Node, what, one, other string) Field[string] {
 	if node.Kind != yaml.ScalarNode || (node.Value != one && node.Value != other) {
 		d.fail(node, "%s must be %s or %s, not %s", what, one, other, kindOf(node))
+		d.near(node.Value, []string{one, other})
+		if meant := valueHabits[node.Value]; meant == one || meant == other {
+			d.problems[len(d.problems)-1].Suggestion = meant
+		}
 		return Field[string]{}
 	}
 	return Field[string]{Value: node.Value, Pos: d.pos(node)}

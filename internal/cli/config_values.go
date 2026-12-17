@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -19,24 +17,16 @@ import (
 // are only there when this very command asks for them.
 func withValues(command *cobra.Command, a *app) *cobra.Command {
 	reveal := command.Flags().Bool("reveal", false, "show the secrets of the service too")
-	asJSON := command.Flags().Bool("json", false, "print what the service receives as JSON, see above")
 	choose := command.RunE
 	command.RunE = func(cmd *cobra.Command, args []string) error {
-		flag := ""
-		if *asJSON {
-			flag = "--json"
-		}
-		if *reveal {
-			flag = "--reveal"
-		}
 		byDefault, _ := cmd.Flags().GetBool("default")
 		switch {
-		case flag != "" && byDefault:
-			return errors.New("choose --default or " + flag + ", not both")
-		case flag != "" && len(args) == 2:
-			return fmt.Errorf("choose the config %s or %s, not both", args[1], flag)
-		case flag != "" && len(args) == 0:
-			return fmt.Errorf("%s shows the values of one service: lazydev config <service> %[1]s", flag)
+		case *reveal && byDefault:
+			return usage("choose --default or --reveal, not both")
+		case *reveal && len(args) == 2:
+			return usage("choose the config %s or --reveal, not both", args[1])
+		case *reveal && len(args) == 0:
+			return usage("--reveal shows the values of one service: lazydev config <service> --reveal")
 		case byDefault || len(args) != 1:
 			return choose(cmd, args)
 		}
@@ -55,11 +45,8 @@ func withValues(command *cobra.Command, a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if *asJSON {
-			encoder := json.NewEncoder(cmd.OutOrStdout())
-			encoder.SetIndent("", "  ")
-			encoder.SetEscapeHTML(false)
-			return encoder.Encode(config)
+		if a.json {
+			return writeJSON(cmd.OutOrStdout(), config)
 		}
 		printInvalid(cmd.ErrOrStderr(), ws)
 		printTitle(cmd.OutOrStdout(), ws)

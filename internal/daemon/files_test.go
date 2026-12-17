@@ -130,7 +130,8 @@ func (p *project) expectState(target string, want api.FileState) {
 // warnings reads the workspace again, as each command does.
 func (p *project) warnings() string {
 	p.t.Helper()
-	return strings.Join(reopen(p.t, p.c, p.ws, "").Warnings, "\n")
+	ws := reopen(p.t, p.c, p.ws, "")
+	return strings.Join(slices.Concat(ws.Warnings, ws.GitWarnings), "\n")
 }
 
 // restore asks for the originals, and returns the only answer.
@@ -792,13 +793,9 @@ func TestMistakesOfATemplate(t *testing.T) {
 	p := newProject(t, templateFile)
 	template := p.write("out.tmpl", "é = `${biling.url}`;\n\n  x = `${name}`, `$${name}`;\r\n  y = `${billing.uri}`;\n")
 	reason := p.fails()
-	if want := template + ":3:8: ${name} is not a reference such as ${billing.url}. For this exact text, write $${name}"; reason != want {
-		t.Errorf("got  %s\nwant %s", reason, want)
-	}
-	p.write("out.tmpl", "é = `${biling.url}`;\n  y = `${billing.uri}`;\n")
-	reason = p.fails()
-	if want := template + `:1:6: ${biling.url}, but no service is named "biling". The services are: billing, orders. For this exact text, write $${biling.url}` +
-		"\n" + template + ":2:8: ${billing.uri}, but the fields of a service are: url, host, port. For this exact text, write $${billing.uri}"; reason != want {
+	if want := template + `:1:6: ${biling.url}, but no service is named "biling". The services are: billing, orders. For this exact text, write $${biling.url}. Did you mean "billing"?` +
+		"\n" + template + ":3:8: ${name} is not a reference such as ${billing.url}. For this exact text, write $${name}" +
+		"\n" + template + `:4:8: ${billing.uri}, but the fields of a service are: url, host, port. For this exact text, write $${billing.uri}. Did you mean "url"?`; reason != want {
 		t.Errorf("got  %s\nwant %s", reason, want)
 	}
 	p.write("out.tmpl", strings.Repeat("${a} ", 12)+"${")
@@ -901,6 +898,11 @@ func TestConfigHasTheFiles(t *testing.T) {
 		`${billing.url}=https://b.int/v1(${billing.url})<http://localhost:3002`; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
+	// The whole content of a template is known before the start. Set keeps the
+	// rest of the target, which may change until then.
+	if f := config.Files[1]; f.Content == nil || *f.Content != "443 https://b.int/v1 https://b.int/v1" || config.Files[0].Content != nil {
+		t.Errorf("content of %+v", config.Files)
+	}
 
 	p.write("a.json", "{")
 	p.write("out.tmpl", "${x}")
@@ -913,7 +915,7 @@ func TestConfigHasTheFiles(t *testing.T) {
 	if f := config.Files[0]; f.Error != "" || !strings.Contains(f.Values[0].Error, "billing is off") {
 		t.Errorf("%+v", f)
 	}
-	if f := config.Files[1]; !strings.Contains(f.Error, "out.tmpl:1:1: ${x} is not a reference") || len(f.Values) != 0 {
+	if f := config.Files[1]; !strings.Contains(f.Error, "out.tmpl:1:1: ${x} is not a reference") || len(f.Values) != 0 || f.Content != nil {
 		t.Errorf("%+v", f)
 	}
 	p.mode("int")
@@ -1035,20 +1037,13 @@ func TestGitStates(t *testing.T) {
 	}
 	p.start()
 	p.expect("tracked.conf", "Z=1\nA=1\n")
-	warnings := p.warnings()
-	for _, want := range []string{
-		"orders: LazyDev writes tracked.conf, which git tracks, so its values can end up in a commit. To put the original back before that: lazydev files restore orders",
-		"orders: LazyDev writes new.conf, and git does not ignore it. Add it to .gitignore, or it can end up in a commit",
-	} {
-		if !strings.Contains(warnings, want) {
-			t.Errorf("missing %q in:\n%s", want, warnings)
-		}
-	}
-	if got := strings.Count(warnings, "\n") + 1; got != 4 {
-		t.Errorf("%d warnings:\n%s", got, warnings)
+	// One line for all the files of the service.
+	if got, want := p.warnings(), "orders: git tracks tracked.conf and does not ignore new.conf, [a-z]*.conf, :odd name.conf, "+
+		"which LazyDev writes, so their values can end up in a commit. See: lazydev files orders"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
 	}
 	succeeds(t)(p.c.Down(t.Context(), p.ws.ID))
-	if !strings.Contains(p.warnings(), "which git tracks") {
+	if !strings.Contains(p.warnings(), "git tracks") {
 		t.Error("the warning ends with the service, although the file stays")
 	}
 	if _, err := p.c.Restore(t.Context(), p.ws.ID, api.RestoreRequest{}); err != nil {

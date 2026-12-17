@@ -215,8 +215,8 @@ func TestReferenceToAServiceThatIsOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []api.Failure{{Service: "web", Message: "not started, because orders failed"}, {Service: "orders", Message: reason}}
-	if !slices.Equal(result.Failures, want) || states(result.Workspace) != "web=failed orders=failed billing=off" {
+	want := []string{"web: not started, because orders failed", "orders: " + reason}
+	if !slices.Equal(reasons(result), want) || states(result.Workspace) != "web=failed orders=failed billing=off" {
 		t.Errorf("failures = %+v, states are %s", result.Failures, states(result.Workspace))
 	}
 	if len(result.Workspace.Warnings) != 0 {
@@ -240,7 +240,7 @@ func TestReferenceToAServiceThatIsOff(t *testing.T) {
 	}
 	// It would not start again, so it is left alone.
 	result, err = c.Restart(t.Context(), ws.ID)
-	if err != nil || !slices.Equal(result.Failures, []api.Failure{{Service: "orders", Message: "not restarted: " + reason}}) {
+	if err != nil || !slices.Equal(reasons(result), []string{"orders: not restarted: " + reason}) {
 		t.Errorf("%+v, %v", result.Failures, err)
 	}
 	if orders := service(t, result.Workspace, "orders"); orders.PID == nil || *orders.PID != *service(t, now, "orders").PID {

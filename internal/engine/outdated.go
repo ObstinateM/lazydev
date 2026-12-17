@@ -53,10 +53,11 @@ func outdated(p plan, s *workspace.Service, received supervisor.Spec) []string {
 	return slices.Concat(names, changed, outdatedFiles(p, s, received.Files))
 }
 
-// warnings says what may surprise about the services of a selection.
-func (e *Engine) warnings(target selection, sharing map[string]sharing) []string {
+// warnings says what may surprise about the services of a selection. Those about
+// git come apart, one per service at most.
+func (e *Engine) warnings(target selection, sharing map[string]sharing) (all, git []string) {
 	p := target.plan
-	all := append(e.localWarnings(p.Workspace), presetGone(p)...)
+	all, git = append(e.localWarnings(p.Workspace), presetGone(p)...), []string{}
 	for _, s := range target.services {
 		if p.Service(s.Name) != s {
 			continue // it left the file
@@ -71,6 +72,9 @@ func (e *Engine) warnings(target selection, sharing map[string]sharing) []string
 		}
 		all = append(all, e.sharedWarnings(p, s, sharing[s.ID])...)
 		all = append(all, e.fileWarnings(p, s)...)
+		if warning := e.gitWarning(p, s); warning != "" {
+			git = append(git, warning)
+		}
 		if !p.starts(s) {
 			continue
 		}
@@ -95,7 +99,7 @@ func (e *Engine) warnings(target selection, sharing map[string]sharing) []string
 				"To put the original back: lazydev files restore", f.Path))
 		}
 	}
-	return all
+	return all, git
 }
 
 // absent looks for the services whose address a running one received, and that

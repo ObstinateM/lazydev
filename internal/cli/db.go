@@ -24,6 +24,7 @@ workspace file.`,
 
 func (a *app) dbResetCommand() *cobra.Command {
 	var yes bool
+	w := &waiting{}
 	command := &cobra.Command{
 		Use:   "reset <name>",
 		Short: "Destroy the data of one database",
@@ -38,7 +39,11 @@ A database with a seed in the workspace file gets it again at its next start.
 
 A database that is remote or off is refused, because LazyDev only reaches the
 data of this machine. One that another running workspace uses is refused too,
-because it would lose its data: stop it there first.`,
+because it would lose its data: stop it there first.
+
+` + waitHelp + `
+
+With --json, the answer is the object of "lazydev up --help".`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, ws, err := a.open(cmd.Context())
@@ -56,31 +61,35 @@ because it would lose its data: stop it there first.`,
 				switch service.Mode {
 				case api.ModeLocal:
 				case api.ModeOff:
-					return fmt.Errorf("%s is off, and LazyDev only empties a database that runs on this machine", name)
+					return usage("%s is off, and LazyDev only empties a database that runs on this machine", name)
 				default:
-					return fmt.Errorf("%s is remote (%s), and LazyDev only empties a database that runs on this machine", name, service.Mode)
+					return usage("%s is remote (%s), and LazyDev only empties a database that runs on this machine", name, service.Mode)
 				}
-				what := ""
-				if data := service.Data; len(data) > 0 {
-					what = " (" + strings.Join(data, ", ") + ")"
+				if len(service.Data) == 0 {
+					return usage("%s has no data in the workspace file, so LazyDev keeps nothing that it could empty", name)
 				}
+				what := " (" + strings.Join(service.Data, ", ") + ")"
 				shared := ""
 				if len(service.SharedWith) > 0 {
 					shared = " It is the same data in " + workspaceNames(service.SharedWith) + "."
 				}
-				return fmt.Errorf("This destroys all the data of %s in %s%s, for good.%s Nothing was done: add --yes to do it.",
-					name, ws.Name, what, shared)
+				return refuse(api.CodeConfirmation, "To do it: "+a.again("db", "reset", name, "--yes"),
+					"This destroys all the data of %s in %s%s, for good.%s Nothing was done.", name, ws.Name, what, shared)
 			}
-			result, err := c.Reset(cmd.Context(), ws.ID, name)
+			result, err := c.ResetWith(cmd.Context(), ws.ID, api.ActionRequest{Services: []string{name}, WaitMS: w.begin(cmd, false)})
+			if err == nil {
+				result, err = w.rest(cmd.Context(), c, result)
+			}
 			if err != nil {
 				return err
 			}
-			if len(result.Failures) == 0 {
+			if len(result.Failures) == 0 && !a.json {
 				fmt.Fprintf(cmd.OutOrStdout(), "The data of %s is gone.\n\n", name)
 			}
-			return printResult(cmd, result, true)
+			return a.printResult(cmd, result, true)
 		},
 	}
+	w.addTo(command)
 	command.Flags().BoolVar(&yes, "yes", false, "destroy the data, without this flag nothing happens")
 	return command
 }

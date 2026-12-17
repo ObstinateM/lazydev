@@ -70,17 +70,15 @@ func decodeKeys[T any](d *decoder, target *T, node *yaml.Node, what string, keys
 		return nil
 	}
 	found := map[string]bool{}
-	for _, e := range d.entries(node, what) {
+	entries := d.entries(node, what)
+	for _, e := range entries {
 		i := slices.IndexFunc(keys, func(k key[T]) bool { return k.name == e.key.Value })
 		if i < 0 {
-			names := make([]string, len(keys))
-			for i, k := range keys {
-				names[i] = k.name
+			if i = unknownKey(d, e, entries, what, keys); i < 0 {
+				continue
 			}
-			d.fail(e.key, "unknown key %q in %s, the known keys are: %s", e.key.Value, what, strings.Join(names, ", "))
-			continue
 		}
-		found[e.key.Value] = true
+		found[keys[i].name] = true
 		keys[i].decode(d, target, e.value)
 	}
 	return found

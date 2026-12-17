@@ -127,10 +127,9 @@ func TestLocalFileAndSecretsFromTheCommandLine(t *testing.T) {
 	for want, args := range map[string][]string{
 		"--reveal shows the values of one service: lazydev config <service> --reveal": {"config", "--reveal"},
 		"choose the config debug or --reveal, not both":                               {"config", "orders", "debug", "--reveal"},
-		"--json shows the values of one service: lazydev config <service> --json":     {"config", "--json"},
 		"choose --default or --reveal, not both":                                      {"config", "orders", "--default", "--reveal"},
 	} {
-		if _, stderr, code := term.run(args...); code != 1 || !strings.Contains(stderr, want) {
+		if _, stderr, code := term.run(args...); code != 2 || !strings.Contains(stderr, want) {
 			t.Errorf("lazydev %v gives code %d, %s", args, code, stderr)
 		}
 	}
@@ -140,18 +139,18 @@ func TestErrorsOfTheLocalFileAndOfTheEnvironment(t *testing.T) {
 	t.Parallel()
 	term := newTerminal(t, sharedFile)
 	_, stderr, code := term.run("up")
-	want := filepath.Join(term.dir, "lazydev.yaml") + ":7:21: variable DATABASE_URL of orders needs LAZY_PASSWORD, which is not set in your environment"
-	if code != 1 || !strings.Contains(stderr, want) || !strings.Contains(stderr, "Nothing was started") {
+	want := "lazydev.yaml:7:21: variable DATABASE_URL of orders needs LAZY_PASSWORD, which is not set in your environment"
+	if code != 3 || !strings.Contains(stderr, want) || !strings.Contains(stderr, "Nothing was started") {
 		t.Errorf("code %d, %s", code, stderr)
 	}
 	if orders := term.status()["orders"]; orders.State != api.StateStopped {
 		t.Errorf("orders is %s", orders.State)
 	}
 	local := term.local("services:\n  orders: { mode: staging }\n")
-	if _, stderr, code = term.run("up"); code != 1 || !strings.Contains(stderr, local+`:2:19: mode of service "orders" must be one of: local, off`) {
+	if _, stderr, code = term.run("up"); code != 3 || !strings.Contains(stderr, filepath.Base(local)+`:2:19: mode of service "orders" must be one of: local, off`) {
 		t.Errorf("code %d, %s", code, stderr)
 	}
-	if _, stderr, code = term.run("-f", "lazydev.local.yaml", "status"); code != 1 || !strings.Contains(stderr, "it completes lazydev.yaml") {
+	if _, stderr, code = term.run("-f", "lazydev.local.yaml", "status"); code != 3 || !strings.Contains(stderr, "it completes lazydev.yaml") {
 		t.Errorf("code %d, %s", code, stderr)
 	}
 }

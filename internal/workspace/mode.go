@@ -149,5 +149,6 @@ func (d *decoder) mode(s *Service) {
 	}
 	if s.Mode.IsSet() && !slices.Contains(s.Modes(), s.Mode.Value) {
 		d.add(s.Mode.Pos, "%s must be one of: %s, not %q", s.what("mode"), strings.Join(s.Modes(), ", "), s.Mode.Value)
+		d.near(s.Mode.Value, s.Modes())
 	}
 }

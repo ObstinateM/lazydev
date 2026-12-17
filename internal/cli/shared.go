@@ -70,9 +70,9 @@ func printShared(w io.Writer, ws api.Workspace, kept []api.Kept) {
 
 // printKept says what was left to other workspaces. It is an error when the
 // request names these services, because it did not do what it says.
-func printKept(cmd *cobra.Command, kept []api.Kept, named bool) error {
+func printKept(cmd *cobra.Command, kept []api.Kept, named bool) {
 	if len(kept) == 0 {
-		return nil
+		return
 	}
 	w := cmd.OutOrStdout()
 	if named {
@@ -83,8 +83,4 @@ func printKept(cmd *cobra.Command, kept []api.Kept, named bool) error {
 	for _, service := range kept {
 		fmt.Fprintf(w, "%s: %s\n", service.Service, service.Message)
 	}
-	if named {
-		return errReported
-	}
-	return nil
 }

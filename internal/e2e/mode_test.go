@@ -66,7 +66,7 @@ func TestModeFromTheCommandLine(t *testing.T) {
 	}
 	term.must("mode", "billing", "off")
 	stdout, stderr, code := term.run("up", "orders")
-	if want := "orders: BILLING_URL has no value, because billing is off"; code != 1 || !strings.Contains(stderr, want) {
+	if want := "orders: BILLING_URL has no value, because billing is off"; code != 4 || !strings.Contains(stderr, want) {
 		t.Errorf("code %d, %s", code, stderr)
 	}
 	if got := row(t, stdout, "orders"); !strings.HasPrefix(got, "local failed") {
@@ -83,7 +83,7 @@ func TestModeFromTheCommandLine(t *testing.T) {
 		`no service named "biling"`:                                   {"mode", "biling", "off"},
 		"not both":                                                    {"mode", "billing", "off", "--default"},
 	} {
-		if _, stderr, code := term.run(args...); code != 1 || !strings.Contains(stderr, name) {
+		if _, stderr, code := term.run(args...); code != 2 || !strings.Contains(stderr, name) {
 			t.Errorf("lazydev %v gives code %d, %s", args, code, stderr)
 		}
 	}
@@ -120,7 +120,7 @@ func TestTaskWithARemoteDatabase(t *testing.T) {
 	expect(term.must("restart", "orders"))
 
 	stdout, stderr, code := term.run("up", "migrate")
-	if code != 1 || stderr != "migrate: not started, "+reason+"\n" || strings.Contains(stdout, reason) {
+	if code != 4 || stderr != "migrate: not started, "+reason+"\n" || strings.Contains(stdout, reason) {
 		t.Errorf("code %d, %s\n%s", code, stderr, stdout)
 	}
 	if content := testkit.Read(filepath.Join(term.dir, "migrated")); content != "" {
@@ -143,7 +143,7 @@ services:
 		term.must("mode", "orders-db", mode)
 		for _, args := range [][]string{{"db", "reset", "orders-db"}, {"db", "reset", "orders-db", "--yes"}} {
 			stdout, stderr, code := term.run(args...)
-			if code != 1 || stdout != "" || !strings.Contains(stderr, want) || strings.Contains(stderr, "--yes") {
+			if code != 2 || stdout != "" || !strings.Contains(stderr, want) || strings.Contains(stderr, "--yes") {
 				t.Errorf("%s: %v: code %d\n%s%s", mode, args, code, stdout, stderr)
 			}
 		}

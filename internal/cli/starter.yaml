@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=./lazydev.schema.json
+# A LazyDev workspace: the services of this project, how to start them, and where
+# they run. Check it with "lazydev validate", start it with "lazydev up --wait".
+# Every key, with an example: "lazydev guide". What belongs to one person, such
+# as a key or another port, goes in lazydev.local.yaml beside this file, which git
+# must ignore.
+name: NAME
+# secrets: [API_KEY]           # values to hide, like those of ${env.NAME}
+
+services:
+  # A command of this machine. It runs in path, by sh -c, and keeps running after
+  # the terminal ends. Replace the echo with your own command.
+  api:
+    path: .                    # relative to this file
+    command: echo "replace me with the command that starts the api"
+    # port: 3000               # ready once this port answers; others use ${api.url}
+    env:
+      LOG_LEVEL: debug
+      # TOKEN: "${env.API_TOKEN}"  # from the terminal that starts it, hidden
+    # depends_on: [db]         # start db first, and wait until it is ready
+    # remotes:                 # deployed instances: lazydev mode api integration
+    #   integration: https://api.int.example.com
+
+  # A database in Docker, whose data is kept. Uncomment it to use it.
+  # db:
+  #   image: postgres:18
+  #   port: 5433               # on this machine
+  #   container_port: 5432     # in the container
+  #   env: { POSTGRES_PASSWORD: dev }
+  #   data: /var/lib/postgresql
+  #   ready: { command: pg_isready -h localhost }

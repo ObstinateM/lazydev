@@ -26,6 +26,8 @@ type Query struct {
 	// has the last ones, or with First the first ones.
 	Limit int
 	First bool
+	// Keep leaves out the lines for which it returns false. nil keeps them all.
+	Keep func(Line) bool
 }
 
 // Page is a part of the output, the oldest line first.
@@ -67,7 +69,11 @@ func (s *Store) Read(q Query) (Page, error) {
 	for _, service := range q.Services {
 		v := s.journal(service).view()
 		page.Lost = page.Lost || q.After > 0 && v.removed > q.After
-		page.Unfinished = append(page.Unfinished, v.unfinished...)
+		for _, line := range v.unfinished {
+			if q.Keep == nil || q.Keep(line) {
+				page.Unfinished = append(page.Unfinished, line)
+			}
+		}
 		sources = append(sources, &source{view: v, below: below, upto: upto, forward: q.First})
 	}
 	slices.SortStableFunc(page.Unfinished, func(a, b Line) int { return a.Time.Compare(b.Time) })
@@ -86,6 +92,9 @@ func (s *Store) Read(q Query) (Page, error) {
 			break
 		}
 		line := next.take()
+		if q.Keep != nil && !q.Keep(line) {
+			continue
+		}
 		size += len(line.Text)
 		page.Lines = append(page.Lines, line)
 	}

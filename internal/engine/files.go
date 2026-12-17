@@ -4,15 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"unicode/utf8"
 
 	"github.com/ObstinateM/lazydev/internal/api"
 	"github.com/ObstinateM/lazydev/internal/edit"
@@ -48,53 +45,29 @@ func (all *templates) get(path string, s *workspace.Service) template {
 	key := [2]string{path, s.File}
 	found, known := all.read[key]
 	if !known {
-		found = readTemplate(path, s.Check)
+		found = readTemplate(path, s)
 		all.read[key] = found
 	}
 	return found
 }
 
-func readTemplate(path string, check func(expand.Reference) string) template {
-	content, err := os.ReadFile(path)
+func readTemplate(path string, s *workspace.Service) template {
+	text, err := s.ReadTemplate(path)
+	var problems workspace.Problems
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return template{problem: "the template " + path + " does not exist"}
-	case err != nil:
-		return template{problem: fmt.Sprintf("cannot read the template: %v", err)}
+	case err == nil:
+		return template{text: text}
+	case !errors.As(err, &problems):
+		return template{problem: err.Error()}
 	}
-	source := string(content)
 	var mistakes []string
-	mistake := func(offset int, message string) {
-		before := source[:offset]
-		start := strings.LastIndexByte(before, '\n') + 1
-		mistakes = append(mistakes, fmt.Sprintf("%s:%d:%d: %s", path,
-			strings.Count(before, "\n")+1, utf8.RuneCountInString(before[start:])+1, message))
+	for _, problem := range problems[:min(len(problems), maxMistakes)] {
+		mistakes = append(mistakes, problem.String())
 	}
-	// Each turn goes on after a mistake, so that a person sees all of them.
-	var text expand.Text
-	for from := 0; ; {
-		var wrong *expand.Error
-		text, err = expand.Parse(source[from:])
-		if !errors.As(err, &wrong) {
-			break
-		}
-		mistake(from+wrong.Offset, wrong.Message)
-		from += wrong.Offset + len(expand.Open)
+	if more := len(problems) - maxMistakes; more > 0 {
+		mistakes = append(mistakes, fmt.Sprintf("and %d more", more))
 	}
-	if len(mistakes) == 0 {
-		for _, r := range text.References() {
-			if problem := check(r); problem != "" {
-				mistake(r.Offset, fmt.Sprintf("%s. For this exact text, write $%s", problem, r))
-			}
-		}
-	}
-	if more := len(mistakes) - maxMistakes; more > 0 {
-		mistakes = append(mistakes[:maxMistakes], fmt.Sprintf("and %d more", more))
-	}
-	if len(mistakes) > 0 {
-		return template{problem: strings.Join(mistakes, "\n")}
-	}
-	return template{text: text}
+	return template{problem: strings.Join(mistakes, "\n")}
 }
 
 // texts returns what the content of a file comes from. A template that cannot
@@ -120,6 +93,8 @@ type generated struct {
 	// problem is why the template cannot be used, or "". The values have their
 	// own problems.
 	problem string
+	// shown is the content with the masked form of each value, for a view.
+	shown string
 }
 
 // broken tells whether a start would fail before it looks at the target.
@@ -166,6 +141,14 @@ func generatedFiles(p plan, s *workspace.Service) []generated {
 			}
 			content, _ := text.Resolve(func(r expand.Reference) (string, error) { return p.lookup(s, r) })
 			g.file.Content = &content
+			g.shown, _ = text.Resolve(func(r expand.Reference) (string, error) {
+				for _, v := range g.values {
+					if v.name == r.String() {
+						return v.shown, nil
+					}
+				}
+				return p.lookup(s, r)
+			})
 		}
 		g.file.Private = slices.ContainsFunc(g.values, func(v variable) bool { return v.secret })
 		all[i] = g
@@ -283,6 +266,13 @@ func (e *Engine) configFiles(p plan, s *workspace.Service, from string, was star
 				file.Error = err.Error()
 			}
 		}
+		if !g.broken() && g.file.Content != nil {
+			content := g.shown
+			if was.reveal {
+				content = *g.file.Content
+			}
+			file.Content = &content
+		}
 		for _, v := range g.values {
 			value := was.view(g.file.Target, v)
 			value.From = from
@@ -292,22 +282,63 @@ func (e *Engine) configFiles(p plan, s *workspace.Service, from string, was star
 	return all
 }
 
-// fileWarnings says what the generated files of a service may do to its
+// gitWarning says in one line which generated files of a service git may put
+// in a commit, or "". A file that receives a secret has a louder warning of its
+// own, among the others: see fileWarnings.
+func (e *Engine) gitWarning(p plan, s *workspace.Service) string {
+	var tracked, untracked []string
+	secrets := e.secretsOf(p, s)
+	for _, f := range slices.Concat(s.Files, s.OtherFiles()) {
+		status := e.files.Status(s.Dir, f.Target.Value)
+		if status.State != files.Generated && status.State != files.Edited || len(secrets[f.Target.Value]) > 0 {
+			continue
+		}
+		switch e.gitState(status.Path) {
+		case git.Tracked:
+			tracked = append(tracked, f.Target.Value)
+		case git.Untracked:
+			untracked = append(untracked, f.Target.Value)
+		}
+	}
+	switch {
+	case len(tracked) > 0 && len(untracked) > 0:
+		return fmt.Sprintf("%s: git tracks %s and does not ignore %s, which LazyDev writes, so their values can end up in a commit. "+
+			"See: lazydev files %[1]s", s.Name, joinNames(tracked), joinNames(untracked))
+	case len(tracked) > 0:
+		return fmt.Sprintf("%s: git tracks %s, which LazyDev writes, so the values can end up in a commit. "+
+			"To put the originals back before that: lazydev files restore %[1]s", s.Name, joinNames(tracked))
+	case len(untracked) > 0:
+		them := "it"
+		if len(untracked) > 1 {
+			them = "them"
+		}
+		return fmt.Sprintf("%s: git does not ignore %s, which LazyDev writes. Add %s to .gitignore, or the values can end up in a commit",
+			s.Name, joinNames(untracked), them)
+	}
+	return ""
+}
+
+// secretsOf returns the files of a service that receive a secret: those of what
+// runs, or else those of a start.
+func (e *Engine) secretsOf(p plan, s *workspace.Service) map[string][]string {
+	if status := e.supervisor.Status(s.ID); status.State.Active() && status.Spec.Problem == "" {
+		return receivedSecrets(status.Spec)
+	}
+	return secretTargets(p, s)
+}
+
+// fileWarnings says what else the generated files of a service may do to its
 // project.
 func (e *Engine) fileWarnings(p plan, s *workspace.Service) []string {
 	var all []string
-	targets := secretTargets(p, s)
-	if status := e.supervisor.Status(s.ID); status.State.Active() && status.Spec.Problem == "" {
-		targets = receivedSecrets(status.Spec)
-	}
+	targets := e.secretsOf(p, s)
 	for _, f := range slices.Concat(s.Files, s.OtherFiles()) {
 		target, status := f.Target.Value, e.files.Status(s.Dir, f.Target.Value)
 		if status.State != files.Generated && status.State != files.Edited {
 			continue
 		}
 		names, state := joinNames(targets[target]), e.gitState(status.Path)
-		switch {
-		case names != "" && (state == git.Tracked || state == git.Untracked):
+		if names != "" && (state == git.Tracked || state == git.Untracked) {
 			// .gitignore alone does nothing for a file that git already follows.
 			does, advice := "tracks it", "Take it out of git with git rm --cached and add it to .gitignore"
 			if state == git.Untracked {
@@ -315,12 +346,6 @@ func (e *Engine) fileWarnings(p plan, s *workspace.Service) []string {
 			}
 			all = append(all, fmt.Sprintf("%s: A SECRET CAN END UP IN A COMMIT. LazyDev writes %s in %s, and git %s. "+
 				"%s before you commit anything", s.Name, names, target, does, advice))
-		case state == git.Tracked:
-			all = append(all, fmt.Sprintf("%s: LazyDev writes %s, which git tracks, so its values can end up in a commit. "+
-				`To put the original back before that: lazydev files restore %[1]s`, s.Name, target))
-		case state == git.Untracked:
-			all = append(all, fmt.Sprintf("%s: LazyDev writes %s, and git does not ignore it. Add it to .gitignore, or it can end up in a commit",
-				s.Name, target))
 		}
 		if !slices.Contains(s.Files, f) && status.State == files.Edited {
 			all = append(all, fmt.Sprintf("%s: %s can still have values of another config, because somebody changed it since. "+

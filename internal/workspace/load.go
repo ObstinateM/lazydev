@@ -20,7 +20,11 @@ func Load(path string) (*Workspace, error) {
 // Read is Load for a caller that keeps the workspace up to date. It also returns
 // the files that it looked at, after an error too.
 func Read(path string) (*Workspace, Sources, error) {
-	l := &loader{files: map[string]*decoder{}, sources: Sources{sourceAt(path)}}
+	return (&loader{}).read(path)
+}
+
+func (l *loader) read(path string) (*Workspace, Sources, error) {
+	l.files, l.sources = map[string]*decoder{}, Sources{sourceAt(path)}
 	file, err := canonical(path)
 	if err != nil {
 		return nil, l.sources, err

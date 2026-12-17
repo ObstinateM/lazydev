@@ -61,7 +61,7 @@ func TestConfigTabShowsTheFiles(t *testing.T) {
 
 	// The warning is with the workspace.
 	screen.Press("1", "]")
-	screen.ExpectLine("Warning", "web: LazyDev writes src/environment.ts, which git tracks")
+	screen.ExpectLine("Warning", "web: git tracks src/environment.ts and does not ignore")
 	checkFrames(t, screen)
 
 	// A template can change without a word from the daemon, while the tab is

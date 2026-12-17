@@ -57,6 +57,10 @@ type Workspace struct {
 	// LocalFiles has the paths of the local files that complete the workspace, such
 	// as lazydev.local.yaml: the one of its own file, then those of the includes.
 	LocalFiles []string `json:"local_files"`
+	// GitWarnings say which files that LazyDev writes git may put in a commit,
+	// one text per service at most. A file that receives a secret is in Warnings
+	// instead, with a louder text.
+	GitWarnings []string `json:"git_warnings"`
 	// Includes has the other files that the services come from.
 	Includes []WorkspaceRef `json:"includes"`
 	PresetState
@@ -271,8 +275,24 @@ type ActionResult struct {
 // Failure says why an action did not work for one service.
 type Failure struct {
 	Service string `json:"service"`
-	Message string `json:"message"`
+	// Code tells a service that failed from one that only needs more time.
+	Code    FailureCode `json:"code"`
+	Message string      `json:"message"`
+	// Logs has the last lines that the service printed, without colours. It is
+	// empty when the service did not run, or when the message has them.
+	Logs []string `json:"logs"`
 }
+
+// FailureCode is the stable name of a kind of failure.
+type FailureCode string
+
+const (
+	// FailureFailed: the service did not do what was asked, and will not without
+	// a change.
+	FailureFailed FailureCode = "failed"
+	// FailureNotReady: the time was over before the service was ready. It goes on.
+	FailureNotReady FailureCode = "not_ready"
+)
 
 // Event is one line of the event stream.
 type Event struct {

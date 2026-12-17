@@ -64,7 +64,7 @@ func TestSwitchThatFailsFromTheCommandLine(t *testing.T) {
 	term.must("up")
 	before := *term.status()["orders"].PID
 	stdout, stderr, code := term.run("mode", "billing", "local")
-	if code != 1 || !strings.HasPrefix(stderr, "orders: still runs with its old configuration, because billing failed\nbilling: ended with exit code 1") ||
+	if code != 4 || !strings.HasPrefix(stderr, "orders: still runs with its old configuration, because billing failed\nbilling: ended with exit code 1") ||
 		!strings.Contains(stdout, "warning: orders still runs with its old configuration, because billing failed. To try again: lazydev restart orders") {
 		t.Errorf("code %d\n%s\n%s", code, stdout, stderr)
 	}

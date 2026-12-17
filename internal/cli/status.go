@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
@@ -16,10 +15,10 @@ import (
 )
 
 func (a *app) statusCommand() *cobra.Command {
-	var asJSON bool
-	command := &cobra.Command{
-		Use:   "status [service...]",
-		Short: "Show the state of services, all of them by default",
+	return &cobra.Command{
+		Use:        "status [service...]",
+		SuggestFor: []string{"ps", "show", "wait"},
+		Short:      "Show the state of services, all of them by default",
 		Long: `Show the state of the named services, or of the whole workspace.
 
 With --json, the answer is one object. Every field is always present, and null
@@ -35,6 +34,8 @@ or "" means that there is no value.
   personal          true when the file is in ~/.config/lazydev
   opened_at         when it was last opened, or null when that is not known
   warnings          texts about what may surprise
+  git_warnings      which files that LazyDev writes git may put in a commit, one
+                    text per service at most; "lazydev files" shows them too
   preset, preset_modified, default_preset, default_changes, presets
                     see "lazydev preset --help"
   services          a list, in the order of the file, then of the included ones:
@@ -113,11 +114,8 @@ or "" means that there is no value.
 					return err
 				}
 			}
-			if asJSON {
-				encoder := json.NewEncoder(cmd.OutOrStdout())
-				encoder.SetIndent("", "  ")
-				encoder.SetEscapeHTML(false)
-				return encoder.Encode(ws)
+			if a.json {
+				return writeJSON(cmd.OutOrStdout(), ws)
 			}
 			printInvalid(cmd.ErrOrStderr(), ws)
 			if err := printWorkspace(cmd.OutOrStdout(), ws); err != nil {
@@ -126,12 +124,10 @@ or "" means that there is no value.
 			printNotes(cmd.OutOrStdout(), ws, true)
 			printShared(cmd.OutOrStdout(), ws, nil)
 			printSkipped(cmd.OutOrStdout(), ws, nil)
-			printAdvice(cmd.OutOrStdout(), ws)
+			printAdvice(cmd.OutOrStdout(), ws, false)
 			return nil
 		},
 	}
-	command.Flags().BoolVar(&asJSON, "json", false, "print the state as JSON, see above")
-	return command
 }
 
 func printInvalid(w io.Writer, ws api.Workspace) {
@@ -233,9 +229,9 @@ func printNotes(w io.Writer, ws api.Workspace, failures bool) {
 }
 
 // printAdvice says under the table what the user may want to change.
-func printAdvice(w io.Writer, ws api.Workspace) {
+func printAdvice(w io.Writer, ws api.Workspace, git bool) {
 	printOutdated(w, ws)
-	printWarnings(w, ws)
+	printWarnings(w, ws, git)
 }
 
 // printSkipped says why tasks do not run, except for those whose refusal is
@@ -263,9 +259,15 @@ func printOutdated(w io.Writer, ws api.Workspace) {
 	}
 }
 
-func printWarnings(w io.Writer, ws api.Workspace) {
+// printWarnings shows what may surprise. Those about git only come with the
+// commands that write files, and with "lazydev files".
+func printWarnings(w io.Writer, ws api.Workspace, git ...bool) {
 	before := "\n"
-	for _, warning := range ws.Warnings {
+	warnings := ws.Warnings
+	if slices.Contains(git, true) {
+		warnings = slices.Concat(warnings, ws.GitWarnings)
+	}
+	for _, warning := range warnings {
 		fmt.Fprintf(w, "%swarning: %s\n", before, warning)
 		before = ""
 	}

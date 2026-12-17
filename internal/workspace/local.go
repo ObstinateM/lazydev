@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/ObstinateM/lazydev/internal/git"
 )
 
 // localMark is in the name of a local file, as in lazydev.local.yaml. This file
@@ -49,6 +51,19 @@ func completes(path string) string {
 		}
 	}
 	return base + extension
+}
+
+// LocalGitWarning says when git can put a local file in a commit, or "".
+func LocalGitWarning(path string, state git.State) string {
+	switch state {
+	case git.Tracked:
+		return fmt.Sprintf("git tracks %s, which is for your own values and can have secrets. "+
+			"Take it out of git with git rm --cached, then add *%s.yaml to .gitignore", path, localMark)
+	case git.Untracked:
+		return fmt.Sprintf("git does not ignore %s, which is for your own values and can have secrets. "+
+			"Add *%s.yaml to .gitignore, or it can end up in a commit", path, localMark)
+	}
+	return ""
 }
 
 // notAlone says that a local file was taken for a workspace.
@@ -207,7 +222,7 @@ func (l *loader) blame(path string, problems Problems) Problems {
 	if len(locals) == 0 {
 		return problems
 	}
-	without := &loader{files: map[string]*decoder{}, sharedOnly: true}
+	without := &loader{files: map[string]*decoder{}, sharedOnly: true, instead: l.instead}
 	if _, err := without.file(path, nil, nil); err != nil {
 		return problems
 	}

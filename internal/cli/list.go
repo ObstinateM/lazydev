@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -15,8 +13,7 @@ import (
 )
 
 func (a *app) listCommand() *cobra.Command {
-	var asJSON bool
-	command := &cobra.Command{
+	return &cobra.Command{
 		Use:     "ls",
 		Aliases: []string{"list"},
 		Short:   "List the workspaces and their state",
@@ -40,23 +37,19 @@ With --json, the answer is a list of objects like the one of "lazydev status
 			}
 			out := cmd.OutOrStdout()
 			switch {
-			case asJSON:
-				encoder := json.NewEncoder(out)
-				encoder.SetIndent("", "  ")
-				encoder.SetEscapeHTML(false)
-				return encoder.Encode(all)
+			case a.json:
+				return writeJSON(out, all)
 			case len(all) == 0:
 				daemon, err := c.Daemon(cmd.Context())
 				fmt.Fprintln(out, "No workspace yet. A workspace is a lazydev.yaml at the root of a project, or any")
 				fmt.Fprintf(out, "YAML file in %s, which lists services.\n", daemon.ConfigDir)
+				fmt.Fprintln(out, "To write a first one: lazydev init")
 				return err
 			default:
 				return printList(out, all)
 			}
 		},
 	}
-	command.Flags().BoolVar(&asJSON, "json", false, "print the list as JSON, see above")
-	return command
 }
 
 func printList(w io.Writer, all []api.Workspace) error {
@@ -116,6 +109,9 @@ Choose the workspace with -w or -f. A workspace that runs, or that is in
 			if err != nil {
 				return err
 			}
+			if a.json {
+				return writeJSON(cmd.OutOrStdout(), map[string]string{"workspace": ws.Name, "file": ws.File})
+			}
 			fmt.Fprintf(cmd.OutOrStdout(), "%s is no longer in the list. Its file was %s\n", ws.Name, ws.File)
 			return nil
 		},
@@ -125,7 +121,7 @@ Choose the workspace with -w or -f. A workspace that runs, or that is in
 // downAll stops what runs in every workspace.
 func (a *app) downAll(cmd *cobra.Command, services []string) error {
 	if len(services) > 0 || a.file != "" || a.name != "" {
-		return errors.New("--all stops every workspace: use it without a service, -f or -w")
+		return usage("--all stops every workspace: use it without a service, -f or -w")
 	}
 	c, err := a.connect(cmd.Context())
 	if err != nil {
@@ -134,6 +130,9 @@ func (a *app) downAll(cmd *cobra.Command, services []string) error {
 	results, err := c.DownAll(cmd.Context())
 	if err != nil {
 		return err
+	}
+	if a.json {
+		return tellAll(cmd, results)
 	}
 	if len(results) == 0 {
 		fmt.Fprintln(cmd.OutOrStdout(), "Nothing runs.")
@@ -162,7 +161,32 @@ func (a *app) downAll(cmd *cobra.Command, services []string) error {
 		return err
 	}
 	if failed {
-		return errReported
+		return told{exitService}
 	}
 	return nil
+}
+
+// tellAll is the answer of down --all as JSON.
+func tellAll(cmd *cobra.Command, results []api.ActionResult) error {
+	type one struct {
+		Workspace string        `json:"workspace"`
+		File      string        `json:"file"`
+		Services  []brief       `json:"services"`
+		Failures  []api.Failure `json:"failures"`
+	}
+	answer := struct {
+		Workspaces []one      `json:"workspaces"`
+		Error      *api.Error `json:"error"`
+	}{Workspaces: []one{}}
+	for _, result := range results {
+		o := newOutcome(result, nil)
+		answer.Workspaces = append(answer.Workspaces, one{o.Workspace, result.Workspace.File, o.Services, o.Failures})
+		if len(result.Failures) > 0 {
+			answer.Error = &api.Error{Code: api.CodeServiceFailed, Message: "some services could not be stopped"}
+		}
+	}
+	if err := writeJSON(cmd.OutOrStdout(), answer); err != nil || answer.Error == nil {
+		return err
+	}
+	return told{exitService}
 }

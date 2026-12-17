@@ -88,7 +88,7 @@ func workspaceRow(t theme, ws api.Workspace, ending string) row {
 		count = span{"invalid file", t.bad}
 	}
 	right := []span{count}
-	if warnings := len(ws.Warnings); warnings == 1 {
+	if warnings := len(ws.Warnings) + len(ws.GitWarnings); warnings == 1 {
 		right = append(right, span{", 1 warning", t.busy})
 	} else if warnings > 1 {
 		right = append(right, span{fmt.Sprintf(", %d warnings", warnings), t.busy})

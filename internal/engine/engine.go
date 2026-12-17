@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -18,6 +17,7 @@ import (
 	"github.com/ObstinateM/lazydev/internal/home"
 	"github.com/ObstinateM/lazydev/internal/output"
 	"github.com/ObstinateM/lazydev/internal/recents"
+	"github.com/ObstinateM/lazydev/internal/suggest"
 	"github.com/ObstinateM/lazydev/internal/supervisor"
 	"github.com/ObstinateM/lazydev/internal/workspace"
 )
@@ -225,6 +225,14 @@ func (e *Engine) selection(id string, names []string, withRemoved bool) (selecti
 	return selection{plan: p, services: chosen, problem: o.problem, listed: o.listed}, err
 }
 
+// meant is the hint of an error about a name that does not exist, or "".
+func meant(typed string, known []string) string {
+	if near := suggest.Nearest(typed, known); near != "" {
+		return fmt.Sprintf("Did you mean %q?", near)
+	}
+	return ""
+}
+
 // choose keeps the order of the file, and refuses the request as a whole when
 // a name is unknown.
 func choose(workspaceName string, all []*workspace.Service, names []string) ([]*workspace.Service, error) {
@@ -240,33 +248,11 @@ func choose(workspaceName string, all []*workspace.Service, names []string) ([]*
 			return nil, &api.Error{
 				Code:    api.CodeServiceNotFound,
 				Message: fmt.Sprintf("no service named %q in %s, which has: %s", name, workspaceName, joinNames(known)),
+				Hint:    meant(name, known),
 			}
 		}
 	}
 	return slices.DeleteFunc(slices.Clone(all), func(s *workspace.Service) bool {
 		return !slices.Contains(names, s.Name)
 	}), nil
-}
-
-// translate gives the errors of the loader their public form.
-func translate(err error) *api.Error {
-	var problems workspace.Problems
-	switch {
-	case errors.As(err, &problems):
-		public := &api.Error{Code: api.CodeInvalidWorkspace, Message: err.Error()}
-		for _, p := range problems {
-			route := make([]api.Place, len(p.Route))
-			for i, pos := range p.Route {
-				route[i] = api.Place(pos)
-			}
-			public.Problems = append(public.Problems, api.Problem{
-				File: p.Pos.File, Line: p.Pos.Line, Column: p.Pos.Column, Message: p.Message, IncludedBy: route,
-			})
-		}
-		return public
-	case errors.Is(err, workspace.ErrNotFound):
-		return &api.Error{Code: api.CodeWorkspaceNotFound, Message: err.Error()}
-	default:
-		return &api.Error{Code: api.CodeBadRequest, Message: err.Error()}
-	}
 }

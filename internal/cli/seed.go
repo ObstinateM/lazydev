@@ -39,20 +39,27 @@ A database that is remote or off is refused.`,
 			}
 			name := args[0]
 			wait := time.AfterFunc(quiet, func() {
+				if a.json {
+					return
+				}
 				fmt.Fprintf(cmd.ErrOrStderr(), "The seed of %s runs. To read what it prints: lazydev logs %[1]s --follow\n", name)
 			})
 			result, err := c.Seed(cmd.Context(), ws.ID, name, yes)
 			wait.Stop()
 			if refusal := (*api.Error)(nil); errors.As(err, &refusal) && refusal.Code == api.CodeAlreadySeeded {
-				return fmt.Errorf("%w. Nothing was done: add --yes to run it anyway.", err)
+				return refuse(refusal.Code, "To run it anyway: "+a.again("db", "seed", name, "--yes"), "%v. Nothing was done.", err)
 			}
 			if err != nil {
 				return err
 			}
+			if a.json {
+				return a.printResult(cmd, result, true)
+			}
 			if len(result.Failures) == 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "The seed of %s succeeded.\n", name)
 			}
-			return printFailures(cmd, result.Failures)
+			printFailures(cmd.ErrOrStderr(), result.Failures)
+			return tell(cmd, a.verdict(result, true))
 		},
 	}
 	command.Flags().BoolVar(&yes, "yes", false, "run it also on data that was already seeded")

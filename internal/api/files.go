@@ -69,6 +69,9 @@ type ConfigFile struct {
 	// content. A running value is null when the service does not run or started
 	// without it.
 	Values []Variable `json:"values"`
+	// Content is what a start writes, for a template or a content, or null for
+	// set, whose target keeps the rest, and for a file that cannot be written.
+	Content *string `json:"content"`
 	// Error says why the file cannot be written now. The service cannot start
 	// then. It is empty otherwise.
 	Error string `json:"error"`

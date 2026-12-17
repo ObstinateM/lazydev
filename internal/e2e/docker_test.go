@@ -79,7 +79,7 @@ services:
 
 	// Without --yes, nothing happens.
 	stdout, stderr, code := term.run("db", "reset", "orders-db")
-	if code != 1 || stdout != "" || !strings.Contains(stderr, "all the data of orders-db in shop (/var/lib/postgresql/data)") ||
+	if code != 6 || stdout != "" || !strings.Contains(stderr, "all the data of orders-db in shop (/var/lib/postgresql/data)") ||
 		!strings.Contains(stderr, "--yes") {
 		t.Errorf("reset without --yes: code %d\n%s%s", code, stdout, stderr)
 	}
@@ -87,7 +87,7 @@ services:
 		t.Errorf("after a reset without --yes: %q", got)
 	}
 	for _, args := range [][]string{{"db", "reset", "--yes"}, {"db", "reset", "orders-db", "cache", "--yes"}, {"db", "reset", "cache", "--yes"}, {"db", "reset", "nope"}} {
-		if _, stderr, code := term.run(args...); code != 1 || stderr == "" {
+		if _, stderr, code := term.run(args...); code != 2 || stderr == "" {
 			t.Errorf("%v: code %d, %s", args, code, stderr)
 		}
 	}
@@ -125,7 +125,7 @@ func TestCrashWhileDockerIsAway(t *testing.T) {
 	if first == "" || id() != first {
 		t.Fatal("the container is gone, so this test proves nothing")
 	}
-	if _, stderr, code := term.run("up", "db"); code != 1 || !strings.Contains(stderr, "db: Docker is not running") {
+	if _, stderr, code := term.run("up", "db"); code != 4 || !strings.Contains(stderr, "db: Docker is not running") {
 		t.Errorf("up: code %d, %s", code, stderr)
 	}
 	os.Remove(away)

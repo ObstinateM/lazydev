@@ -70,7 +70,7 @@ func TestStatusJSONFields(t *testing.T) {
 	t.Parallel()
 	term := newTerminal(t, "name: shop\nservices: { orders: { command: sleep 1000 }, web: { command: exit 2, port: "+
 		strconv.Itoa(testkit.FreePort(t))+", depends_on: [orders] } }\n")
-	if _, stderr, code := term.run("up"); code != 1 || !strings.Contains(stderr, "web: ended with exit code 2 before it was ready") {
+	if _, stderr, code := term.run("up"); code != 4 || !strings.Contains(stderr, "web: ended with exit code 2 before it was ready") {
 		t.Errorf("up gives code %d, %s", code, stderr)
 	}
 
@@ -82,7 +82,7 @@ func TestStatusJSONFields(t *testing.T) {
 		}
 		return ws["services"].([]any)[1].(map[string]any)["state"] == "failed"
 	})
-	if got, want := slices.Sorted(maps.Keys(ws)), []string{"default_changes", "default_preset", "error", "file", "id", "includes", "local_files", "missing", "name",
+	if got, want := slices.Sorted(maps.Keys(ws)), []string{"default_changes", "default_preset", "error", "file", "git_warnings", "id", "includes", "local_files", "missing", "name",
 		"opened_at", "personal", "preset", "preset_modified", "presets", "problems", "services", "warnings"}; !slices.Equal(got, want) {
 		t.Errorf("workspace fields = %v, want %v", got, want)
 	}
@@ -138,12 +138,11 @@ func TestWorkspaceLookup(t *testing.T) {
 func TestErrorsOfTheFile(t *testing.T) {
 	t.Parallel()
 	term := newTerminal(t, "services:\n  orders:\n    comand: pnpm start\n    port: high\n")
-	file := filepath.Join(term.dir, "lazydev.yaml")
 	stdout, stderr, code := term.run("up")
-	if code != 1 || stdout != "" {
+	if code != 3 || stdout != "" {
 		t.Errorf("code = %d, stdout = %q", code, stdout)
 	}
-	for _, want := range []string{file + ":3:5: unknown key \"comand\"", file + ":4:11: port of service \"orders\" must be a whole number"} {
+	for _, want := range []string{"lazydev.yaml:3:5: unknown key \"comand\"", "lazydev.yaml:4:11: port of service \"orders\" must be a whole number"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("missing %q in:\n%s", want, stderr)
 		}
@@ -153,7 +152,7 @@ func TestErrorsOfTheFile(t *testing.T) {
 func TestUnknownService(t *testing.T) {
 	t.Parallel()
 	term := newTerminal(t, twoServices)
-	if _, stderr, code := term.run("up", "ordres"); code != 1 || !strings.Contains(stderr, `"ordres"`) || !strings.Contains(stderr, "orders, web") {
+	if _, stderr, code := term.run("up", "ordres"); code != 2 || !strings.Contains(stderr, `"ordres"`) || !strings.Contains(stderr, "orders, web") {
 		t.Errorf("code %d, %s", code, stderr)
 	}
 }
@@ -169,7 +168,7 @@ func TestTakenPort(t *testing.T) {
 
 	term := newTerminal(t, fmt.Sprintf("services: { api: { command: sleep 1000, port: %d }, web: { command: sleep 1000 } }\n", port))
 	_, stderr, code := term.run("up")
-	if code != 1 || !strings.Contains(stderr, fmt.Sprintf("api: port %d is already used by process %d", port, os.Getpid())) {
+	if code != 4 || !strings.Contains(stderr, fmt.Sprintf("api: port %d is already used by process %d", port, os.Getpid())) {
 		t.Errorf("code %d, %s", code, stderr)
 	}
 	if term.status()["web"].State != api.StateRunning {

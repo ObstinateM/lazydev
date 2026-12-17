@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -101,6 +102,12 @@ type LogQuery struct {
 	// instead of the last. A client that follows the logs then gets every line,
 	// however late it is. Otherwise it jumps to the last ones.
 	First bool
+	// Grep keeps the lines that have this text. As in the search of the terminal
+	// UI, the case only matters when the text has a capital letter.
+	Grep string
+	// Stream "stderr" keeps what services print there, with the marks of their
+	// runs. "" keeps everything.
+	Stream string
 }
 
 // Values is the form of the query in a URL.
@@ -123,6 +130,12 @@ func (q LogQuery) Values() url.Values {
 	if q.First {
 		values.Set("first", "true")
 	}
+	if q.Grep != "" {
+		values.Set("grep", q.Grep)
+	}
+	if q.Stream != "" {
+		values.Set("stream", q.Stream)
+	}
 	return values
 }
 
@@ -134,6 +147,13 @@ func ParseLogQuery(values url.Values) (LogQuery, error) {
 		"before": func(text string) (err error) { q.Before, err = strconv.ParseUint(text, 10, 64); return },
 		"since":  func(text string) (err error) { q.Since, err = time.Parse(time.RFC3339Nano, text); return },
 		"first":  func(text string) (err error) { q.First, err = strconv.ParseBool(text); return },
+		"grep":   func(text string) error { q.Grep = text; return nil },
+		"stream": func(text string) error {
+			if q.Stream = text; text != "stderr" {
+				return errors.New(`it can only be "stderr"`)
+			}
+			return nil
+		},
 		"limit": func(text string) (err error) {
 			if q.Limit, err = strconv.Atoi(text); err == nil && (q.Limit < 1 || q.Limit > MaxLogLimit) {
 				err = fmt.Errorf("it must be between 1 and %d", MaxLogLimit)

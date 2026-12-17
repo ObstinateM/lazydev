@@ -50,6 +50,7 @@ func (d *decoder) dependencies(ws *Workspace) {
 				if target == nil {
 					if !d.incomplete {
 						d.add(name.Pos, "%s depends on %q, which does not exist. %s", config.Service.label(), name.Value, d.scope().known())
+						d.near(name.Value, d.scope().names())
 					}
 					continue
 				}

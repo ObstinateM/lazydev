@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -14,8 +12,9 @@ import (
 )
 
 func (a *app) presetCommand() *cobra.Command {
-	var byDefault, asJSON bool
+	var byDefault bool
 	var options api.SwitchOptions
+	w := &waiting{}
 	command := &cobra.Command{
 		Use:   "preset [preset]",
 		Short: "Choose the mode and the config of every service at once",
@@ -36,8 +35,8 @@ file. The column EFFECT says what it would do to each service that runs. See
 A later "lazydev mode" or "lazydev config" wins over the preset, which shows as
 modified. "preset: front-only" in the file applies while nobody chose anything.
 
-With --json, the answer is one object, whose fields are also in "lazydev status
---json":
+With --json and without a name, the answer is one object, whose fields are also in
+"lazydev status --json":
 
   preset           the one in force, or ""
   preset_modified  true when some mode or config is not what it says
@@ -69,9 +68,7 @@ With --json, the answer is one object, whose fields are also in "lazydev status
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch {
 			case byDefault && len(args) == 1:
-				return fmt.Errorf("choose the preset %s or --default, not both", args[0])
-			case asJSON && (byDefault || len(args) == 1):
-				return errors.New("--json shows the presets: use it without the name of a preset and without --default")
+				return usage("choose the preset %s or --default, not both", args[0])
 			}
 			c, ws, err := a.open(cmd.Context())
 			if err != nil {
@@ -79,25 +76,26 @@ With --json, the answer is one object, whose fields are also in "lazydev status
 			}
 			out := cmd.OutOrStdout()
 			switch {
-			case asJSON:
-				encoder := json.NewEncoder(out)
-				encoder.SetIndent("", "  ")
-				encoder.SetEscapeHTML(false)
-				return encoder.Encode(ws.PresetState)
+			case !byDefault && len(args) == 0 && a.json:
+				return writeJSON(out, ws.PresetState)
 			case !byDefault && len(args) == 0:
 				printInvalid(cmd.ErrOrStderr(), ws)
 				return printPresets(out, ws)
 			}
+			options.WaitMS = w.begin(cmd, true)
 			result, err := c.SetPreset(cmd.Context(), ws.ID, api.PresetRequest{Preset: strings.Join(args, ""), SwitchOptions: options})
+			if err == nil {
+				result, err = w.rest(cmd.Context(), c, result)
+			}
 			if err != nil {
 				return err
 			}
-			return printResult(cmd, result, false)
+			return a.printResult(cmd, result, false)
 		},
 	}
 	command.Flags().BoolVar(&byDefault, "default", false, "forget every choice, and go back to the workspace file")
-	command.Flags().BoolVar(&asJSON, "json", false, "print the presets as JSON, see above")
 	addNoRestart(command, &options)
+	w.addTo(command)
 	return command
 }
 

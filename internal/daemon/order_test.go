@@ -70,6 +70,15 @@ func startNow(t *testing.T, h home.Home, ws api.Workspace, services ...string) a
 	return result
 }
 
+// reasons has the failures of an answer, each one as "service: message".
+func reasons(result api.ActionResult) []string {
+	all := make([]string, len(result.Failures))
+	for i, failure := range result.Failures {
+		all[i] = failure.Service + ": " + failure.Message
+	}
+	return all
+}
+
 func states(ws api.Workspace) string {
 	all := make([]string, len(ws.Services))
 	for i, s := range ws.Services {
@@ -253,12 +262,12 @@ func TestFailureOfADependency(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []api.Failure{
-		{Service: "web", Message: "not started, because orders failed"},
-		{Service: "orders", Message: "not started, because db failed"},
-		{Service: "db", Message: "ended with exit code 3 before it was ready"},
+	want := []string{
+		"web: not started, because orders failed",
+		"orders: not started, because db failed",
+		"db: ended with exit code 3 before it was ready",
 	}
-	if !slices.Equal(result.Failures, want) {
+	if !slices.Equal(reasons(result), want) {
 		t.Errorf("failures = %+v\nwant %+v", result.Failures, want)
 	}
 	if got := states(result.Workspace); got != "web=failed orders=failed db=failed other=running" {

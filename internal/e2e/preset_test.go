@@ -95,10 +95,9 @@ orders-db - stops, nothing needs it
 		`shop has no preset "front", it has: front-only, orders-debug`: {"preset", "front"},
 		`shop has no preset "back"`:                                    {"up", "--preset", "back"},
 		"not both":                                                     {"preset", "front-only", "--default"},
-		"without the name of a preset":                                 {"preset", "front-only", "--json"},
 		"--preset needs a name":                                        {"up", "--preset", ""},
 	} {
-		if _, stderr, code := term.run(args...); code != 1 || !strings.Contains(stderr, want) {
+		if _, stderr, code := term.run(args...); code != 2 || !strings.Contains(stderr, want) {
 			t.Errorf("lazydev %v gives code %d, %s", args, code, stderr)
 		}
 	}
@@ -155,7 +154,7 @@ func TestMistakesInAPreset(t *testing.T) {
 		`lazydev.yaml:12:17: preset "front-only" has "wbe", which does not exist. The services are: web, orders, orders-db`,
 		`lazydev.yaml:12:37: mode of "orders" in preset "front-only" must be one of: local, integration, off, not "debug". This is the name of a config`,
 	} {
-		if code != 1 || !strings.Contains(stderr, want) {
+		if code != 3 || !strings.Contains(stderr, want) {
 			t.Errorf("code %d, %s\nwant %s", code, stderr, want)
 		}
 	}

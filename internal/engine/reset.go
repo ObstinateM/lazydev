@@ -23,7 +23,7 @@ func (e *Engine) Reset(ctx context.Context, id string, request api.ActionRequest
 		return api.ActionResult{}, err
 	}
 	if target.problem != nil {
-		return api.ActionResult{}, translate(target.problem)
+		return api.ActionResult{}, workspace.Public(target.problem)
 	}
 	p, database := target.plan, target.services[0]
 	if reason := notEmptied(p, database); reason != "" {
@@ -85,7 +85,7 @@ func (e *Engine) empty(p plan, database *workspace.Service, tasks []supervisor.S
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		if others := e.others(p.ID, database.ID); len(others) > 0 {
-			return &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf(
+			return &api.Error{Code: api.CodeInUse, Message: fmt.Sprintf(
 				"%s keeps its data, because %s too. Stop it there first, then empty it", database.Name, e.called(others))}
 		}
 		if e.supervisor.Status(database.ID).State.Active() {

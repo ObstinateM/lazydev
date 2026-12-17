@@ -70,6 +70,14 @@ func (s *Supervisor) Settle(ctx context.Context, ids []string) {
 	})
 }
 
+// Changed returns a channel that is closed at the next change of any service. Ask
+// for it before looking at the states, so that no change is missed.
+func (s *Supervisor) Changed() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.changed
+}
+
 // status is for callers that hold mu.
 func (s *Supervisor) status(id string) Status {
 	if service := s.services[id]; service != nil {

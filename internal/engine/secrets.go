@@ -286,8 +286,8 @@ func (p plan) complete(starting []*workspace.Service) error {
 	if len(lines) == 0 {
 		return nil
 	}
-	lines = append(lines, fmt.Sprintf("Nothing was started. Set it in this terminal, or write a default value in the file: ${env.%s:-value}", first))
-	refused.Message = strings.Join(lines, "\n")
+	refused.Hint = fmt.Sprintf("Nothing was started. Set it in this terminal, or write a default value in the file: ${env.%s:-value}", first)
+	refused.Message = strings.Join(append(lines, refused.Hint), "\n")
 	return refused
 }
 
@@ -348,13 +348,8 @@ func (e *Engine) exposed(p plan, s *workspace.Service) string {
 func (e *Engine) localWarnings(ws *workspace.Workspace) []string {
 	all := []string{}
 	for _, path := range ws.Locals {
-		switch e.gitState(path) {
-		case git.Tracked:
-			all = append(all, fmt.Sprintf("git tracks %s, which is for your own values and can have secrets. "+
-				"Take it out of git with git rm --cached, then add *.local.yaml to .gitignore", path))
-		case git.Untracked:
-			all = append(all, fmt.Sprintf("git does not ignore %s, which is for your own values and can have secrets. "+
-				"Add *.local.yaml to .gitignore, or it can end up in a commit", path))
+		if warning := workspace.LocalGitWarning(path, e.gitState(path)); warning != "" {
+			all = append(all, warning)
 		}
 	}
 	return all

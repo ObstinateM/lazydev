@@ -75,11 +75,11 @@ exec docker exec "$(docker ps --quiet --filter "publish=$PORT")" psql -h localho
 	}
 
 	stdout, stderr, code := term.run("db", "seed", "orders-db")
-	if code != 1 || stdout != "" || !strings.Contains(stderr, "already seeded") || !strings.Contains(stderr, "--yes") {
+	if code != 6 || stdout != "" || !strings.Contains(stderr, "already seeded") || !strings.Contains(stderr, "--yes") {
 		t.Errorf("a second seed: code %d\n%s%s", code, stdout, stderr)
 	}
 	_, stderr, code = term.run("db", "seed", "orders-db", "--yes")
-	if code != 1 || !strings.Contains(stderr, "orders-db: the seed failed with exit code 1:\n") || !strings.Contains(stderr, `relation "orders" already exists`) {
+	if code != 4 || !strings.Contains(stderr, "orders-db: the seed failed with exit code 1:\n") || !strings.Contains(stderr, `relation "orders" already exists`) {
 		t.Errorf("a seed on its own data: code %d\n%s", code, stderr)
 	}
 	if got := orders(); got != "book pen" {
@@ -99,7 +99,7 @@ exec docker exec "$(docker ps --quiet --filter "publish=$PORT")" psql -h localho
 		t.Errorf("after a seed by hand: %q", got)
 	}
 	for _, args := range [][]string{{"db", "seed"}, {"db", "seed", "orders-db", "orders"}, {"db", "seed", "orders", "--yes"}, {"db", "seed", "nope"}} {
-		if _, stderr, code := term.run(args...); code != 1 || stderr == "" {
+		if _, stderr, code := term.run(args...); code != 2 || stderr == "" {
 			t.Errorf("%v: code %d, %s", args, code, stderr)
 		}
 	}

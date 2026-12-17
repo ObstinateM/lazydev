@@ -29,12 +29,20 @@ func (p Pos) compare(other Pos) int {
 type Problem struct {
 	Pos     Pos
 	Message string
+	// Suggestion is the name that was probably meant, or "".
+	Suggestion string
 	// Route has the places that include the file, the nearest first. It is empty
 	// for the file that was asked for.
 	Route []Pos
 }
 
-func (p Problem) String() string { return p.Pos.String() + ": " + p.Message }
+func (p Problem) String() string {
+	text := p.Pos.String() + ": " + p.Message
+	if p.Suggestion != "" {
+		text += fmt.Sprintf(". Did you mean %q?", p.Suggestion)
+	}
+	return text
+}
 
 // Problems is the error returned for a file that was found but refused. It
 // holds every mistake, file by file and in the order of each one.
