@@ -72,6 +72,9 @@ func preview(t *testing.T, ws api.Workspace, preset string) string {
 		if c.RunsAs != "" {
 			line += " as in " + c.RunsAs
 		}
+		if c.Skips != "" {
+			line += " skips " + c.Skips
+		}
 		all = append(all, line)
 	}
 	return strings.Join(all, "; ")

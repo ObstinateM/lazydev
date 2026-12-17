@@ -52,7 +52,9 @@ With --json, the answer is one object, whose fields are also in "lazydev status
       outdated     what would be old in the service if it keeps running, as in
                    "lazydev status --json"
       stays_for    the workspaces that keep the service local for now, by name
-      runs_as      the workspace whose modes and configs its run keeps, or ""`,
+      runs_as      the workspace whose modes and configs its run keeps, or ""
+      skips        "task", or "seed" for the one of a database, when it would not
+                   run any more because it uses something remote, or ""`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch {
@@ -117,6 +119,10 @@ func printPresets(w io.Writer, ws api.Workspace) error {
 				effect = "outdated: " + strings.Join(change.Outdated, ", ")
 			case change.RunsAs != "":
 				effect = "runs as in " + change.RunsAs
+			case change.Skips == "seed":
+				effect = "seed skipped, if its data is new"
+			case change.Skips != "":
+				effect = change.Skips + " skipped"
 			}
 			fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", name, change.Service, dash(change.String()), effect)
 			name = ""

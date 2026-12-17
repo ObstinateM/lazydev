@@ -383,7 +383,7 @@ lazydev preset --default         # forget every choice, and go back to the file
 lazydev up --preset front-only   # choose one, then start what is useful with it
 ```
 
-In the terminal UI, `p` opens the list. Below it are the services that the selected preset would change, those that would stop and those that would become `outdated`. `J` and `K` scroll them when there are many.
+In the terminal UI, `p` opens the list. Below it are the services that the selected preset would change, those that would stop and those that would become `outdated`. It also shows the [tasks](#tasks-and-remote-databases) that would be skipped, because they would use something remote, and the databases whose [seed](#fill-a-new-database) would be skipped for this reason, which matters if their data is new. `J` and `K` scroll them when there are many.
 
 `web: local` gives a mode. The long form takes `mode`, `config` or both. Everything that the preset leaves out returns to the default of the service itself, which is its `mode:` and `config:` in the file, or else `local` and `default`:
 
@@ -706,7 +706,7 @@ The daemon listens on a Unix socket that only you can open, never on a TCP port.
 | `preset`, `preset_modified` | The name of the preset in force, or `""`, and whether some mode or config differs from it. |
 | `default_preset` | The one that the file sets with `preset`, or `""`. |
 | `presets` | Those of the file, each with its `name` and its `changes`: what choosing it now would do. |
-| `presets[].changes` | A list of services, each with `service`, `from_mode`, `mode`, `from_config`, `config`, `stops`, and `outdated` as below. `stays_for` names the workspaces that keep the service local for now, and `runs_as` the one whose choices its run keeps. |
+| `presets[].changes` | A list of services, each with `service`, `from_mode`, `mode`, `from_config`, `config`, `stops`, and `outdated` as below. `stays_for` names the workspaces that keep the service local for now, and `runs_as` the one whose choices its run keeps. `skips` is `task` or `seed` when this one would not run any more. |
 | `default_changes` | The same list, for `lazydev preset --default`. |
 | `services` | A list, in the order of the file, then of the included ones. |
 | `services[].id` | The same in every workspace that shares the service. |

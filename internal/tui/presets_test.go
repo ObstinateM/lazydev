@@ -251,3 +251,23 @@ func TestPresetWithASharedService(t *testing.T) {
 	s.down(blog)
 	screen.ExpectLine("◇ db", "int")
 }
+
+func TestPresetThatSkipsATaskAndASeed(t *testing.T) {
+	shop := newShop(t, fmt.Sprintf(`  billing: { command: sleep 1000, port: %d, remotes: { int: https://a.b } }
+  migrate: { type: task, command: "true", env: { URL: "${billing.url}" } }
+  db:
+    image: alpine
+    port: %d
+    container_port: 80
+    data: /data
+    seed: { command: "true", env: { URL: "${billing.url}" } }
+presets: { away: { billing: int } }
+`, testkit.FreePort(t), testkit.FreePort(t)))
+	screen := shop.open(80, 24)
+	screen.Press("p")
+	screen.ExpectLine("away", "1 change, 2 skipped")
+	screen.ExpectLine("migrate", "task skipped")
+	screen.ExpectLine("db", "if its data is new", "seed skipped")
+	screen.Press("esc")
+	checkFrames(t, screen)
+}

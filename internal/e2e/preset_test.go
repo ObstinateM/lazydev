@@ -177,3 +177,21 @@ func TestPresetWithASharedService(t *testing.T) {
 	}
 	line(t, term.must("-f", "shop.yaml", "status"), "db", "local", "running")
 }
+
+func TestPresetThatSkipsATaskAndASeed(t *testing.T) {
+	t.Parallel()
+	term := newTerminal(t, `services:
+  billing: { command: sleep 1000, port: 4001, remotes: { int: https://a.b } }
+  migrate: { type: task, command: "true", env: { URL: "${billing.url}" } }
+  db: { image: alpine, port: 4002, container_port: 80, data: /data, seed: { command: "true", env: { URL: "${billing.url}" } } }
+presets: { away: { billing: int } }
+`)
+	const header = "PRESET SERVICE CHANGE EFFECT"
+	want := header + `
+away billing local to int -
+migrate - task skipped
+db - seed skipped, if its data is new`
+	if got := table(t, term.must("preset"), header); got != want {
+		t.Errorf("the presets are\n%s\nwant\n%s", got, want)
+	}
+}

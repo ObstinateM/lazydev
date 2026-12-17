@@ -49,6 +49,10 @@ type PresetChange struct {
 	// RunsAs is the workspace that started the service with other choices than
 	// the new ones, or "". These apply after a restart from here.
 	RunsAs string `json:"runs_as"`
+	// Skips is "task", or "seed" for the one of a database, when it would not run
+	// any more at the next start, because it would use something remote. It is ""
+	// otherwise. A seed only runs on new data, so this may change nothing.
+	Skips string `json:"skips"`
 }
 
 // String says which mode and which config the service would get, for a person. It

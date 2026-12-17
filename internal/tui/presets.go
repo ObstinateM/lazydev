@@ -73,7 +73,7 @@ func (m *model) noPresets() string {
 // summaryOf counts the services that get another mode or config, then what
 // happens to those that run.
 func summaryOf(changes []api.PresetChange) string {
-	changed, stopped, kept, outdated := 0, 0, 0, 0
+	changed, stopped, kept, outdated, skipped := 0, 0, 0, 0, 0
 	for _, change := range changes {
 		if change.String() != "" {
 			changed++
@@ -86,6 +86,9 @@ func summaryOf(changes []api.PresetChange) string {
 		}
 		if len(change.Outdated) > 0 {
 			outdated++
+		}
+		if change.Skips != "" {
+			skipped++
 		}
 	}
 	var parts []string
@@ -102,6 +105,7 @@ func summaryOf(changes []api.PresetChange) string {
 	add(stopped, "stops", "stop")
 	add(kept, "stays", "stay")
 	add(outdated, "outdated", "outdated")
+	add(skipped, "skipped", "skipped")
 	if len(parts) == 0 {
 		return "nothing changes"
 	}
@@ -126,6 +130,8 @@ func (t theme) changes(title string, changes []api.PresetChange) *note {
 				verb = " change"
 			}
 			r.left = append(r.left, span{strings.Join(change.Outdated, ", ") + verb, t.muted})
+		} else if change.Skips == "seed" {
+			r.left = append(r.left, span{"if its data is new", t.muted})
 		}
 		switch {
 		case change.Stops:
@@ -136,6 +142,8 @@ func (t theme) changes(title string, changes []api.PresetChange) *note {
 			r.right = []span{{"outdated", t.busy}}
 		case change.RunsAs != "":
 			r.right = []span{{"as in " + change.RunsAs, t.busy}}
+		case change.Skips != "":
+			r.right = []span{{change.Skips + " skipped", t.busy}}
 		}
 		n.rows = append(n.rows, r)
 	}

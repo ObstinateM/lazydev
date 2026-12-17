@@ -179,6 +179,9 @@ func (e *Engine) preview(now, then plan, shared map[string]sharing) []api.Preset
 		runs := status.State.Active() && status.State != api.StateStopping
 		switch pending := status.State == api.StateWaiting || status.State == api.StateRestarting; {
 		case !runs:
+			if what := skips(then, after); what != "" && (from != to || skips(now, s) == "") {
+				change.Skips, concerned = what, true
+			}
 		case !then.local(after) || pending && !then.starts(after):
 			if len(others) == 0 { // or it goes on for them
 				change.Stops, concerned = true, true
@@ -201,6 +204,19 @@ func (e *Engine) preview(now, then plan, shared map[string]sharing) []api.Preset
 		}
 	}
 	return changes
+}
+
+// skips tells what of a service would be skipped at its next start: the task that
+// it is, or its seed. This one only runs on new data anyway, which nobody knows
+// before the start.
+func skips(p plan, s *workspace.Service) string {
+	switch {
+	case p.skipped(s) != "":
+		return s.Type.Value
+	case s.Seed != nil && p.local(s) && p.skipped(s.Seed) != "":
+		return s.Seed.Type.Value
+	}
+	return ""
 }
 
 // presetGone warns about a preset that was chosen and left the file.
